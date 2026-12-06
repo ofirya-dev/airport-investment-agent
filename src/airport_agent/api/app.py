@@ -12,6 +12,11 @@ set, needs the X-Access-Code header):
     GET  /api/snapshot                         -> the data snapshot manifest (sources, periods)
     POST /api/voice/transcribe  multipart `audio` -> {text}     (OpenAI speech-to-text)
     POST /api/voice/speak       {text}            -> audio/mpeg (ElevenLabs; 501 when not set up)
+
+Voice routes call paid APIs, so they also have a tighter per-client limit and a shared daily
+budget (characters of speech, number of transcriptions). Past either they return 429 with
+Retry-After; the UI then falls back to the browser's own voice. Repeated text is served from a
+small in-memory cache and costs nothing.
 """
 
 from __future__ import annotations
@@ -30,6 +35,7 @@ from fastapi import (
     FastAPI,
     File,
     HTTPException,
+    Request,
     Response,
     UploadFile,
     status,
@@ -41,11 +47,20 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from airport_agent import __version__
 from airport_agent.api.agent_port import AgentFactory, ChatAgent, default_agent_factory
-from airport_agent.api.security import SESSION_ID_PATTERN, Guard, SessionRegistry
+from airport_agent.api.security import (
+    SESSION_ID_PATTERN,
+    Guard,
+    RateLimiter,
+    SessionRegistry,
+    client_key,
+    too_many,
+)
 from airport_agent.api.settings import Settings
 from airport_agent.api.voice import (
     MAX_AUDIO_BYTES,
     MAX_SPEAK_CHARS,
+    DailyBudget,
+    SpeechCache,
     VoiceError,
     synthesize,
     transcribe,
@@ -151,6 +166,23 @@ def create_app(
     holder = _AgentHolder(agent_factory)
     sessions = SessionRegistry()
     guard = Guard(settings.access_code, settings.rate_limit_per_minute)
+    voice_limit = RateLimiter(settings.voice_per_minute)
+    speech_budget = DailyBudget(settings.speak_chars_per_day)
+    transcription_budget = DailyBudget(settings.transcriptions_per_day)
+    speech_cache = SpeechCache()
+
+    def voice_rate(request: Request) -> None:
+        wait = voice_limit.check(client_key(request))
+        if wait is not None:
+            raise too_many(wait)
+
+    def budget_spent(budget: DailyBudget, what: str) -> HTTPException:
+        logger.info("voice daily budget reached: %s", what)
+        return HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"Today's {what} allowance on this demo is used up; it resets at midnight UTC.",
+            headers={"Retry-After": str(budget.seconds_to_reset())},
+        )
 
     app = FastAPI(title="Airport investment agent", version=__version__)
     public = APIRouter(prefix="/api")
@@ -224,25 +256,46 @@ def create_app(
         if sessions.forget(body.session_id):
             holder.get().reset(body.session_id)
 
-    @api.post("/voice/transcribe")
+    @api.post("/voice/transcribe", dependencies=[Depends(voice_rate)])
     async def voice_transcribe(audio: UploadFile = File(...)) -> dict[str, str]:  # noqa: B008
         data = await audio.read(MAX_AUDIO_BYTES + 1)
         if len(data) > MAX_AUDIO_BYTES:
             raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Audio is too large.")
         if not data:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The recording is empty.")
+        if not settings.can_transcribe:
+            raise HTTPException(
+                status.HTTP_501_NOT_IMPLEMENTED, "Speech-to-text is not configured on this server."
+            )
+        if not transcription_budget.spend(1):
+            raise budget_spent(transcription_budget, "voice input")
         try:
             return {"text": await transcribe(settings, data, audio.content_type)}
         except VoiceError as exc:
+            if not exc.sent:  # a timeout or provider error may still have been billed
+                transcription_budget.refund(1)
             raise HTTPException(exc.status_code, exc.message) from exc
 
-    @api.post("/voice/speak", response_class=Response)
+    @api.post("/voice/speak", response_class=Response, dependencies=[Depends(voice_rate)])
     async def voice_speak(body: SpeakRequest) -> Response:
+        headers = {"Cache-Control": "no-store"}
+        if not settings.can_speak:
+            raise HTTPException(
+                status.HTTP_501_NOT_IMPLEMENTED, "Text-to-speech is not configured on this server."
+            )
+        cached = speech_cache.get(body.text)
+        if cached is not None:
+            return Response(cached, media_type="audio/mpeg", headers=headers)
+        if not speech_budget.spend(len(body.text)):
+            raise budget_spent(speech_budget, "spoken-answer")
         try:
             audio = await synthesize(settings, body.text)
         except VoiceError as exc:
+            if not exc.sent:
+                speech_budget.refund(len(body.text))
             raise HTTPException(exc.status_code, exc.message) from exc
-        return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+        speech_cache.put(body.text, audio)
+        return Response(audio, media_type="audio/mpeg", headers=headers)
 
     app.add_middleware(
         _UploadLimit, path="/api/voice/transcribe", max_bytes=MAX_AUDIO_BYTES + 64 * 1024

@@ -6,11 +6,22 @@ import os
 from dataclasses import dataclass
 
 DEFAULT_RATE_LIMIT_PER_MINUTE = 20
+# Voice calls a paid API on every request, so it has its own, tighter limits. The defaults let one
+# reviewer use voice freely for a demo while capping a day's spend: 20,000 characters of
+# ElevenLabs Flash speech is about 30 spoken answers.
+DEFAULT_VOICE_PER_MINUTE = 6
+DEFAULT_SPEAK_CHARS_PER_DAY = 20_000
+DEFAULT_TRANSCRIPTIONS_PER_DAY = 200
 
 
 def _env(name: str) -> str | None:
     value = os.environ.get(name, "").strip()
     return value or None
+
+
+def _env_int(name: str, default: int) -> int:
+    value = _env(name)
+    return int(value) if value else default
 
 
 @dataclass(frozen=True)
@@ -22,6 +33,9 @@ class Settings:
     elevenlabs_voice_id: str | None = None
     access_code: str | None = None
     rate_limit_per_minute: int = DEFAULT_RATE_LIMIT_PER_MINUTE
+    voice_per_minute: int = DEFAULT_VOICE_PER_MINUTE
+    speak_chars_per_day: int = DEFAULT_SPEAK_CHARS_PER_DAY
+    transcriptions_per_day: int = DEFAULT_TRANSCRIPTIONS_PER_DAY
 
     @property
     def can_transcribe(self) -> bool:
@@ -33,11 +47,15 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
-        limit = _env("RATE_LIMIT_PER_MINUTE")
         return cls(
             openai_api_key=_env("OPENAI_API_KEY"),
             elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
             elevenlabs_voice_id=_env("ELEVENLABS_VOICE_ID"),
             access_code=_env("APP_ACCESS_CODE"),
-            rate_limit_per_minute=int(limit) if limit else DEFAULT_RATE_LIMIT_PER_MINUTE,
+            rate_limit_per_minute=_env_int("RATE_LIMIT_PER_MINUTE", DEFAULT_RATE_LIMIT_PER_MINUTE),
+            voice_per_minute=_env_int("VOICE_RATE_LIMIT_PER_MINUTE", DEFAULT_VOICE_PER_MINUTE),
+            speak_chars_per_day=_env_int("VOICE_DAILY_CHARS", DEFAULT_SPEAK_CHARS_PER_DAY),
+            transcriptions_per_day=_env_int(
+                "VOICE_DAILY_TRANSCRIPTIONS", DEFAULT_TRANSCRIPTIONS_PER_DAY
+            ),
         )

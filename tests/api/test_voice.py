@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import httpx
 import pytest
 import respx
 
 from airport_agent.api import voice
+from airport_agent.api.settings import Settings
 from tests.api.conftest import MakeClient
 
 AUDIO = {"audio": ("speech.webm", b"\x1aE\xdf\xa3fake-opus", "audio/webm;codecs=opus")}
@@ -104,3 +107,103 @@ def test_voice_routes_need_the_access_code(make_client: MakeClient) -> None:
     client = make_client(access_code="open-sesame-2026", **STT, **TTS)
     assert client.post("/api/voice/transcribe", files=AUDIO).status_code == 401
     assert client.post("/api/voice/speak", json={"text": "hi"}).status_code == 401
+
+
+@respx.mock
+def test_repeated_text_is_served_from_the_cache(make_client: MakeClient) -> None:
+    url = voice.ELEVENLABS_TTS_URL.format(voice_id="voice123")
+    route = respx.post(url).mock(return_value=httpx.Response(200, content=b"ID3mp3"))
+    client = make_client(**TTS, speak_chars_per_day=20)
+    for _ in range(3):
+        response = client.post("/api/voice/speak", json={"text": "SFO runs full."})
+        assert response.content == b"ID3mp3"
+    assert route.call_count == 1  # and only 14 of the 20 characters were spent
+
+
+@respx.mock
+def test_speech_stops_at_the_daily_character_budget(make_client: MakeClient) -> None:
+    url = voice.ELEVENLABS_TTS_URL.format(voice_id="voice123")
+    route = respx.post(url).mock(return_value=httpx.Response(200, content=b"ID3mp3"))
+    client = make_client(**TTS, speak_chars_per_day=10)
+    assert client.post("/api/voice/speak", json={"text": "BOS leads."}).status_code == 200
+    refused = client.post("/api/voice/speak", json={"text": "PWM is third."})
+    assert refused.status_code == 429
+    assert "resets at midnight UTC" in refused.json()["detail"]
+    assert int(refused.headers["retry-after"]) > 0
+    assert route.call_count == 1
+
+
+@respx.mock
+def test_speech_that_never_reached_the_provider_costs_no_budget(make_client: MakeClient) -> None:
+    url = voice.ELEVENLABS_TTS_URL.format(voice_id="voice123")
+    respx.post(url).mock(
+        side_effect=[httpx.ConnectError("down"), httpx.Response(200, content=b"ID3")]
+    )
+    client = make_client(**TTS, speak_chars_per_day=2)
+    assert client.post("/api/voice/speak", json={"text": "hi"}).status_code == 502
+    assert client.post("/api/voice/speak", json={"text": "hi"}).status_code == 200
+
+
+@respx.mock
+def test_speech_the_provider_may_have_billed_keeps_its_cost(make_client: MakeClient) -> None:
+    url = voice.ELEVENLABS_TTS_URL.format(voice_id="voice123")
+    route = respx.post(url).mock(side_effect=[httpx.ReadTimeout("slow"), httpx.Response(500)])
+    client = make_client(**TTS, speak_chars_per_day=2)
+    assert client.post("/api/voice/speak", json={"text": "hi"}).status_code == 502
+    assert client.post("/api/voice/speak", json={"text": "hi"}).status_code == 429
+    assert route.call_count == 1
+
+
+@respx.mock
+def test_transcriptions_stop_at_the_daily_count(make_client: MakeClient) -> None:
+    route = respx.post(voice.OPENAI_TRANSCRIBE_URL).mock(
+        return_value=httpx.Response(200, json={"text": "BOS?"})
+    )
+    client = make_client(**STT, transcriptions_per_day=1)
+    assert client.post("/api/voice/transcribe", files=AUDIO).status_code == 200
+    assert client.post("/api/voice/transcribe", files=AUDIO).status_code == 429
+    assert route.call_count == 1
+
+
+@respx.mock
+def test_voice_has_its_own_per_minute_limit(make_client: MakeClient) -> None:
+    url = voice.ELEVENLABS_TTS_URL.format(voice_id="voice123")
+    respx.post(url).mock(return_value=httpx.Response(200, content=b"ID3mp3"))
+    client = make_client(**TTS, voice_per_minute=2)
+    codes = [client.post("/api/voice/speak", json={"text": f"t{i}"}).status_code for i in range(3)]
+    assert codes == [200, 200, 429]
+    assert client.get("/api/snapshot").status_code != 429  # chat and data keep their own limit
+
+
+def test_daily_budget_resets_at_midnight_utc() -> None:
+    now = [datetime(2026, 12, 6, 23, 59, 30, tzinfo=UTC)]
+    budget = voice.DailyBudget(5, clock=lambda: now[0])
+    assert budget.spend(5)
+    assert not budget.spend(1)
+    assert budget.seconds_to_reset() == 30
+    now[0] += timedelta(minutes=1)
+    assert budget.spend(5)
+
+
+def test_a_zero_budget_means_unlimited() -> None:
+    assert voice.DailyBudget(0).spend(10**9)
+
+
+def test_speech_cache_keeps_the_most_recent_entries() -> None:
+    cache = voice.SpeechCache(max_entries=2)
+    cache.put("a", b"1")
+    cache.put("b", b"2")
+    assert cache.get("a") == b"1"  # "a" is now the most recent
+    cache.put("c", b"3")
+    assert cache.get("b") is None
+    assert cache.get("a") == b"1"
+    assert cache.get("c") == b"3"
+
+
+def test_voice_limits_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VOICE_RATE_LIMIT_PER_MINUTE", "3")
+    monkeypatch.setenv("VOICE_DAILY_CHARS", "5000")
+    monkeypatch.setenv("VOICE_DAILY_TRANSCRIPTIONS", "50")
+    settings = Settings.from_env()
+    assert (settings.voice_per_minute, settings.speak_chars_per_day) == (3, 5000)
+    assert settings.transcriptions_per_day == 50
