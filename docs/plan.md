@@ -14,7 +14,7 @@ Date: 2026-12-06. Status: approved; this document is the plan the build follows.
 | Voice | Speech-to-text: OpenAI. Text-to-speech: ElevenLabs, falling back to the browser voice when no key | Browser only, OpenAI TTS, OpenAI Realtime |
 | Tool access | Same tool registry served to the agent and as an MCP server | Agent-only tools, CLI/shell tools |
 | Hosting | Hosted demo on infrastructure we run; keys stay server-side and are never shared. Platform pending approval |
-| Data | BTS T-100 and BTS On-Time as the core; DOT airfare, FAA NAS status, FAA boardings, FAA NASR and OurAirports for context | Local run only |
+| Data | BTS T-100 and BTS On-Time as the core; DOT airfare, FAA NAS status, FAA boardings and OurAirports for context | FAA NASR, OpenSky, Census, FAA ATADS, TSA throughput, OAG/Cirium (paid) |
 
 Every decision gets a short ADR: options, estimated build time, pros and cons, the choice, and what would change it.
 
@@ -56,10 +56,11 @@ Two BTS datasets carry the analysis; the others add context, peer groups and nam
 | DOT Consumer Airfare Report Table 1a (`data.transportation.gov` `tfrh-tu9e`) | REST (Socrata), no key | Per airport pair and quarter: passengers/day, average fare, distance | Quarterly, to 2026 Q1 | Pricing power (constrained supply) |
 | FAA NAS Status API | REST (XML), no key | Ground stops, ground delay programs, closures | Live | Current state, shown not scored |
 | FAA Passenger Boarding Data CY2025 | XLSX, no key | Official enplanements and hub class (large/medium/small) | Annual | Peer groups |
-| FAA NASR (5010) subscription | ZIP every 28 days, no key | Runways and annual operations per airport | 2026-11-26 cycle | Operations per runway |
-| OurAirports | CSV, public domain | Codes, names, state, coordinates | Continuous | Name and region resolution |
+| OurAirports | CSV, public domain | Codes, names, state, coordinates, open runways | Continuous | Name and region resolution; runway count |
 
-Considered and not used (reasons in `docs/decisions/`): OpenSky Network (historical data needs an account; live
+Considered and not used (reasons in `docs/decisions/`): FAA NASR 5010 data (runways and
+operations, but published as a large bundle behind a script-rendered page; OurAirports covers runways and
+On-Time covers operations), OpenSky Network (historical data needs an account; live
 positions add little to these questions), Census API (needs a key; a demand driver worth adding next), FAA ATADS and
 TSA throughput (fresher, but web reports and PDFs), commercial schedules such as OAG or Cirium (the best forward-looking
 capacity data, not free).
@@ -136,7 +137,7 @@ live in one config file and are echoed in every result. A sensitivity check repo
 any single weight moves ±10 points, so the answer can say how robust the ranking is.
 
 ### 4.3 Congestion index (question 2)
-Average taxi-out time, average departure delay and on-time share (On-Time), operations per runway (NASR),
+Average taxi-out time, average departure delay and on-time share (On-Time), departures per runway (On-Time and T-100 over OurAirports runways),
 load factor (T-100), plus live FAA delay programs (shown, not scored, because a
 single snapshot is noisy). Known structural constraints (e.g. SNA's operating curfew and passenger cap) are mentioned
 only as "context to verify", never as computed facts.
@@ -221,7 +222,7 @@ checks (`make check`) and a working build, so the work can stop after any phase 
 | Phase | Delivers | Done when |
 |---|---|---|
 | 0. Foundation | Python project (uv), lint/type/test tooling, Makefile, CI, `.env.example`, README skeleton | `make check` passes in CI on an empty package |
-| 1. Data snapshot | Ingestion for T-100, On-Time, DOT airfare, FAA boardings, NASR, OurAirports; dated Parquet snapshot + manifest; small committed sample | `make refresh` rebuilds the snapshot; tests run offline on the sample |
+| 1. Data snapshot | Ingestion for T-100, On-Time, DOT airfare, FAA boardings, OurAirports; Parquet snapshot + provenance manifest, committed so the app runs without network access | `make refresh` rebuilds the snapshot; tests run offline on fixtures |
 | 2. Analytics and scoring | KPIs, expansion score with sensitivity check, congestion index, long-haul share, unmet demand; a CLI that answers the four questions without any LLM | Hand-computed tests pass; the CLI prints all four answers |
 | 3. Agent | Tool registry, OpenAI tool-calling loop, conversation memory, grounding check, tracing (tokens, cost, latency) | Fake-LLM tests cover dispatch, follow-ups, errors and limits; a real run answers the four questions |
 | 4. Chat app | FastAPI with streaming; Vite + React + TypeScript + shadcn/ui chat with result tables/charts from tool output and a trace panel | The four questions and a follow-up work in the browser |
