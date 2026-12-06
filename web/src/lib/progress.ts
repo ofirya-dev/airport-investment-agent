@@ -1,6 +1,6 @@
 import type { AssistantMessage, JsonObject } from "./types";
 
-const REGION_NAMES: Record<string, string> = {
+export const REGION_NAMES: Record<string, string> = {
   "new-england": "New England",
   "middle-atlantic": "Middle Atlantic",
   "east-north-central": "East North Central",

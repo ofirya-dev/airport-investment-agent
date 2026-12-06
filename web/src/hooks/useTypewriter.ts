@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef } from "react";
 
 /** Pauses after each piece of text, escalating like speech: a word, a clause, a sentence, a paragraph. */
-export const PAUSE_MS = { word: 48, clause: 200, sentence: 380, paragraph: 650, tableRow: 110 } as const;
+export const PAUSE_MS = { word: 36, clause: 150, sentence: 290, paragraph: 500, tableRow: 80 } as const;
 
 /** Where the next piece of `text` ends after `from`, and how long to pause after it. */
 export function nextPiece(text: string, from: number): { end: number; pause: number } {
@@ -50,9 +50,10 @@ const reducedMotion = () =>
  * ends and paragraph breaks. One timer loop runs while there is text to show; new text from the
  * stream joins the queue without resetting the pauses. Text already there when the view mounts (a
  * reopened thread) shows at once; `hold` keeps it from starting (while the work steps are still
- * being shown). Long answers speed up a little, so the reader is never kept far behind the model.
+ * being shown); `skip` shows the rest at once (the reader asked to stop the printing). Long answers
+ * speed up a little, so the reader is never kept far behind the model.
  */
-export function useTypewriter(text: string, hold = false): { shown: string; done: boolean } {
+export function useTypewriter(text: string, hold = false, skip = false): { shown: string; done: boolean } {
   const shown = useRef(text.length);
   const latest = useRef(text);
   latest.current = text;
@@ -60,6 +61,15 @@ export function useTypewriter(text: string, hold = false): { shown: string; done
   const [, rerender] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
+    if (skip) {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = null;
+      if (shown.current < text.length) {
+        shown.current = text.length;
+        rerender();
+      }
+      return;
+    }
     if (hold || timer.current !== null || shown.current >= text.length) return;
     if (reducedMotion()) {
       shown.current = text.length;
@@ -80,7 +90,7 @@ export function useTypewriter(text: string, hold = false): { shown: string; done
       timer.current = window.setTimeout(step, pause * speed);
     };
     timer.current = window.setTimeout(step, 0);
-  }, [text, hold]);
+  }, [text, hold, skip]);
 
   useEffect(
     () => () => {
@@ -96,12 +106,14 @@ export function useTypewriter(text: string, hold = false): { shown: string; done
 
 /**
  * How many of `total` items to show, adding one at a time no faster than every `minMs`, so each
- * step of the work stays on screen long enough to read. Items there at mount show at once.
+ * step of the work stays on screen long enough to read. Items there at mount show at once, and
+ * `skip` shows them all.
  */
-export function usePaced(total: number, minMs: number): number {
+export function usePaced(total: number, minMs: number, skip = false): number {
   const visible = useRef(total);
   const lastAt = useRef(performance.now()); // the steps there at mount get their full time too
   const [, rerender] = useReducer((n: number) => n + 1, 0);
+  if (skip) visible.current = Math.max(visible.current, total);
   useEffect(() => {
     if (visible.current >= total) return;
     const wait = Math.max(0, minMs - (performance.now() - lastAt.current));

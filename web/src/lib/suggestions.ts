@@ -1,9 +1,30 @@
+import { REGION_NAMES } from "./progress";
 import { classify } from "./results";
 import type { AssistantMessage } from "./types";
 
+/** Follow-ups for an answer with no analysis to build on: from what it looked up, else general. */
+function fallback(message: AssistantMessage): string[] {
+  for (const run of [...message.tools].reverse()) {
+    const args = run.arguments;
+    const codes = Array.isArray(args.airports) ? args.airports.filter((a) => typeof a === "string") : [];
+    const airport = typeof args.airport === "string" ? args.airport : codes[0];
+    if (airport)
+      return [
+        `What is the unmet demand at ${airport}?`,
+        `How congested is ${airport} compared with its neighbours?`,
+        `Live delays at ${airport} now`,
+      ];
+    const region = typeof args.region === "string" ? REGION_NAMES[args.region] : undefined;
+    if (region)
+      return [`Rank ${region} airports for expansion`, `Which ${region} airport is the most congested?`];
+  }
+  return ["How is the expansion score calculated?", "What data is this based on, and how recent is it?"];
+}
+
 /**
  * Follow-up questions that build on an answer, made from its tool results (no model call, so they
- * are free and always within what the tools can answer). Empty if the answer used no tools.
+ * are free and always within what the tools can answer). Never empty: an answer with no analysis
+ * to build on gets questions about what it looked up, or general ones.
  */
 export function followUps(message: AssistantMessage): string[] {
   const out: string[] = [];
@@ -45,5 +66,5 @@ export function followUps(message: AssistantMessage): string[] {
     }
     if (out.length) break; // follow the last analysis in the answer
   }
-  return out.slice(0, 4);
+  return out.length ? out.slice(0, 4) : fallback(message);
 }

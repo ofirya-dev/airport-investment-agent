@@ -1,5 +1,5 @@
 import { AlertCircle, Check, ChevronRight, Loader2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { usePaced, useTypewriter } from "@/hooks/useTypewriter";
@@ -73,13 +73,23 @@ function WorkSteps({ steps, open, seconds }: { steps: WorkStep[]; open: boolean;
   );
 }
 
-export function AssistantView({ message, children }: { message: AssistantMessage; children?: ReactNode }) {
+interface AssistantViewProps {
+  message: AssistantMessage;
+  /** Show the rest of the answer at once instead of printing it. */
+  skip?: boolean;
+  /** Told whenever the answer starts or finishes being worked on and printed. */
+  onWorking?: (messageId: string, working: boolean) => void;
+  children?: ReactNode;
+}
+
+export function AssistantView({ message, skip = false, onWorking, children }: AssistantViewProps) {
   const steps = workSteps(message);
-  const visible = usePaced(steps.length, STEP_DWELL_MS);
+  const visible = usePaced(steps.length, STEP_DWELL_MS, skip);
   const shownSteps = steps.slice(0, visible);
   // The answer starts printing once every step so far has had its moment on screen.
-  const { shown, done } = useTypewriter(message.text, visible < steps.length);
+  const { shown, done } = useTypewriter(message.text, visible < steps.length, skip);
   const working = message.status === "streaming" || !done || visible < steps.length;
+  useEffect(() => onWorking?.(message.id, working), [message.id, working, onWorking]);
   const seconds = message.trace ? message.trace.latency_ms / 1000 : null;
   return (
     <article className="space-y-3" aria-busy={working}>
@@ -117,9 +127,13 @@ export function UserView({ text }: { text: string }) {
 export function MessageList({
   messages,
   renderExtras,
+  skipped,
+  onWorking,
 }: {
   messages: ChatMessage[];
   renderExtras?: (message: AssistantMessage) => ReactNode;
+  skipped?: ReadonlySet<string>;
+  onWorking?: AssistantViewProps["onWorking"];
 }) {
   return (
     <ol className="space-y-8" aria-label="Conversation">
@@ -128,7 +142,9 @@ export function MessageList({
           {m.role === "user" ? (
             <UserView text={m.text} />
           ) : (
-            <AssistantView message={m}>{renderExtras?.(m)}</AssistantView>
+            <AssistantView message={m} skip={skipped?.has(m.id)} onWorking={onWorking}>
+              {renderExtras?.(m)}
+            </AssistantView>
           )}
         </li>
       ))}

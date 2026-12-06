@@ -61,12 +61,25 @@ export default function App() {
   }, []);
 
   const last = chat.messages.at(-1);
+  // Answers still being worked on or printed, and answers whose printing the reader skipped.
+  const [working, setWorking] = useState<Readonly<Record<string, boolean>>>({});
+  const onWorking = useCallback(
+    (id: string, on: boolean) => setWorking((w) => (Boolean(w[id]) === on ? w : { ...w, [id]: on })),
+    [],
+  );
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  // The next question waits until the answer on screen has finished printing.
+  const answering = chat.busy || (last?.role === "assistant" && working[last.id] === true);
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [chat.key, chat.messages.length, last?.role === "assistant" ? last.text.length : 0]);
 
   /** Ask in the open conversation (a follow-up, or the first question of a new one). */
   const send = (text: string, key?: string) => {
+    if (answering && key === undefined) {
+      setNotice("Wait for the answer to finish, or press stop to show it all now.");
+      return;
+    }
     reader.stop();
     setDraft("");
     setNotice(null);
@@ -90,7 +103,21 @@ export default function App() {
     threads.startNew();
   };
 
-  const suggestions = last?.role === "assistant" && last.status === "done" ? followUps(last) : [];
+  /** Stop: end the answer if it is still coming, else show the rest of it at once. */
+  const stop = () => {
+    if (chat.busy) threads.stop();
+    else if (last?.role === "assistant") setSkipped((s) => new Set(s).add(last.id));
+  };
+
+  const previousQuestion = chat.messages.findLast((m) => m.role === "user")?.text;
+  const suggestions =
+    last?.role !== "assistant"
+      ? []
+      : last.status === "done"
+        ? followUps(last)
+        : last.status === "error" && previousQuestion
+          ? [previousQuestion]
+          : [];
 
   const sendRef = useRef(send);
   sendRef.current = send;
@@ -190,6 +217,8 @@ export default function App() {
               <div className="mx-auto max-w-4xl px-4 pt-8 pb-10">
                 <MessageList
                   messages={chat.messages}
+                  skipped={skipped}
+                  onWorking={onWorking}
                   renderExtras={(m) => (
                     <>
                       {m.status === "done" && m.text && (
@@ -204,11 +233,13 @@ export default function App() {
                     </>
                   )}
                 />
-                {!chat.busy && (
+                {!answering && (
                   <div className="mt-10 border-t border-border pt-6">
                     {suggestions.length > 0 && (
                       <>
-                        <p className="mb-3 text-center text-xs font-medium text-muted-foreground">Follow up</p>
+                        <p className="mb-3 text-center text-xs font-medium text-muted-foreground">
+                          {last?.role === "assistant" && last.status === "error" ? "Try again" : "Follow up"}
+                        </p>
                         <ExampleChips onPick={send} questions={suggestions} label="Follow-up questions" />
                       </>
                     )}
@@ -238,7 +269,7 @@ export default function App() {
                 {notice ??
                   (mic.state === "recording"
                     ? `Listening… ${formatClock(mic.seconds)} / ${formatClock(MAX_RECORDING_S)} · tap the mic to send`
-                    : chat.busy
+                    : answering
                       ? "Answering"
                       : last?.role === "assistant" && last.status === "done"
                         ? "Answer ready"
@@ -248,10 +279,10 @@ export default function App() {
                 value={draft}
                 onChange={setDraft}
                 onSend={() => send(draft)}
-                onStop={() => threads.stop()}
-                busy={chat.busy}
+                onStop={stop}
+                busy={answering}
                 tools={
-                  micAvailable ? <MicButton state={mic.state} onToggle={mic.toggle} disabled={chat.busy} /> : undefined
+                  micAvailable ? <MicButton state={mic.state} onToggle={mic.toggle} disabled={answering} /> : undefined
                 }
               />
             </div>
