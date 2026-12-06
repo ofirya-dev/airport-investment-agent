@@ -23,10 +23,33 @@ Provider: OpenAI was chosen for mature function calling with strict structured o
 OpenAI exposes the same API, so it can be used through configuration (endpoint and key) for
 clients that need data residency or an Azure contract.
 
+## Model
+
+The agent needs reliable tool calls and short answers, not long reasoning: the tools do the
+analysis. Candidates from OpenAI, from BenchLM data as of 2026-12-06 (agentic ranking across
+labs, and list prices without caching or batch discounts):
+
+| Model | Agentic score (rank) | USD per 1M tokens in / out | The 13-case eval run at list price |
+|---|---|---|---|
+| GPT-6.2 Astra | 92.7 (2nd) | 8 / 40 | $1.20 |
+| **GPT-6.2 Sol** | 86.6 (7th) | 2 / 10 | **$0.30** |
+| GPT-6.1 Terra | 83.0 (9th) | 1 / 5 | $0.15 |
+| GPT-6 Luna | 63.5 (44th) | 0.10 / 0.50 | $0.01 |
+
+The last column applies each price to the tokens the agent used in the recorded run (127,381 in,
+4,423 out for 13 questions; see [eval results](../eval-results.md)). Only Sol was run, so the
+other models' pass rates are not known.
+
+Sol was chosen: it scores within the top ten for agentic work at a quarter of Astra's price,
+about 2 cents per question. Terra is the next thing to try: run `make eval` with
+`OPENAI_MODEL` set to it and keep it if it passes the same cases. Luna's agentic score is too far
+behind for multi-step tool use. Sources: <https://benchlm.ai/models/gpt-6-2-sol>,
+<https://benchlm.ai/agentic>.
+
 ## Decision
 
 OpenAI Responses API with an own agent loop, a step limit, streaming events and a per-turn trace.
-Model set by `OPENAI_MODEL`.
+Model set by `OPENAI_MODEL`; `gpt-6.2-sol` by default in the docs, reasoning effort low.
 
 ## Consequences
 

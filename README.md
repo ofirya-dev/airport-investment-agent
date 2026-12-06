@@ -192,6 +192,12 @@ Latest run (2026-12-06, `gpt-6.2-sol`, full table in [docs/eval-results.md](docs
 | Key facts correct | 17/18 (94%) | 2/18 (11%) |
 | Unsupported numbers per answer | 0.7 | 1.8 |
 | Median latency | 5.0 s | 4.8 s |
+| Cost at list price* | $0.30 (2 cents per question) | $0.06 |
+
+*The run recorded tokens but no prices. Cost here is those tokens at GPT-6.2 Sol's list price
+(USD 2 / 10 per million input / output tokens, BenchLM, 2026-12-06). Set
+`OPENAI_PRICE_INPUT_PER_MTOK` and `OPENAI_PRICE_OUTPUT_PER_MTOK` to record it in each trace. The
+model choice is in [ADR 0002](docs/decisions/0002-llm-provider-and-orchestration.md).
 
 Without tools, the model answers from memory: plausible figures with no stated source or period
 (for example "~76.6 million" 2024 passengers for LAX, a two-way total that cannot be checked
