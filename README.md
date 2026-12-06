@@ -256,7 +256,7 @@ data/snapshot/       committed Parquet snapshot + provenance manifest
 src/airport_agent/   data ingestion, analytics, tools, agent, API, MCP server, evals
 web/                 React chat frontend
 evals/               golden question set
-deploy/              example ECS task definition (not deployed)
+deploy/              ECS task definition (production design; the demo runs on Lightsail, ADR 0010)
 tests/               test suite
 docs/                design, decisions, plan, eval results
 ```

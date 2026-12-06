@@ -1,6 +1,7 @@
-# 0010. Hosting: a container on AWS ECS Fargate (planned, not deployed)
+# 0010. Hosting: one container image; Lightsail for the demo, ECS Fargate for production
 
-Date: 2026-12-06. Status: proposed. Nothing is deployed.
+Date: 2026-12-06, updated 2026-12-07. Status: accepted. The demo runs on Lightsail; the ECS design
+below is not deployed.
 
 ## Context
 
@@ -12,7 +13,8 @@ and a public URL that calls paid APIs needs protection against abuse and runaway
 | Option | Build time here | Pros | Cons |
 |---|---|---|---|
 | **Container on ECS Fargate behind an ALB** | ~4 h | No servers to patch; secrets from SSM Parameter Store; logs in CloudWatch; same image runs locally | More setup than a PaaS; ALB has a fixed monthly cost |
-| AWS App Runner | ~2 h | Simplest AWS path for one container, HTTPS included | Fewer networking and scaling controls |
+| AWS App Runner | ~2 h | Simplest AWS path for one container, HTTPS included | Closed to new customers since 2026-04-30 |
+| Lightsail Container Service (nano) | ~1 h | About USD 7 a month, billed by the hour; HTTPS URL included; pulls from private ECR | Keys are plain environment variables in the deployment; no WAF; one small node |
 | Lambda + API Gateway | ~5 h | Pay per request | SSE streaming and the DuckDB file need workarounds; cold starts |
 | PaaS (Render, Fly.io, Railway) | ~1 h | Fastest | Another vendor to approve; keys stored outside the main cloud account |
 
@@ -24,8 +26,9 @@ task definition in `deploy/`. If a demo is approved, run it on ECS Fargate with:
 - an access code (`APP_ACCESS_CODE`, sent as `X-Access-Code`) on every route except health;
 - a per-client rate limit (`RATE_LIMIT_PER_MINUTE`, default 20) that runs before the access-code
   check, with a stricter limit on wrong codes (5 a minute) and a minimum code length of 12;
-- session ids issued by the server (192 random bits, returned in `X-Session-Id`); ids the server
-  did not issue are rejected, so one client cannot read or reset another's conversation;
+- conversation (thread) ids issued by the server (192 random bits, returned in `X-Session-Id`);
+  ids the server did not issue are rejected, so one client cannot read or continue another's
+  conversation (ADR 0011);
 - spend caps: a monthly budget on the OpenAI project and an AWS Budgets alert;
 - keys injected from SSM Parameter Store (SecureString), never in the image or the task definition.
 
@@ -59,7 +62,24 @@ Example task definition (condensed; the full file is in `deploy/`):
 - The same image runs on a laptop and in AWS, so the demo matches what reviewers can run.
 - The in-memory rate limit is per task; with more than one task it would move to the ALB/WAF or
   a shared store.
-- Conversation history is in memory, so one task (or sticky sessions) until it moves to a store.
+- Conversations are in a SQLite file on the task's disk (ADR 0011), so one task until they move
+  to a shared store.
+
+## The demo deployment (2026-12-06)
+
+The demo runs the same image on a Lightsail Container Service (nano: 0.25 vCPU, 512 MB) in
+eu-central-1, about USD 7 a month billed by the hour. The app measured about 63 MB of memory idle
+and about 200 MB at peak, so nano is enough for a few reviewers. It was chosen over ECS Fargate
+for cost (no ALB or NAT gateway, about USD 25-30 a month for ECS Express Mode) and setup time.
+
+- The image is in a private ECR repository. Lightsail pulls it with its own ECR puller role, and
+  the repository policy allows only that role to read images.
+- The access code, rate limits and voice budget above are on. The OpenAI and ElevenLabs keys are
+  separate demo keys with spend limits, because Lightsail keeps environment variables in the
+  deployment rather than in a secret store.
+- Conversations live on the container's disk and are lost on each new deployment.
+- Teardown, which stops all billing: `aws lightsail delete-container-service --service-name
+  airport-agent --region eu-central-1`, then delete the ECR repository and revoke the demo keys.
 
 ## What would change it
 
