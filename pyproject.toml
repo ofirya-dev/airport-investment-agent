@@ -53,9 +53,9 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]  # assert is how pytest works
-# Ingestion builds SQL from module-level column constants; runtime values are bound parameters.
-"src/airport_agent/data/sources/**" = ["S608"]
+"tests/**" = ["S101", "S608"]  # assert is how pytest works; SQL uses fixture table names
+# Ingestion builds SQL from module-level constants and table names; runtime values are bound.
+"src/airport_agent/data/**" = ["S608"]
 
 [tool.mypy]
 python_version = "3.12"
