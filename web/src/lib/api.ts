@@ -1,0 +1,91 @@
+import type { AgentEvent, Health, SnapshotManifest } from "./types";
+
+const CODE_KEY = "airport-agent.access-code";
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export const accessCode = {
+  get: (): string | null => sessionStorage.getItem(CODE_KEY),
+  set: (code: string): void => sessionStorage.setItem(CODE_KEY, code),
+  clear: (): void => sessionStorage.removeItem(CODE_KEY),
+};
+
+async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const code = accessCode.get();
+  if (code) headers.set("X-Access-Code", code);
+  const response = await fetch(path, { ...init, headers });
+  if (!response.ok) {
+    let detail = response.statusText || `HTTP ${response.status}`;
+    try {
+      const body = (await response.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      /* not JSON: keep the status text */
+    }
+    throw new ApiError(response.status, detail);
+  }
+  return response;
+}
+
+function postJson(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+  return apiFetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
+export async function getHealth(): Promise<Health> {
+  return (await (await apiFetch("/api/health")).json()) as Health;
+}
+
+export async function getSnapshot(): Promise<SnapshotManifest> {
+  return (await (await apiFetch("/api/snapshot")).json()) as SnapshotManifest;
+}
+
+export async function resetSession(sessionId: string): Promise<void> {
+  await postJson("/api/reset", { session_id: sessionId });
+}
+
+/**
+ * Sends one message and calls `onEvent` for every SSE event until the turn ends.
+ * Pass `sessionId: null` to start a conversation; resolves with the id the server issued.
+ */
+export async function streamChat(options: {
+  sessionId: string | null;
+  message: string;
+  onEvent: (event: AgentEvent) => void;
+  signal?: AbortSignal;
+}): Promise<string | null> {
+  const body: Record<string, string> = { message: options.message };
+  if (options.sessionId) body.session_id = options.sessionId;
+  const response = await postJson("/api/chat", body, options.signal);
+  const sessionId = response.headers.get("X-Session-Id");
+  if (!response.body) throw new ApiError(0, "The server sent no stream.");
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let boundary = buffer.indexOf("\n\n");
+    while (boundary !== -1) {
+      const block = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      for (const line of block.split("\n")) {
+        if (line.startsWith("data: ")) options.onEvent(JSON.parse(line.slice(6)) as AgentEvent);
+      }
+      boundary = buffer.indexOf("\n\n");
+    }
+  }
+  return sessionId;
+}
