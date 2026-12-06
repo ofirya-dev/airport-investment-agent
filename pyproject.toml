@@ -16,6 +16,9 @@ dependencies = [
     "tenacity>=9.2.1",
 ]
 
+[project.scripts]
+airport-agent = "airport_agent.cli:main"
+
 [dependency-groups]
 dev = [
     "mypy>=1.13",

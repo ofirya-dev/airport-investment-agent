@@ -1,0 +1,239 @@
+"""Command-line access to the deterministic analytics, no LLM and no API key required.
+
+    airport-agent brief                     # the four example questions from the brief
+    airport-agent rank --region new-england
+    airport-agent congestion LAX SNA
+    airport-agent long-haul ANC --threshold 3000
+    airport-agent unmet-demand SFO --target-load-factor 0.85
+    airport-agent resolve "Santa Ana"
+
+Add --json to any command for machine-readable output. The chat agent calls the same functions,
+so this is also the ground truth its answers are evaluated against.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Callable, Sequence
+from typing import NoReturn
+
+from pydantic import BaseModel
+
+from airport_agent.analytics.congestion import CongestionComparison, compare_congestion
+from airport_agent.analytics.geography import (
+    REGIONS,
+    Resolution,
+    airports_in_states,
+    region_states,
+    resolve_airport,
+)
+from airport_agent.analytics.kpis import KpiTable
+from airport_agent.analytics.long_haul import DEFAULT_THRESHOLD_MI, LongHaulShare, long_haul_share
+from airport_agent.analytics.scoring import Ranking, Weights, rank_airports
+from airport_agent.analytics.store import Store
+from airport_agent.analytics.unmet_demand import (
+    DEFAULT_TARGET_LOAD_FACTOR,
+    UnmetDemand,
+    unmet_demand,
+)
+
+
+def _pct(value: float | None, digits: int = 1) -> str:
+    return "n/a" if value is None else f"{value:.{digits}%}"
+
+
+def _num(value: float | None, digits: int = 1) -> str:
+    return "n/a" if value is None else f"{value:,.{digits}f}"
+
+
+def render_ranking(r: Ranking) -> str:
+    lines = [f"Expansion-opportunity ranking ({r.period})", r.method, ""]
+    header = f"{'#':>2}  {'Airport':<7} {'Score':>5}  " + "  ".join(f"{c:>11}" for c in r.weights)
+    lines += [header, "-" * len(header)]
+    for s in r.scores:
+        parts = "  ".join(f"{c.percentile:>10.0%}{'*' if c.imputed else ' '}" for c in s.components)
+        lines.append(f"{s.rank:>2}  {s.airport:<7} {s.score:>5.1f}  {parts}")
+    lines.append("   (component columns are percentiles; * = unavailable, treated as median)")
+    lines.append("Weights: " + ", ".join(f"{k} {v:.0%}" for k, v in r.weights.items()))
+    for s in r.scores:
+        for flag in s.flags:
+            lines.append(f"Note {s.airport}: {flag}")
+    if r.excluded:
+        shown = ", ".join(f"{e.airport} ({e.reason})" for e in r.excluded[:5])
+        more = f" and {len(r.excluded) - 5} more" if len(r.excluded) > 5 else ""
+        lines.append(f"Excluded {len(r.excluded)}: {shown}{more}")
+    robust = r.robustness
+    lines.append(
+        f"Robustness: top {robust.top_n} is "
+        + ("stable under +/-10 point weight changes" if robust.stable else "sensitive to weights")
+    )
+    lines += [f"  - {c}" for c in robust.changes]
+    return "\n".join(lines)
+
+
+def render_congestion(c: CongestionComparison) -> str:
+    lines = [f"Congestion comparison ({c.period})", c.method, ""]
+    for a in c.airports:
+        lines.append(f"{a.airport} {a.name}: index {_num(a.index)} / 100")
+        for i in a.indicators:
+            value = (
+                _pct(i.value) if "share" in i.metric or i.metric == "load_factor" else _num(i.value)
+            )
+            lines.append(f"  {i.metric:<22} {value:>10}   percentile {_pct(i.percentile, 0)}")
+    lines += [f"Unknown airport: {u}" for u in c.unknown]
+    lines += [f"Caveat: {x}" for x in c.caveats]
+    return "\n".join(lines)
+
+
+def render_long_haul(r: LongHaulShare) -> str:
+    lines = [
+        f"Long-haul departures from {r.airport} (>= {r.threshold_mi:,} mi; {r.period})",
+        f"  Domestic, reporting carriers: {r.domestic_long_haul_flights:,} of "
+        f"{r.domestic_flights:,} flights = {_pct(r.domestic_long_haul_share)}",
+        f"  All carriers incl. cargo (T-100): {r.all_carrier_departures:,} departures, "
+        f"{r.international_departures:,} international averaging "
+        f"{_num(r.international_avg_distance_mi, 0)} mi",
+        f"  Combined estimate: {_pct(r.combined_estimate_share)} of all departures",
+        f"  Passengers per departure: {_num(r.passengers_per_departure)}",
+        "  Longest domestic routes: "
+        + ", ".join(f"{t.dest} {t.distance_mi:,.0f} mi ({t.flights:,})" for t in r.top_long_routes),
+    ]
+    lines += [f"Assumption: {x}" for x in r.assumptions]
+    lines += [f"Caveat: {x}" for x in r.caveats]
+    return "\n".join(lines)
+
+
+def render_unmet(r: UnmetDemand) -> str:
+    lines = [
+        f"Unmet demand at {r.airport} {r.name} ({r.period})",
+        f"  T12M load factor {_pct(r.load_factor_t12m)} vs target {_pct(r.target_load_factor, 0)}; "
+        f"{r.months_above_target} of {len(r.months)} months above target",
+        f"  Seat shortfall (lower bound): {r.seat_shortfall_t12m:,} seats "
+        f"= about {r.extra_departures_t12m or 0:,} departures at "
+        f"{_num(r.seats_per_departure, 0)} seats each",
+        "  Evidence:",
+    ]
+    for e in r.evidence:
+        lines.append(
+            f"    {e.signal:<18} {_num(e.value, 3):>9}  "
+            f"percentile {_pct(e.percentile, 0):>4}  {e.reading}"
+        )
+    lines += [f"Assumption: {x}" for x in r.assumptions]
+    lines += [f"Caveat: {x}" for x in r.caveats]
+    return "\n".join(lines)
+
+
+def render_resolution(r: Resolution) -> str:
+    lines = [f'"{r.query}": {r.note}']
+    lines += [
+        f"  {c.airport}  {c.name}, {c.city}, {c.state}  ({c.passengers_t12m:,} passengers T12M)"
+        for c in r.candidates
+    ]
+    return "\n".join(lines)
+
+
+def _emit[M: BaseModel](result: M | None, render: Callable[[M], str], as_json: bool) -> int:
+    if result is None:
+        print("Airport not found in the snapshot.", file=sys.stderr)
+        return 1
+    print(result.model_dump_json(indent=2) if as_json else render(result))
+    return 0
+
+
+def _parse_weights(text: str | None) -> Weights | None:
+    if not text:
+        return None
+    pairs = (item.split("=", 1) for item in text.split(","))
+    return Weights(**{k.strip(): float(v) for k, v in pairs})
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="airport-agent", description=__doc__.splitlines()[0])
+    parser.add_argument("--json", action="store_true", help="print JSON instead of text")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    rank = sub.add_parser("rank", help="rank airports by expansion opportunity")
+    rank.add_argument("airports", nargs="*", help="airport codes")
+    rank.add_argument("--region", choices=sorted(REGIONS), help="US Census division")
+    rank.add_argument("--states", help="comma-separated state codes, e.g. MA,CT")
+    rank.add_argument(
+        "--weights", help="e.g. growth=0.4,utilisation=0.3,scale=0.1,pricing=0.1,airfield=0.1"
+    )
+
+    congestion = sub.add_parser("congestion", help="compare congestion indicators")
+    congestion.add_argument("airports", nargs="+")
+
+    long_haul = sub.add_parser("long-haul", help="share of long-haul departures")
+    long_haul.add_argument("airport")
+    long_haul.add_argument("--threshold", type=int, default=DEFAULT_THRESHOLD_MI)
+
+    unmet = sub.add_parser("unmet-demand", help="lower-bound unmet demand with evidence")
+    unmet.add_argument("airport")
+    unmet.add_argument("--target-load-factor", type=float, default=DEFAULT_TARGET_LOAD_FACTOR)
+
+    resolve = sub.add_parser("resolve", help="find airports by name, city or code")
+    resolve.add_argument("query")
+
+    sub.add_parser("brief", help="answer the four example questions from the brief")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    table = KpiTable(Store())
+    as_json: bool = args.json
+
+    if args.command == "rank":
+        states = region_states(args.region) if args.region else None
+        if args.states:
+            states = [s.strip() for s in args.states.split(",")]
+        airports = list(args.airports) + (airports_in_states(states, table) if states else [])
+        if not airports:
+            print("Give airport codes, --region or --states.", file=sys.stderr)
+            return 2
+        ranking = rank_airports(airports, table, _parse_weights(args.weights))
+        return _emit(ranking, render_ranking, as_json)
+    if args.command == "congestion":
+        return _emit(compare_congestion(args.airports, table), render_congestion, as_json)
+    if args.command == "long-haul":
+        return _emit(
+            long_haul_share(args.airport, table, args.threshold), render_long_haul, as_json
+        )
+    if args.command == "unmet-demand":
+        result = unmet_demand(args.airport, table, args.target_load_factor)
+        return _emit(result, render_unmet, as_json)
+    if args.command == "resolve":
+        return _emit(resolve_airport(args.query, table), render_resolution, as_json)
+
+    # brief: the four example questions, answered from data only
+    new_england = airports_in_states(region_states("new-england") or [], table)
+    sections = [
+        (
+            "Which airports in New England are strong candidates for terminal expansion?",
+            render_ranking(rank_airports(new_england, table)),
+        ),
+        (
+            "Compare LA and Santa Ana airport congestion levels.",
+            render_congestion(compare_congestion(["LAX", "SNA"], table)),
+        ),
+        (
+            "What is the percentage of long haul flights out of Anchorage airport?",
+            render_long_haul(long_haul_share("ANC", table) or _missing("ANC")),
+        ),
+        (
+            "What is the unmet flight demand in SFO airport and why?",
+            render_unmet(unmet_demand("SFO", table) or _missing("SFO")),
+        ),
+    ]
+    for question, answer in sections:
+        print(f"\n=== {question}\n{answer}")
+    return 0
+
+
+def _missing(airport: str) -> NoReturn:
+    raise SystemExit(f"{airport} is not in the snapshot; run `make refresh`.")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
