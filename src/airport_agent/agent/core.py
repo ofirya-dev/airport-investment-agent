@@ -27,6 +27,7 @@ from airport_agent.agent.events import (
     ToolResultEvent,
     Trace,
 )
+from airport_agent.agent.grounding import check_grounding, evidence_numbers
 from airport_agent.agent.llm import LLMClient, LLMCompleted, LLMError, LLMRequest, LLMTextDelta
 from airport_agent.agent.prompt import developer_message
 from airport_agent.agent.session import Session, SessionStore
@@ -47,6 +48,7 @@ class _TurnState:
         self.input_tokens = 0
         self.output_tokens = 0
         self.cached_input_tokens = 0
+        self.evidence: set[float] = set()  # joins the session only if the turn succeeds
 
 
 def _parse_arguments(raw: str) -> dict[str, Any]:
@@ -100,6 +102,7 @@ class Agent:
         session = self.sessions.get(session_id)
         turn = _TurnState(uuid.uuid4().hex[:12])
         turn.items.append({"role": "user", "content": message})
+        turn.evidence.update(evidence_numbers([message]))  # numbers the user gave are not invented
         try:
             yield from self._loop(session, turn)
         except LLMError as exc:
@@ -113,6 +116,7 @@ class Agent:
 
         text = "\n\n".join(t for t in turn.texts if t.strip())
         session.add_turn(turn.items)
+        session.add_evidence(turn.evidence)
         trace = Trace(
             turn_id=turn.turn_id,
             model=self.settings.model,
@@ -123,8 +127,19 @@ class Agent:
             latency_ms=round((self._clock() - started) * 1000),
             tool_calls=turn.tool_calls,
         )
-        grounding = Grounding(ok=True, unsupported_numbers=[], checked_numbers=0)
+        grounding = self._ground(turn, text, session)
         yield FinalEvent(text=text, grounding=grounding, trace=trace)
+
+    @staticmethod
+    def _ground(turn: _TurnState, text: str, session: Session) -> Grounding:
+        """Check the answer against the session's numbers (including this turn's, even if the
+        session's evidence cap is reached). A failing check reports "not verified"; it never
+        costs the user the answer."""
+        try:
+            return check_grounding(text, session.evidence | turn.evidence)
+        except Exception:
+            log.exception("grounding check failed in turn %s", turn.turn_id)
+            return Grounding(ok=False, unsupported_numbers=[], checked_numbers=0)
 
     def _loop(self, session: Session, turn: _TurnState) -> Iterator[AgentEvent]:
         history = session.items
@@ -184,6 +199,10 @@ class Agent:
         turn.tool_calls.append(name)
         yield ToolCallEvent(id=call_id, name=name, arguments=_parse_arguments(raw_arguments))
         result = self.registry.call(name, raw_arguments)
+        if result.content is not None:
+            # Both the exact values and the rounded ones the model actually saw count as support.
+            shown = json.loads(result.model_text())
+            turn.evidence.update(evidence_numbers([result.content, shown]))
         yield ToolResultEvent(
             id=call_id, name=name, ok=result.ok, result=result.content, error=result.error
         )

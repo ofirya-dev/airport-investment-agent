@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import threading
 from collections import OrderedDict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -19,6 +20,7 @@ TRIMMED_OUTPUT = '{"trimmed":true,"note":"older tool output removed; call the to
 MAX_HISTORY_CHARS = 120_000  # roughly 30k tokens of history
 MAX_TURNS = 20
 MAX_SESSIONS = 500
+MAX_EVIDENCE_NUMBERS = 20_000  # distinct numbers kept per session for grounding
 
 
 def _size(item: dict[str, Any]) -> int:
@@ -28,10 +30,21 @@ def _size(item: dict[str, Any]) -> int:
 @dataclass
 class Session:
     turns: list[list[dict[str, Any]]] = field(default_factory=list)
+    # Numbers from this session's tool results and user messages, for the grounding check.
+    # Only numbers are kept (not payloads), deduplicated and capped.
+    evidence: set[float] = field(default_factory=set)
 
     @property
     def items(self) -> list[dict[str, Any]]:
         return [item for turn in self.turns for item in turn]
+
+    def add_evidence(self, numbers: Iterable[float], *, cap: int = MAX_EVIDENCE_NUMBERS) -> None:
+        """Remember numbers up to ``cap``. Past the cap new numbers are dropped, so later
+        answers can only get more warnings, never fewer."""
+        for number in numbers:
+            if len(self.evidence) >= cap:
+                return
+            self.evidence.add(number)
 
     def add_turn(
         self,
