@@ -131,9 +131,10 @@ All KPIs use the trailing 12 months (T12M) ending at the latest month in T-100, 
 | Pricing power | Average fare per mile vs national fare-per-mile curve for the same distance band (DOT table) | High fares for the distance signal constrained supply |
 
 ### 4.2 Expansion-opportunity score (0-100)
-Min-max normalise each KPI within the comparison set (or against all US large/medium hubs, configurable), then a
-weighted sum. Default weights: growth 30, utilisation 25, scale 20, pricing power 15, airfield intensity 10. Weights
-live in one config file and are echoed in every result. A sensitivity check reports whether the top-3 changes when
+Place each KPI as a percentile among US airports with at least 100,000 passengers in the trailing twelve months,
+then take a weighted sum. (First drafted as min-max within the comparison set; changed during the build because
+min-max over two airports always yields 0 and 1, and scores were not comparable between questions.) Default weights: growth 30, utilisation 25, scale 20, pricing power 15, airfield intensity 10. Weights
+are echoed in every result and can be overridden per question. A sensitivity check reports whether the top-3 changes when
 any single weight moves ±10 points, so the answer can say how robust the ranking is.
 
 ### 4.3 Congestion index (question 2)
@@ -150,10 +151,12 @@ Definition (assumption, editable): long-haul = stage length ≥ 3,000 statute mi
   freighters, which On-Time does not cover).
 
 ### 4.5 Unmet demand (question 4)
-Deterministic lower-bound estimate: seats needed to carry T12M passengers at a target load factor (default 80%), minus
-seats flown; converted to extra departures with the airport's average seats per departure. "Why" comes from evidence the
-tools return: load factor vs target, fare premium vs distance curve, departures per runway, current FAA delay programs.
-The answer states that true spilled demand is unobservable and this is an indicator, not a forecast.
+Deterministic lower-bound estimate: for each of the last twelve months, seats needed to carry that month's
+passengers at a target load factor (default 85%, a common practical ceiling; US airports average about 80-83%),
+minus seats flown; positive shortfalls are summed, so peak months are not averaged away, and converted to extra
+departures at the airport's average seats per departure. "Why" comes from evidence placed as percentiles: load
+factor, fare premium, taxi-out time, delay share and growth. The answer states that true spilled demand is
+unobservable and this is an indicator, not a forecast.
 
 ### 4.6 From capacity to profit (the investor's actual question)
 The goal says "most profitable", but the KPIs above measure demand pressure, not money. A simple deterministic
