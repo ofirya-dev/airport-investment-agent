@@ -6,6 +6,7 @@
     airport-agent long-haul ANC --threshold 3000
     airport-agent unmet-demand SFO --target-load-factor 0.85
     airport-agent resolve "Santa Ana"
+    airport-agent chat                      # talk to the LLM agent (needs OPENAI_API_KEY)
 
 Add --json to any command for machine-readable output. The chat agent calls the same functions,
 so this is also the ground truth its answers are evaluated against.
@@ -14,9 +15,10 @@ so this is also the ground truth its answers are evaluated against.
 from __future__ import annotations
 
 import argparse
+import secrets
 import sys
 from collections.abc import Callable, Sequence
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 from pydantic import BaseModel
 
@@ -37,6 +39,10 @@ from airport_agent.analytics.unmet_demand import (
     UnmetDemand,
     unmet_demand,
 )
+from airport_agent.config import load_env_file
+
+if TYPE_CHECKING:
+    from airport_agent.agent import Agent
 
 
 def _pct(value: float | None, digits: int = 1) -> str:
@@ -176,11 +182,60 @@ def build_parser() -> argparse.ArgumentParser:
     resolve.add_argument("query")
 
     sub.add_parser("brief", help="answer the four example questions from the brief")
+
+    chat = sub.add_parser("chat", help="talk to the LLM agent in the terminal")
+    chat.add_argument("message", nargs="?", help="ask one question and exit")
     return parser
+
+
+def chat_turn(agent: Agent, session_id: str, message: str) -> bool:
+    """Stream one agent turn to stdout. Returns False when the turn ended in an error."""
+    for event in agent.run(session_id, message):
+        if event.type == "tool_call":
+            print(f"\n  [tool] {event.name} {event.arguments}", flush=True)
+        elif event.type == "text_delta":
+            print(event.text, end="", flush=True)
+        elif event.type == "final":
+            t = event.trace
+            cost = "n/a" if t.cost_usd is None else f"${t.cost_usd:.4f}"
+            print(
+                f"\n  [{t.model} | {t.steps} steps | {t.input_tokens:,} in / "
+                f"{t.output_tokens:,} out tokens | {t.latency_ms:,} ms | cost {cost}]"
+            )
+            if not event.grounding.ok:
+                unsupported = ", ".join(event.grounding.unsupported_numbers)
+                print(f"  [warning] numbers not found in any tool result: {unsupported}")
+        elif event.type == "error":
+            print(f"\n  [error] {event.message}", file=sys.stderr)
+            return False
+    return True
+
+
+def _chat(question: str | None) -> int:
+    from airport_agent.agent import ConfigError, build_agent
+
+    load_env_file()  # entry point only; library code never reads .env
+    try:
+        agent = build_agent()
+    except ConfigError as exc:
+        print(f"{exc} (see .env.example)", file=sys.stderr)
+        return 2
+    session_id = secrets.token_urlsafe(24)
+    if question:
+        return 0 if chat_turn(agent, session_id, question) else 1
+    print("Ask about US airport investment. Empty line or Ctrl+C to quit.")
+    try:
+        while line := input("\nyou> ").strip():
+            chat_turn(agent, session_id, line)
+    except (EOFError, KeyboardInterrupt):
+        print()
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "chat":
+        return _chat(args.message)
     table = KpiTable(Store())
     as_json: bool = args.json
 

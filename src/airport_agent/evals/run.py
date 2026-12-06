@@ -350,4 +350,7 @@ def main(
 
 
 if __name__ == "__main__":
+    from airport_agent.config import load_env_file
+
+    load_env_file()  # entry point only: tests never read a local .env
     raise SystemExit(main())
