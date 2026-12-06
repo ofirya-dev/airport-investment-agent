@@ -7,13 +7,17 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Ofir Yablonka" }]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "httpx>=0.29.0",
+    "tenacity>=9.2.1",
+]
 
 [dependency-groups]
 dev = [
     "mypy>=1.13",
     "pytest>=8.3",
     "pytest-cov>=6.0",
+    "respx>=0.23.1",
     "ruff>=0.8",
 ]
 
