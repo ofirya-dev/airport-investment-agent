@@ -28,15 +28,23 @@ uv run airport-agent unmet-demand SFO --target-load-factor 0.85
 
 Add `--json` for machine-readable output.
 
-**2. Chat app.** Copy `.env.example` to `.env` and set `OPENAI_API_KEY` (and optionally
-`OPENAI_MODEL`, `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `APP_ACCESS_CODE`). Then:
+**2. Chat app.** Copy `.env.example` to `.env` and set `OPENAI_API_KEY` and `OPENAI_MODEL`
+(developed and tested with `gpt-6.2-sol`, December 2026). Optional: `ELEVENLABS_API_KEY` and
+`ELEVENLABS_VOICE_ID` for spoken answers, `APP_ACCESS_CODE` to require a code. Then:
 
 ```bash
-make web     # build the frontend into web/dist
-make serve   # FastAPI + chat UI on http://localhost:8000
+make web                     # build the frontend into web/dist
+make serve                   # FastAPI + chat UI on http://localhost:8000
+uv run airport-agent chat    # or talk to the agent in the terminal
 ```
 
 Without the ElevenLabs keys, spoken answers use the browser's voice.
+
+![The SFO unmet-demand answer: shortfall, monthly load factor against the 85% ceiling, and the evidence as national percentiles](docs/images/unmet-demand-sfo.jpg)
+
+Each answer shows the tool results as tables and charts built from tool output, not from the
+model's text, plus a trace of the tool calls, tokens, latency and cost, and the grounding check:
+a warning appears if the answer contains a number no tool returned.
 
 **3. Docker.**
 
@@ -175,6 +183,22 @@ prompts) through the agent and through the same model with no tools. Both are sc
 deterministically against the analytics output: right tools, correct numbers, no unsupported
 numbers, refusals where expected, latency and cost. See
 [ADR 0008](docs/decisions/0008-evaluation.md).
+
+Latest run (2026-12-06, `gpt-6.2-sol`, full table in [docs/eval-results.md](docs/eval-results.md)):
+
+| | Agent with tools | Same model, no tools |
+|---|---|---|
+| Cases passed | 12/13 (92%) | 2/13 (15%) |
+| Key facts correct | 17/18 (94%) | 2/18 (11%) |
+| Unsupported numbers per answer | 0.7 | 1.8 |
+| Median latency | 5.0 s | 4.8 s |
+
+Without tools, the model answers from memory: plausible figures with no stated source or period
+(for example "~76.6 million" 2024 passengers for LAX, a two-way total that cannot be checked
+against this data), and it cannot compute the scores, shares or shortfalls at all. The agent's one failure is a follow-up about Portland,
+Maine: its shortfall figures were right, but it did not state the annual load factor the case
+checks for. Its "unsupported" numbers are method constants it quotes, such as the 100,000-passenger
+cutoff and the 0-100 index scale.
 
 ## Scaling this up
 
