@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format typecheck test check refresh eval
+.PHONY: help install lint format typecheck test check refresh eval mcp
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -28,3 +28,6 @@ refresh: ## Rebuild data/snapshot from the public sources (downloads ~400 MB, ta
 
 eval: ## Compare the agent with a no-tools baseline (needs OPENAI_API_KEY; writes docs/eval-results.md)
 	uv run python -m airport_agent.evals.run
+
+mcp: ## Serve the agent tools over MCP (stdio) for an MCP client
+	uv run airport-agent-mcp

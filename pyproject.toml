@@ -11,6 +11,7 @@ dependencies = [
     "defusedxml>=0.7.1",
     "duckdb>=2.0.1",
     "httpx>=0.29.0",
+    "mcp>=2.3.0",
     "openai>=3.59.0",
     "openpyxl>=3.1.5",
     "pydantic>=2.14.4",
@@ -20,6 +21,7 @@ dependencies = [
 
 [project.scripts]
 airport-agent = "airport_agent.cli:main"
+airport-agent-mcp = "airport_agent.mcp_server:main"
 
 [dependency-groups]
 dev = [
