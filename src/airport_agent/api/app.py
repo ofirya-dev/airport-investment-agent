@@ -1,0 +1,190 @@
+"""FastAPI app: streaming chat over SSE, snapshot provenance and the built web UI.
+
+    uvicorn airport_agent.api.app:app          # or: make serve
+
+Routes (every /api route except health is rate limited per client and, when APP_ACCESS_CODE is
+set, needs the X-Access-Code header):
+    POST /api/chat       {session_id?, message} -> text/event-stream, one AgentEvent per
+                         `data:` line. Omit session_id to start a conversation: the server issues
+                         one in the X-Session-Id response header. Ids it did not issue get 404.
+    POST /api/reset      {session_id}           -> forget the conversation
+    GET  /api/health                           -> liveness and which optional features are on
+    GET  /api/snapshot                         -> the data snapshot manifest (sources, periods)
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, status
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+
+from airport_agent import __version__
+from airport_agent.api.agent_port import AgentFactory, ChatAgent, default_agent_factory
+from airport_agent.api.security import SESSION_ID_PATTERN, Guard, SessionRegistry
+from airport_agent.api.settings import Settings
+from airport_agent.config import data_dir
+
+logger = logging.getLogger(__name__)
+
+MAX_MESSAGE_CHARS = 2_000
+SESSION_HEADER = "X-Session-Id"
+TERMINAL_EVENTS = frozenset({"final", "error"})
+BUSY_TIMEOUT_S = 300.0
+WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class ChatRequest(_Strict):
+    session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
+    message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
+
+
+class ResetRequest(_Strict):
+    session_id: str = Field(pattern=SESSION_ID_PATTERN)
+
+
+def _sse(payload: dict[str, Any]) -> str:
+    return f"data: {json.dumps(payload, separators=(',', ':'))}\n\n"
+
+
+class _AgentHolder:
+    """Builds the agent on first use, so the server starts (and serves health, snapshot and the
+    UI) even when the LLM is not configured. Also refuses overlapping turns in one session."""
+
+    def __init__(self, factory: AgentFactory) -> None:
+        self._factory = factory
+        self._agent: ChatAgent | None = None
+        self._lock = threading.Lock()
+        self._busy: dict[str, float] = {}
+
+    def get(self) -> ChatAgent:
+        with self._lock:
+            if self._agent is None:
+                try:
+                    self._agent = self._factory()
+                except Exception as exc:
+                    # ConfigError messages name the missing setting; anything else stays generic.
+                    known = type(exc).__name__ == "ConfigError"
+                    logger.warning("agent unavailable: %s", type(exc).__name__)
+                    detail = str(exc) if known else "The chat agent could not be started."
+                    raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail) from exc
+            return self._agent
+
+    def claim(self, session_id: str) -> bool:
+        """Mark a session as answering. A claim older than BUSY_TIMEOUT_S is treated as stale (a
+        stream that never started, e.g. the client left before the first byte)."""
+        now = time.monotonic()
+        with self._lock:
+            since = self._busy.get(session_id)
+            if since is not None and now - since < BUSY_TIMEOUT_S:
+                return False
+            self._busy[session_id] = now
+            return True
+
+    def release(self, session_id: str) -> None:
+        with self._lock:
+            self._busy.pop(session_id, None)
+
+
+def create_app(
+    agent_factory: AgentFactory = default_agent_factory,
+    settings: Settings | None = None,
+    web_dist: Path | None = WEB_DIST,
+) -> FastAPI:
+    settings = settings or Settings.from_env()
+    holder = _AgentHolder(agent_factory)
+    sessions = SessionRegistry()
+    guard = Guard(settings.access_code, settings.rate_limit_per_minute)
+
+    app = FastAPI(title="Airport investment agent", version=__version__)
+    public = APIRouter(prefix="/api")
+    api = APIRouter(prefix="/api", dependencies=[Depends(guard)])
+
+    @public.get("/health")
+    def health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "version": __version__,
+            "access_code_required": settings.access_code is not None,
+            "voice": {"transcribe": settings.can_transcribe, "speak": settings.can_speak},
+        }
+
+    @api.get("/snapshot")
+    def snapshot() -> JSONResponse:
+        manifest = data_dir() / "snapshot" / "manifest.json"
+        if not manifest.is_file():
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "No data snapshot; run `make refresh`.")
+        return JSONResponse(json.loads(manifest.read_text(encoding="utf-8")))
+
+    @api.post("/chat")
+    def chat(body: ChatRequest) -> StreamingResponse:
+        if body.session_id is not None and not sessions.touch(body.session_id):
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, "Unknown or expired session; start a new conversation."
+            )
+        agent = holder.get()
+        session_id = body.session_id or sessions.issue()
+        if not holder.claim(session_id):
+            raise HTTPException(status.HTTP_409_CONFLICT, "This conversation is still answering.")
+
+        def stream() -> Iterator[str]:
+            started, events, outcome = time.perf_counter(), 0, "incomplete"
+            try:
+                for event in agent.run(session_id, body.message):
+                    payload = event.model_dump(mode="json")
+                    events += 1
+                    yield _sse(payload)
+                    if payload.get("type") in TERMINAL_EVENTS:
+                        outcome = str(payload["type"])
+                        return
+                yield _sse({"type": "error", "message": "The agent stopped without an answer."})
+            except Exception:
+                logger.exception("agent turn failed")
+                outcome = "exception"
+                yield _sse({"type": "error", "message": "The agent failed; please try again."})
+            finally:
+                holder.release(session_id)
+                # Counts and timings only: no user text in logs.
+                logger.info(
+                    "chat turn outcome=%s events=%d latency_ms=%d",
+                    outcome,
+                    events,
+                    (time.perf_counter() - started) * 1000,
+                )
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+                SESSION_HEADER: session_id,
+            },
+        )
+
+    @api.post("/reset", status_code=status.HTTP_204_NO_CONTENT)
+    def reset(body: ResetRequest) -> None:
+        # Unknown ids are a silent no-op, so reset cannot be used to probe for live sessions.
+        if sessions.forget(body.session_id):
+            holder.get().reset(body.session_id)
+
+    app.include_router(public)
+    app.include_router(api)
+    if web_dist is not None and (web_dist / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=web_dist, html=True), name="web")
+    return app
+
+
+app = create_app()

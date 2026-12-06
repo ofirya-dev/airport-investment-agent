@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format typecheck test check refresh eval mcp
+.PHONY: help install lint format typecheck test check refresh eval mcp web serve
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -31,3 +31,9 @@ eval: ## Compare the agent with a no-tools baseline (needs OPENAI_API_KEY; write
 
 mcp: ## Serve the agent tools over MCP (stdio) for an MCP client
 	uv run airport-agent-mcp
+
+web: ## Build the chat UI into web/dist (needs Node 22+)
+	cd web && npm ci && npm run build
+
+serve: ## Run the API and the built UI on http://localhost:8000 (reads .env if present)
+	uv run $(if $(wildcard .env),--env-file .env) uvicorn airport_agent.api.app:app --port 8000
