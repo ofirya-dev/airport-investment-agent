@@ -1,0 +1,65 @@
+{
+  "built_at": "2026-12-06T19:46:31+00:00",
+  "tables": [
+    {
+      "table": "t100_airport_month",
+      "title": "BTS T-100 Segment Summary by Origin Airport",
+      "url": "https://data.bts.gov/d/r495-tyji",
+      "kind": "api",
+      "coverage": "2019-01 to 2026-08 (monthly)",
+      "file": "t100_airport_month.parquet",
+      "rows": 83338,
+      "sha256": "d2637f5bf34f4f51390cbae8259fd8946a275d412df10dc4ff03bf3474f88b79"
+    },
+    {
+      "table": "ontime_route_month",
+      "title": "BTS Reporting Carrier On-Time Performance (aggregated to route and month)",
+      "url": "https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FGJ",
+      "kind": "file",
+      "coverage": "2025-10 to 2026-09 (monthly, domestic, reporting carriers)",
+      "file": "ontime_route_month.parquet",
+      "rows": 70927,
+      "sha256": "5151499145882a8560c0a7355fc372918a8d673361aa4eedac3d2aa6001b6aae"
+    },
+    {
+      "table": "airfare_market",
+      "title": "DOT Consumer Airfare Report, Table 1a (airport-pair markets)",
+      "url": "https://data.transportation.gov/d/tfrh-tu9e",
+      "kind": "api",
+      "coverage": "2025-Q2 to 2026-Q1 (quarterly, domestic)",
+      "file": "airfare_market.parquet",
+      "rows": 8281,
+      "sha256": "1d43aa8a25294004a90e78a152f627f0617c9968b97359acee8c039ed49c2af0"
+    },
+    {
+      "table": "faa_boardings",
+      "title": "FAA Passenger Boarding Data, commercial service airports",
+      "url": "https://www.faa.gov/airports/planning_capacity/passenger_allcargo_stats/passenger",
+      "kind": "file",
+      "coverage": "CY2025 (annual)",
+      "file": "faa_boardings.parquet",
+      "rows": 516,
+      "sha256": "6109a59948c85042c6289e61c4c7bf617b6a1d77a6a800505d542af263186e99"
+    },
+    {
+      "table": "airports",
+      "title": "OurAirports airports (US, IATA code)",
+      "url": "https://ourairports.com/data/",
+      "kind": "file",
+      "coverage": "current",
+      "file": "airports.parquet",
+      "rows": 2036,
+      "sha256": "234592c2930da0e22dd26a9f008287d6c886d493f621e5779df616b8ae5b0d47"
+    },
+    {
+      "table": "runways",
+      "title": "OurAirports runways (open only)",
+      "url": "https://ourairports.com/data/",
+      "kind": "file",
+      "coverage": "current",
+      "file": "runways.parquet",
+      "rows": 3441,
+      "sha256": "9ff957bcfbfd767c04479adb9a10da0143cacf1f8879436140c591a3ddf080e4"
+    }
+  ]
+}
