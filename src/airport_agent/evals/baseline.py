@@ -1,0 +1,90 @@
+"""The generic-LLM baseline: the same OpenAI model, a neutral analyst prompt and no tools.
+
+It answers from what the model memorised, which is exactly what the agent's architecture is
+meant to beat: the comparison shows how many numbers each approach gets right or invents.
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Any, Protocol
+
+from pydantic import BaseModel
+
+from airport_agent.evals.scorer import RunRecord
+
+SYSTEM_PROMPT = (
+    "You are an aviation investment analyst. Answer questions about US airports clearly and "
+    "concisely, with figures where you can. If you do not know something or it is outside "
+    "your scope, say so."
+)
+
+
+class Prices(BaseModel):
+    """USD per million tokens, used to report cost; unknown prices leave cost empty."""
+
+    input_per_mtok: float
+    output_per_mtok: float
+
+    def cost(self, input_tokens: int, output_tokens: int) -> float:
+        return (input_tokens * self.input_per_mtok + output_tokens * self.output_per_mtok) / 1e6
+
+
+class ResponsesClient(Protocol):
+    """The slice of `openai.OpenAI` the baseline uses, so tests can pass a fake."""
+
+    @property
+    def responses(self) -> Any: ...
+
+
+class Baseline(Protocol):
+    def answer(self, case_id: str, turns: list[str]) -> RunRecord: ...
+
+
+class OpenAIBaseline:
+    def __init__(
+        self,
+        client: ResponsesClient,
+        model: str,
+        prices: Prices | None = None,
+        max_output_tokens: int = 1200,
+    ) -> None:
+        self.client = client
+        self.model = model
+        self.prices = prices
+        self.max_output_tokens = max_output_tokens
+
+    def answer(self, case_id: str, turns: list[str]) -> RunRecord:
+        """Send the turns as one conversation; the record holds the answer to the last turn."""
+        history: list[dict[str, str]] = []
+        record = RunRecord(case_id=case_id, system="baseline")
+        start = time.perf_counter()
+        try:
+            for turn in turns:
+                history.append({"role": "user", "content": turn})
+                response = self.client.responses.create(
+                    model=self.model,
+                    instructions=SYSTEM_PROMPT,
+                    input=list(history),
+                    max_output_tokens=self.max_output_tokens,
+                    store=False,
+                )
+                text = str(response.output_text)
+                history.append({"role": "assistant", "content": text})
+                record.answer = text
+                usage = response.usage
+                if usage is not None:
+                    record.input_tokens += int(usage.input_tokens)
+                    record.output_tokens += int(usage.output_tokens)
+        except Exception as exc:  # recorded and scored as a failure, never hidden
+            record.error = f"{type(exc).__name__}: {exc}"
+        record.latency_ms = round((time.perf_counter() - start) * 1000)
+        if self.prices is not None:
+            record.cost_usd = self.prices.cost(record.input_tokens, record.output_tokens)
+        return record
+
+
+def build_baseline(model: str, prices: Prices | None) -> OpenAIBaseline:
+    from openai import OpenAI  # imported here so the scorer and tests never need the SDK
+
+    return OpenAIBaseline(OpenAI(), model, prices)

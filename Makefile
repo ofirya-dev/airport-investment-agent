@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format typecheck test check refresh
+.PHONY: help install lint format typecheck test check refresh eval
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -25,3 +25,6 @@ check: lint typecheck test ## Everything CI runs
 
 refresh: ## Rebuild data/snapshot from the public sources (downloads ~400 MB, takes minutes)
 	uv run python -m airport_agent.data.refresh
+
+eval: ## Compare the agent with a no-tools baseline (needs OPENAI_API_KEY; writes docs/eval-results.md)
+	uv run python -m airport_agent.evals.run
