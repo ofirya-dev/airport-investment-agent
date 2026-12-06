@@ -68,8 +68,13 @@ class Fetcher:
         *,
         suffix: str = "",
         use_cache: bool = True,
+        headers: Mapping[str, str] | None = None,
     ) -> Path:
-        """Return a local file with the response body, downloading it if not cached."""
+        """Return a local file with the response body, downloading it if not cached.
+
+        ``headers`` apply to this request only, so a credential meant for one host is never sent
+        to another.
+        """
         self._cache_dir.mkdir(parents=True, exist_ok=True)
         target = self._cache_dir / f"{cache_key(url, params)}{suffix}"
         if use_cache and target.exists():
@@ -83,7 +88,7 @@ class Fetcher:
             reraise=True,
         )
         def _get() -> bytes:
-            response = self._client.get(url, params=params)
+            response = self._client.get(url, params=params, headers=headers)
             response.raise_for_status()
             return response.content
 

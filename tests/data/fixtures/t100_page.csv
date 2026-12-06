@@ -1,0 +1,4 @@
+"origin_airport_code","reporting_month","total_departures","total_passengers","total_seats","total_distance_flight_sm","total_freight_lbs","domestic_departures","domestic_passengers","domestic_seats","domestic_distance_flight","outbound_international","outbound_international_1","outbound_international_seats","outbound_international_3"
+"ANC","2026-08-01T00:00:00.000","9005","374027","457522","1748.577901166019","508734969","7955","369468","451553","1405.261973601509","1050","4559","5969","4349.604761904762"
+"BOS","2026-08-01T00:00:00.000","15000","1800000","2100000","1100.5","1000","13000","1500000","1750000","950.0","2000","300000","350000","3200.0"
+"PVD","2026-08-01T00:00:00.000","2500","220000","260000","700.0","0","2500","220000","260000","700.0","","","",""
