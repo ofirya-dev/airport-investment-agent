@@ -8,6 +8,6 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: { proxy: { "/api": "http://localhost:8000" } },
-  // Recharts and the markdown stack make one ~500 kB bundle; fine for a single-page tool.
-  build: { chunkSizeWarningLimit: 700 },
+  // React, Radix and the markdown stack make a ~510 kB entry chunk (Recharts is split out).
+  build: { chunkSizeWarningLimit: 600 },
 });

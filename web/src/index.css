@@ -99,6 +99,9 @@
   .brand-mark {
     background: linear-gradient(135deg in oklch, var(--chart-1), var(--chart-2));
   }
+  .stat-hero {
+    background: linear-gradient(135deg in oklch, oklch(0.95 0.045 262), oklch(0.965 0.04 195));
+  }
   .score-bar {
     background: linear-gradient(90deg in oklch, var(--chart-2), var(--chart-1));
   }

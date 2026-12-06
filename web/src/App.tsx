@@ -5,6 +5,8 @@ import { Composer } from "@/components/Composer";
 import { EmptyState, ExampleChips } from "@/components/EmptyState";
 import { FreshnessBadge } from "@/components/FreshnessBadge";
 import { MessageList } from "@/components/MessageView";
+import { ResultCards } from "@/components/ResultCards";
+import { GroundingNotice, TracePanel } from "@/components/TracePanel";
 import { Button } from "@/components/ui/button";
 import { useChat } from "@/hooks/useChat";
 import { ApiError, getSnapshot } from "@/lib/api";
@@ -70,12 +72,21 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto" aria-live="polite" aria-relevant="additions">
+      <main className="relative flex-1 overflow-y-auto" aria-live="polite" aria-relevant="additions">
         {chat.messages.length === 0 ? (
           <EmptyState onPick={send} />
         ) : (
           <div className="mx-auto max-w-4xl px-4 pt-8 pb-10">
-            <MessageList messages={chat.messages} />
+            <MessageList
+              messages={chat.messages}
+              renderExtras={(m) => (
+                <>
+                  <ResultCards tools={m.tools} />
+                  <GroundingNotice message={m} />
+                  <TracePanel message={m} />
+                </>
+              )}
+            />
             {!chat.busy && (
               <div className="mt-10 border-t border-border pt-6">
                 <p className="mb-3 text-center text-xs font-medium text-muted-foreground">Try another</p>

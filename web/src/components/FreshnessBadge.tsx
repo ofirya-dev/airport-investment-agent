@@ -27,12 +27,15 @@ export function FreshnessBadge({ manifest }: { manifest: SnapshotManifest | null
   return (
     <Popover.Root>
       <Popover.Trigger
-        className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-card/80 px-3 text-xs font-medium text-muted-foreground shadow-xs transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40"
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card/80 px-3 text-xs font-medium text-muted-foreground shadow-xs transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40"
         aria-label={`Data sources: data through ${through ?? "unknown"}, snapshot built ${built}`}
       >
         <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
         <Database className="size-3.5" strokeWidth={STROKE.medium} aria-hidden="true" />
-        <span>Data through {through ?? "n/a"}</span>
+        <span>
+          <span className="hidden sm:inline">Data through </span>
+          {through ?? "n/a"}
+        </span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
