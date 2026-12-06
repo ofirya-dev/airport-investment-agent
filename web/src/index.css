@@ -199,6 +199,17 @@
     }
   }
 
+  /* Each new progress step fades in, slightly blurred, so the line reads as live. */
+  .progress-text {
+    animation: progress-in 300ms ease-out both;
+  }
+  @keyframes progress-in {
+    from {
+      opacity: 0;
+      filter: blur(3px);
+    }
+  }
+
   /* Horizontal chip scroller with faded edges. */
   .fade-x {
     mask: linear-gradient(90deg, transparent, black 4% 96%, transparent);
@@ -206,6 +217,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .progress-text {
+    animation: none;
+  }
   .speech-tint {
     animation: none;
     transition: none;

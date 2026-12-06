@@ -1,4 +1,4 @@
-import type { AgentEvent, Health, SnapshotManifest } from "./types";
+import type { AgentEvent, Health, SnapshotManifest, StoredThread } from "./types";
 
 const CODE_KEY = "airport-agent.access-code";
 
@@ -54,8 +54,19 @@ export async function getSnapshot(): Promise<SnapshotManifest> {
   return (await (await apiFetch("/api/snapshot")).json()) as SnapshotManifest;
 }
 
-export async function resetSession(sessionId: string): Promise<void> {
-  await postJson("/api/reset", { session_id: sessionId });
+/** A stored conversation, or null if the server does not know it (deleted or expired). */
+export async function getThread(threadId: string): Promise<StoredThread | null> {
+  try {
+    return (await (await apiFetch(`/api/threads/${encodeURIComponent(threadId)}`)).json()) as StoredThread;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/** Removes a conversation from the user's list (the server keeps it until its retention ends). */
+export async function deleteThread(threadId: string): Promise<void> {
+  await apiFetch(`/api/threads/${encodeURIComponent(threadId)}`, { method: "DELETE" });
 }
 
 /**
@@ -66,12 +77,15 @@ export async function streamChat(options: {
   sessionId: string | null;
   message: string;
   onEvent: (event: AgentEvent) => void;
+  /** Called with the conversation's id as soon as the server answers, before the stream. */
+  onSession?: (sessionId: string) => void;
   signal?: AbortSignal;
 }): Promise<string | null> {
   const body: Record<string, string> = { message: options.message };
   if (options.sessionId) body.session_id = options.sessionId;
   const response = await postJson("/api/chat", body, options.signal);
   const sessionId = response.headers.get("X-Session-Id");
+  if (sessionId) options.onSession?.(sessionId);
   if (!response.body) throw new ApiError(0, "The server sent no stream.");
 
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();

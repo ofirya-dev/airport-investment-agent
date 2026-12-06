@@ -8,10 +8,20 @@ export const EXAMPLE_QUESTIONS = [
   "Unmet demand at SFO and why",
 ];
 
-export function ExampleChips({ onPick, disabled }: { onPick: (q: string) => void; disabled?: boolean }) {
+export function ExampleChips({
+  onPick,
+  disabled,
+  questions = EXAMPLE_QUESTIONS,
+  label = "Example questions",
+}: {
+  onPick: (q: string) => void;
+  disabled?: boolean;
+  questions?: readonly string[];
+  label?: string;
+}) {
   return (
-    <ul className="flex flex-wrap justify-center gap-2" aria-label="Example questions">
-      {EXAMPLE_QUESTIONS.map((q) => (
+    <ul className="flex flex-wrap justify-center gap-2" aria-label={label}>
+      {questions.map((q) => (
         <li key={q}>
           <button
             type="button"

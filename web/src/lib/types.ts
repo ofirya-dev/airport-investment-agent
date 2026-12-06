@@ -23,6 +23,12 @@ export interface TextDeltaEvent {
   text: string;
 }
 
+/** Part of the model's reasoning summary: progress, not part of the answer. */
+export interface ReasoningEvent {
+  type: "reasoning";
+  text: string;
+}
+
 export interface Grounding {
   ok: boolean;
   unsupported_numbers: string[];
@@ -52,7 +58,16 @@ export interface ErrorEvent {
   message: string;
 }
 
-export type AgentEvent = ToolCallEvent | ToolResultEvent | TextDeltaEvent | FinalEvent | ErrorEvent;
+export type AgentEvent = ToolCallEvent | ToolResultEvent | TextDeltaEvent | ReasoningEvent | FinalEvent | ErrorEvent;
+
+/** A stored conversation, as GET /api/threads/{id} returns it. Turns hold every event except text deltas. */
+export interface StoredThread {
+  id: string;
+  title: string;
+  created_at: number;
+  updated_at: number;
+  turns: { message: string; events: AgentEvent[] }[];
+}
 
 /** One tool invocation as the UI tracks it: the call, its result and the time between them. */
 export interface ToolRun {
@@ -81,6 +96,10 @@ export interface AssistantMessage {
   error?: string;
   grounding?: Grounding;
   trace?: Trace;
+  /** The model's reasoning summary so far, shown as progress while it works. */
+  reasoning?: string;
+  /** True for answers restored from storage: shown at once, not revealed gradually. */
+  restored?: boolean;
 }
 
 export type ChatMessage = UserMessage | AssistantMessage;

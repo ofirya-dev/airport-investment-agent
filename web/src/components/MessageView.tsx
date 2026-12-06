@@ -1,8 +1,9 @@
 import { AlertCircle, Check, Loader2, Wrench } from "lucide-react";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useEffect, useReducer, useRef } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { SpeechHighlight } from "@/components/SpeechHighlight";
+import { progressLine } from "@/lib/progress";
 import type { AssistantMessage, ChatMessage, ToolRun } from "@/lib/types";
 import { STROKE, cn } from "@/lib/utils";
 
@@ -28,6 +29,40 @@ function ToolChip({ run }: { run: ToolRun }) {
   );
 }
 
+/**
+ * Reveals streamed text smoothly: the model sends text in bursts, and this plays each burst out
+ * over a few frames. Text already there when the view mounts (a reopened or switched-to thread)
+ * shows at once.
+ */
+function useReveal(text: string): string {
+  const shown = useRef(text.length);
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    let frame = 0;
+    const step = () => {
+      const backlog = text.length - shown.current;
+      if (backlog <= 0) return;
+      shown.current += Math.max(2, Math.ceil(backlog / 10));
+      rerender();
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [text]);
+  return text.slice(0, Math.min(shown.current, text.length));
+}
+
+function ProgressLine({ text }: { text: string }) {
+  return (
+    <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
+      <Loader2 className="size-4 shrink-0 animate-spin" strokeWidth={STROKE.regular} aria-hidden="true" />
+      <span key={text} className="progress-text truncate">
+        {text}
+      </span>
+    </p>
+  );
+}
+
 export function AssistantView({
   message,
   reading = null,
@@ -39,7 +74,8 @@ export function AssistantView({
   children?: ReactNode;
 }) {
   const prose = useRef<HTMLDivElement>(null);
-  const thinking = message.status === "streaming" && !message.text && message.tools.length === 0;
+  const progress = progressLine(message);
+  const text = useReveal(message.text);
   return (
     <article className="space-y-3" aria-busy={message.status === "streaming"}>
       {message.tools.length > 0 && (
@@ -50,15 +86,10 @@ export function AssistantView({
           ))}
         </div>
       )}
-      {thinking && (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" strokeWidth={STROKE.regular} aria-hidden="true" />
-          Thinking…
-        </p>
-      )}
-      {message.text && (
+      {progress && <ProgressLine text={progress} />}
+      {text && (
         <div ref={prose} className="prose-chat relative isolate">
-          <Markdown remarkPlugins={[remarkGfm]}>{message.text}</Markdown>
+          <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
           <SpeechHighlight target={prose} sentence={reading} />
         </div>
       )}

@@ -42,9 +42,12 @@ flowchart LR
   network call at chat time.
 - **Agent loop** is a short own loop over the OpenAI Responses API: send the conversation and
   tool schemas, run the tool calls the model asks for, repeat until it writes an answer. It
-  streams events (tool call, tool result, text, final) and keeps conversation history per session.
+  streams events (tool call, tool result, reasoning summary, text, final) and keeps each
+  conversation's history, saved to SQLite after every turn.
 - **API and UI**: FastAPI streams events to the browser over SSE. The React chat shows the
-  answer, tables from tool output and a trace panel. Voice uses OpenAI speech-to-text and
+  answer, tables from tool output and a trace panel. Conversations are threads kept in SQLite: a
+  list in the sidebar, several answering at once, a progress line while working, and follow-up
+  suggestions built from the last answer (ADR 0011). Voice uses OpenAI speech-to-text and
   ElevenLabs text-to-speech, with the browser voice as fallback.
 - **MCP server** exposes the same tool registry to any MCP client, so an analyst can use the
   deterministic tools from another assistant.

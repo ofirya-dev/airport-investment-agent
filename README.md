@@ -157,6 +157,14 @@ Limitations:
   and load factor. Runway count is not runway capacity.
 - Local limits (curfews, passenger caps, noise rules) and funded projects are not in the data.
 
+## Conversations and data kept
+
+Each conversation is a thread, listed in the sidebar; several can answer at once, and a page
+refresh or server restart keeps them. Threads are stored in SQLite (`THREADS_DB`, default
+`.cache/threads.sqlite`) with the questions, answers and tool results. Removing a thread hides
+it; every thread is purged 30 days after its last activity. No account or email is collected.
+Details and alternatives (including LangGraph's checkpointer): [ADR 0011](docs/decisions/0011-conversation-threads.md).
+
 ## Assumptions and scope
 
 - US airports only. Analysis support for analysts, not investment advice.
