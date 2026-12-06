@@ -89,3 +89,21 @@ export async function streamChat(options: {
   }
   return sessionId;
 }
+
+export async function transcribe(audio: Blob): Promise<string> {
+  const form = new FormData();
+  const ext = audio.type.includes("mp4") ? "mp4" : audio.type.includes("ogg") ? "ogg" : "webm";
+  form.append("audio", audio, `speech.${ext}`);
+  const response = await apiFetch("/api/voice/transcribe", { method: "POST", body: form });
+  return ((await response.json()) as { text: string }).text;
+}
+
+/** MP3 of `text` in the server's voice, or null when the server has no voice set up (501). */
+export async function speak(text: string, signal?: AbortSignal): Promise<Blob | null> {
+  try {
+    return await (await postJson("/api/voice/speak", { text }, signal)).blob();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 501) return null;
+    throw error;
+  }
+}

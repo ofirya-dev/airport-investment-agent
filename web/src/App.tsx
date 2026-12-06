@@ -7,14 +7,24 @@ import { FreshnessBadge } from "@/components/FreshnessBadge";
 import { MessageList } from "@/components/MessageView";
 import { ResultCards } from "@/components/ResultCards";
 import { GroundingNotice, TracePanel } from "@/components/TracePanel";
+import { MicButton, SpeakerToggle } from "@/components/VoiceControls";
 import { Button } from "@/components/ui/button";
 import { useChat } from "@/hooks/useChat";
-import { ApiError, getSnapshot } from "@/lib/api";
-import type { SnapshotManifest } from "@/lib/types";
+import { useMicrophone, useSpeaker } from "@/hooks/useVoice";
+import { ApiError, getHealth, getSnapshot } from "@/lib/api";
+import type { Health, SnapshotManifest } from "@/lib/types";
 import { STROKE } from "@/lib/utils";
 
 export default function App() {
-  const chat = useChat();
+  const [health, setHealth] = useState<Health | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const speaker = useSpeaker(health?.voice.speak ?? false);
+  const speakerRef = useRef(speaker);
+  speakerRef.current = speaker;
+  const onAnswer = useCallback((text: string) => {
+    if (speakerRef.current.enabled) void speakerRef.current.say(text);
+  }, []);
+  const chat = useChat(onAnswer);
   const [draft, setDraft] = useState("");
   const [manifest, setManifest] = useState<SnapshotManifest | null>(null);
   const [snapshotNeedsCode, setSnapshotNeedsCode] = useState(false);
@@ -32,6 +42,11 @@ export default function App() {
   }, []);
 
   useEffect(loadSnapshot, [loadSnapshot]);
+  useEffect(() => {
+    getHealth()
+      .then(setHealth)
+      .catch(() => setHealth(null));
+  }, []);
 
   const last = chat.messages.at(-1);
   useEffect(() => {
@@ -40,8 +55,17 @@ export default function App() {
 
   const send = (text: string) => {
     setDraft("");
+    setNotice(null);
     void chat.send(text);
   };
+
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  const mic = useMicrophone(
+    useCallback((text: string) => sendRef.current(text), []),
+    useCallback((message: string) => setNotice(message), []),
+  );
+  const micAvailable = mic.supported && (health?.voice.transcribe ?? false);
 
   return (
     <div className="app-backdrop flex h-dvh flex-col">
@@ -58,6 +82,7 @@ export default function App() {
           </div>
           <div className="flex items-center gap-1.5">
             <FreshnessBadge manifest={manifest} />
+            <SpeakerToggle on={speaker.enabled} onToggle={speaker.toggle} />
             <Button
               variant="ghost"
               size="icon-sm"
@@ -72,7 +97,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="relative flex-1 overflow-y-auto" aria-live="polite" aria-relevant="additions">
+      <main className="relative flex-1 overflow-y-auto">
         {chat.messages.length === 0 ? (
           <EmptyState onPick={send} />
         ) : (
@@ -98,14 +123,27 @@ export default function App() {
         )}
       </main>
 
-      <footer className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <footer className="relative px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-3xl">
+          <p role="status" className={notice ? "mb-2 px-3 text-center text-xs text-destructive" : "sr-only"}>
+            {notice ??
+              (mic.state === "recording"
+                ? "Recording"
+                : chat.busy
+                  ? "Answering"
+                  : last?.role === "assistant" && last.status === "done"
+                    ? "Answer ready"
+                    : "")}
+          </p>
           <Composer
             value={draft}
             onChange={setDraft}
             onSend={() => send(draft)}
             onStop={chat.stop}
             busy={chat.busy}
+            tools={
+              micAvailable ? <MicButton state={mic.state} onToggle={mic.toggle} disabled={chat.busy} /> : undefined
+            }
           />
         </div>
       </footer>

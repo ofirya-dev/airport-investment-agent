@@ -10,6 +10,8 @@ set, needs the X-Access-Code header):
     POST /api/reset      {session_id}           -> forget the conversation
     GET  /api/health                           -> liveness and which optional features are on
     GET  /api/snapshot                         -> the data snapshot manifest (sources, periods)
+    POST /api/voice/transcribe  multipart `audio` -> {text}     (OpenAI speech-to-text)
+    POST /api/voice/speak       {text}            -> audio/mpeg (ElevenLabs; 501 when not set up)
 """
 
 from __future__ import annotations
@@ -22,15 +24,32 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    File,
+    HTTPException,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from airport_agent import __version__
 from airport_agent.api.agent_port import AgentFactory, ChatAgent, default_agent_factory
 from airport_agent.api.security import SESSION_ID_PATTERN, Guard, SessionRegistry
 from airport_agent.api.settings import Settings
+from airport_agent.api.voice import (
+    MAX_AUDIO_BYTES,
+    MAX_SPEAK_CHARS,
+    VoiceError,
+    synthesize,
+    transcribe,
+)
 from airport_agent.config import data_dir
 
 logger = logging.getLogger(__name__)
@@ -53,6 +72,31 @@ class ChatRequest(_Strict):
 
 class ResetRequest(_Strict):
     session_id: str = Field(pattern=SESSION_ID_PATTERN)
+
+
+class SpeakRequest(_Strict):
+    text: str = Field(min_length=1, max_length=MAX_SPEAK_CHARS)
+
+
+class _UploadLimit:
+    """Refuses oversized audio uploads from the Content-Length header, before the multipart body
+    is read or spooled to disk (FastAPI parses form bodies before any dependency runs)."""
+
+    def __init__(self, app: ASGIApp, path: str, max_bytes: int) -> None:
+        self.app, self.path, self.max_bytes = app, path, max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"] == self.path:
+            length = dict(scope["headers"]).get(b"content-length", b"")
+            error = None
+            if not length:
+                error = (status.HTTP_411_LENGTH_REQUIRED, "Content-Length required.")
+            elif not length.isdigit() or int(length) > self.max_bytes:
+                error = (status.HTTP_413_CONTENT_TOO_LARGE, "Audio is too large.")
+            if error:
+                await JSONResponse({"detail": error[1]}, error[0])(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
 
 
 def _sse(payload: dict[str, Any]) -> str:
@@ -180,6 +224,29 @@ def create_app(
         if sessions.forget(body.session_id):
             holder.get().reset(body.session_id)
 
+    @api.post("/voice/transcribe")
+    async def voice_transcribe(audio: UploadFile = File(...)) -> dict[str, str]:  # noqa: B008
+        data = await audio.read(MAX_AUDIO_BYTES + 1)
+        if len(data) > MAX_AUDIO_BYTES:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Audio is too large.")
+        if not data:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The recording is empty.")
+        try:
+            return {"text": await transcribe(settings, data, audio.content_type)}
+        except VoiceError as exc:
+            raise HTTPException(exc.status_code, exc.message) from exc
+
+    @api.post("/voice/speak", response_class=Response)
+    async def voice_speak(body: SpeakRequest) -> Response:
+        try:
+            audio = await synthesize(settings, body.text)
+        except VoiceError as exc:
+            raise HTTPException(exc.status_code, exc.message) from exc
+        return Response(audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+    app.add_middleware(
+        _UploadLimit, path="/api/voice/transcribe", max_bytes=MAX_AUDIO_BYTES + 64 * 1024
+    )
     app.include_router(public)
     app.include_router(api)
     if web_dist is not None and (web_dist / "index.html").is_file():
