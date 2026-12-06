@@ -28,9 +28,13 @@ uses the browser's `speechSynthesis`.
 
 Both APIs bill per use, so voice is shaped to stay cheap without getting in the way:
 
-- The speaker is off until the user turns it on. It reads a short summary of each answer (whole
-  sentences up to about 600 characters, tables left out), only once the answer is complete. Sending
-  a new question, the stop button or Escape cuts it off.
+- Each answer has listen controls: play or pause, restart, stop, and 1x or 1.5x speed. While it
+  is read, the sentence being heard is tinted in the text, so the listener can follow along. The
+  tint follows the audio by sentence, assuming speech time is proportional to characters; exact
+  word timing would need ElevenLabs' timestamped endpoint. Replaying an answer reuses its audio.
+- Auto-read of new answers is off until the user turns it on. Either way the voice reads a short
+  summary of each answer (whole sentences up to about 600 characters, tables left out), only once
+  the answer is complete. Sending a new question, the stop button or Escape cuts it off.
 - Recording stops by itself after 30 seconds, with a visible timer.
 - Voice routes have their own per-client limit (`VOICE_RATE_LIMIT_PER_MINUTE`, default 6) and a
   shared daily budget that resets at midnight UTC: 20,000 characters of speech

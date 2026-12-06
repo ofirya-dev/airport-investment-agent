@@ -32,7 +32,8 @@ export function MicButton({ state, onToggle, disabled }: { state: MicState; onTo
   );
 }
 
-/** Off by default. While an answer is being read it becomes a stop button (Escape also stops). */
+/** Auto-read of new answers, off by default. While an answer is being read it becomes a stop
+ * button (Escape also stops). Each answer also has its own listen controls. */
 export function SpeakerToggle({
   on,
   speaking,
@@ -44,7 +45,7 @@ export function SpeakerToggle({
   onToggle: () => void;
   onStop: () => void;
 }) {
-  const label = speaking ? "Stop reading (Esc)" : on ? "Stop reading answers aloud" : "Read answers aloud";
+  const label = speaking ? "Stop reading (Esc)" : on ? "Turn off reading new answers aloud" : "Read new answers aloud";
   return (
     <Button
       variant="ghost"

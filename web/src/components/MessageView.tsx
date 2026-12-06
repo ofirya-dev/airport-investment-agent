@@ -1,7 +1,8 @@
 import { AlertCircle, Check, Loader2, Wrench } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { SpeechHighlight } from "@/components/SpeechHighlight";
 import type { AssistantMessage, ChatMessage, ToolRun } from "@/lib/types";
 import { STROKE, cn } from "@/lib/utils";
 
@@ -27,7 +28,17 @@ function ToolChip({ run }: { run: ToolRun }) {
   );
 }
 
-export function AssistantView({ message, children }: { message: AssistantMessage; children?: ReactNode }) {
+export function AssistantView({
+  message,
+  reading = null,
+  children,
+}: {
+  message: AssistantMessage;
+  /** The sentence of this answer being read aloud, if any. */
+  reading?: string | null;
+  children?: ReactNode;
+}) {
+  const prose = useRef<HTMLDivElement>(null);
   const thinking = message.status === "streaming" && !message.text && message.tools.length === 0;
   return (
     <article className="space-y-3" aria-busy={message.status === "streaming"}>
@@ -46,8 +57,9 @@ export function AssistantView({ message, children }: { message: AssistantMessage
         </p>
       )}
       {message.text && (
-        <div className="prose-chat">
+        <div ref={prose} className="prose-chat relative isolate">
           <Markdown remarkPlugins={[remarkGfm]}>{message.text}</Markdown>
+          <SpeechHighlight target={prose} sentence={reading} />
         </div>
       )}
       {message.status === "error" && (
@@ -76,9 +88,12 @@ export function UserView({ text }: { text: string }) {
 
 export function MessageList({
   messages,
+  reading,
   renderExtras,
 }: {
   messages: ChatMessage[];
+  /** Which answer is being read aloud and the sentence being heard. */
+  reading?: { messageId: string | null; sentence: string | null };
   renderExtras?: (message: AssistantMessage) => ReactNode;
 }) {
   return (
@@ -88,7 +103,9 @@ export function MessageList({
           {m.role === "user" ? (
             <UserView text={m.text} />
           ) : (
-            <AssistantView message={m}>{renderExtras?.(m)}</AssistantView>
+            <AssistantView message={m} reading={reading?.messageId === m.id ? reading.sentence : null}>
+              {renderExtras?.(m)}
+            </AssistantView>
           )}
         </li>
       ))}

@@ -5,12 +5,13 @@ import { Composer } from "@/components/Composer";
 import { EmptyState, ExampleChips } from "@/components/EmptyState";
 import { FreshnessBadge } from "@/components/FreshnessBadge";
 import { MessageList } from "@/components/MessageView";
+import { ReadAloudBar } from "@/components/ReadAloudBar";
 import { ResultCards } from "@/components/ResultCards";
 import { GroundingNotice, TracePanel } from "@/components/TracePanel";
 import { MicButton, SpeakerToggle } from "@/components/VoiceControls";
 import { Button } from "@/components/ui/button";
 import { useChat } from "@/hooks/useChat";
-import { MAX_RECORDING_S, useMicrophone, useSpeaker } from "@/hooks/useVoice";
+import { MAX_RECORDING_S, useMicrophone, useReader } from "@/hooks/useVoice";
 import { ApiError, getHealth, getSnapshot } from "@/lib/api";
 import type { Health, SnapshotManifest } from "@/lib/types";
 import { STROKE } from "@/lib/utils";
@@ -20,11 +21,11 @@ const formatClock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 6
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const speaker = useSpeaker(health?.voice.speak ?? false, setNotice);
-  const speakerRef = useRef(speaker);
-  speakerRef.current = speaker;
-  const onAnswer = useCallback((text: string) => {
-    if (speakerRef.current.enabled) void speakerRef.current.say(text);
+  const reader = useReader(health?.voice.speak ?? false, setNotice);
+  const readerRef = useRef(reader);
+  readerRef.current = reader;
+  const onAnswer = useCallback((text: string, messageId: string) => {
+    if (readerRef.current.auto) void readerRef.current.play(messageId, text);
   }, []);
   const chat = useChat(onAnswer);
   const [draft, setDraft] = useState("");
@@ -56,7 +57,7 @@ export default function App() {
   }, [chat.messages.length, last?.role === "assistant" ? last.text.length : 0]);
 
   const send = (text: string) => {
-    speaker.stop();
+    reader.stop();
     setDraft("");
     setNotice(null);
     void chat.send(text);
@@ -86,10 +87,10 @@ export default function App() {
           <div className="flex items-center gap-1.5">
             <FreshnessBadge manifest={manifest} />
             <SpeakerToggle
-              on={speaker.enabled}
-              speaking={speaker.speaking}
-              onToggle={speaker.toggle}
-              onStop={speaker.stop}
+              on={reader.auto}
+              speaking={reader.state.status !== "idle"}
+              onToggle={reader.toggleAuto}
+              onStop={reader.stop}
             />
             <Button
               variant="ghost"
@@ -112,8 +113,13 @@ export default function App() {
           <div className="mx-auto max-w-4xl px-4 pt-8 pb-10">
             <MessageList
               messages={chat.messages}
+              reading={{
+                messageId: reader.state.messageId,
+                sentence: reader.state.sentences[reader.state.sentence] ?? null,
+              }}
               renderExtras={(m) => (
                 <>
+                  {m.status === "done" && m.text && <ReadAloudBar reader={reader} messageId={m.id} text={m.text} />}
                   <ResultCards tools={m.tools} />
                   <GroundingNotice message={m} />
                   <TracePanel message={m} />

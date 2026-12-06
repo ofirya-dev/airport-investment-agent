@@ -55,7 +55,7 @@ export interface UseChat {
   retryWithCode: () => void;
 }
 
-export function useChat(onAnswer?: (text: string) => void): UseChat {
+export function useChat(onAnswer?: (text: string, messageId: string) => void): UseChat {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [needsAccessCode, setNeedsAccessCode] = useState(false);
@@ -108,7 +108,7 @@ export function useChat(onAnswer?: (text: string) => void): UseChat {
         updateAssistant(assistantId, (m) =>
           m.status === "streaming" ? { ...m, status: "error", error: "The answer was cut off." } : m,
         );
-        if (answer) onAnswer?.(answer);
+        if (answer) onAnswer?.(answer, assistantId);
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
           pending.current = text;
