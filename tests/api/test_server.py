@@ -12,7 +12,6 @@ from airport_agent.api.security import (
     FAILED_CODES_PER_MINUTE,
     Guard,
     RateLimiter,
-    SessionRegistry,
 )
 from airport_agent.api.settings import Settings
 from tests.api.conftest import MakeClient, StubAgent
@@ -33,7 +32,8 @@ def test_health_reports_optional_features(make_client: MakeClient) -> None:
 def test_access_code_guards_every_api_route_but_health(make_client: MakeClient) -> None:
     client = make_client(access_code=CODE)
     assert client.post("/api/chat", json=CHAT).status_code == 401
-    assert client.post("/api/reset", json={"session_id": "s" * 32}).status_code == 401
+    assert client.get("/api/threads/" + "s" * 32).status_code == 401
+    assert client.delete("/api/threads/" + "s" * 32).status_code == 401
     assert client.get("/api/snapshot").status_code == 401
     right = {"X-Access-Code": CODE}
     assert client.post("/api/chat", json=CHAT, headers=right).status_code == 200
@@ -145,13 +145,3 @@ def test_settings_read_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.access_code == "code"
     assert settings.rate_limit_per_minute == 5
     assert settings.elevenlabs_api_key is None
-
-
-def test_session_registry_evicts_the_least_recently_used() -> None:
-    registry = SessionRegistry(max_sessions=2)
-    a, b = registry.issue(), registry.issue()
-    assert registry.touch(a)  # a is now the most recent
-    c = registry.issue()
-    assert registry.touch(a) and registry.touch(c)
-    assert not registry.touch(b)
-    assert registry.forget(a) and not registry.forget(a)

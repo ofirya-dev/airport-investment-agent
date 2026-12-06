@@ -5,9 +5,13 @@
 Routes (every /api route except health is rate limited per client and, when APP_ACCESS_CODE is
 set, needs the X-Access-Code header):
     POST /api/chat       {session_id?, message} -> text/event-stream, one AgentEvent per
-                         `data:` line. Omit session_id to start a conversation: the server issues
-                         one in the X-Session-Id response header. Ids it did not issue get 404.
-    POST /api/reset      {session_id}           -> forget the conversation
+                         `data:` line. Omit session_id to start a conversation (a thread): the
+                         server issues its id in the X-Session-Id response header. Ids it did not
+                         issue, or of deleted threads, get 404. Threads answer independently, so
+                         several can stream at once.
+    GET  /api/threads/{id}                     -> a conversation's turns, to reopen it (404 if
+                                                  unknown or deleted)
+    DELETE /api/threads/{id}                   -> hide a conversation (kept until retention ends)
     GET  /api/health                           -> liveness and which optional features are on
     GET  /api/snapshot                         -> the data snapshot manifest (sources, periods)
     POST /api/voice/transcribe  multipart `audio` -> {text}     (OpenAI speech-to-text)
@@ -27,7 +31,7 @@ import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import (
     APIRouter,
@@ -40,6 +44,9 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi import (
+    Path as PathParam,
+)
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -51,11 +58,11 @@ from airport_agent.api.security import (
     SESSION_ID_PATTERN,
     Guard,
     RateLimiter,
-    SessionRegistry,
     client_key,
     too_many,
 )
 from airport_agent.api.settings import Settings
+from airport_agent.api.threads import ThreadStore
 from airport_agent.api.voice import (
     MAX_AUDIO_BYTES,
     MAX_SPEAK_CHARS,
@@ -76,6 +83,9 @@ BUSY_TIMEOUT_S = 300.0
 WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"
 
 
+ThreadId = Annotated[str, PathParam(pattern=SESSION_ID_PATTERN)]
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -83,10 +93,6 @@ class _Strict(BaseModel):
 class ChatRequest(_Strict):
     session_id: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
-
-
-class ResetRequest(_Strict):
-    session_id: str = Field(pattern=SESSION_ID_PATTERN)
 
 
 class SpeakRequest(_Strict):
@@ -164,7 +170,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     holder = _AgentHolder(agent_factory)
-    sessions = SessionRegistry()
+    threads = ThreadStore(settings.threads_db)
     guard = Guard(settings.access_code, settings.rate_limit_per_minute)
     voice_limit = RateLimiter(settings.voice_per_minute)
     speech_budget = DailyBudget(settings.speak_chars_per_day)
@@ -206,32 +212,44 @@ def create_app(
 
     @api.post("/chat")
     def chat(body: ChatRequest) -> StreamingResponse:
-        if body.session_id is not None and not sessions.touch(body.session_id):
+        if body.session_id is not None and not threads.is_open(body.session_id):
             raise HTTPException(
-                status.HTTP_404_NOT_FOUND, "Unknown or expired session; start a new conversation."
+                status.HTTP_404_NOT_FOUND, "Unknown or deleted conversation; start a new one."
             )
         agent = holder.get()
-        session_id = body.session_id or sessions.issue()
+        session_id = body.session_id or threads.create(body.message)
         if not holder.claim(session_id):
             raise HTTPException(status.HTTP_409_CONFLICT, "This conversation is still answering.")
 
         def stream() -> Iterator[str]:
             started, events, outcome = time.perf_counter(), 0, "incomplete"
+            kept: list[dict[str, Any]] = []  # the turn as stored: everything but text deltas
+
+            def send(payload: dict[str, Any]) -> str:
+                if payload.get("type") != "text_delta":
+                    kept.append(payload)
+                return _sse(payload)
+
             try:
                 for event in agent.run(session_id, body.message):
                     payload = event.model_dump(mode="json")
                     events += 1
-                    yield _sse(payload)
+                    yield send(payload)
                     if payload.get("type") in TERMINAL_EVENTS:
                         outcome = str(payload["type"])
                         return
-                yield _sse({"type": "error", "message": "The agent stopped without an answer."})
+                yield send({"type": "error", "message": "The agent stopped without an answer."})
             except Exception:
                 logger.exception("agent turn failed")
                 outcome = "exception"
-                yield _sse({"type": "error", "message": "The agent failed; please try again."})
+                yield send({"type": "error", "message": "The agent failed; please try again."})
             finally:
                 holder.release(session_id)
+                # Also runs when the client disconnects mid-answer: the partial turn is kept.
+                try:
+                    threads.add_turn(session_id, body.message, kept)
+                except Exception:
+                    logger.exception("could not store the turn")
                 # Counts and timings only: no user text in logs.
                 logger.info(
                     "chat turn outcome=%s events=%d latency_ms=%d",
@@ -250,11 +268,17 @@ def create_app(
             },
         )
 
-    @api.post("/reset", status_code=status.HTTP_204_NO_CONTENT)
-    def reset(body: ResetRequest) -> None:
-        # Unknown ids are a silent no-op, so reset cannot be used to probe for live sessions.
-        if sessions.forget(body.session_id):
-            holder.get().reset(body.session_id)
+    @api.get("/threads/{thread_id}")
+    def get_thread(thread_id: ThreadId) -> dict[str, Any]:
+        thread = threads.get(thread_id)
+        if thread is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown or deleted conversation.")
+        return thread
+
+    @api.delete("/threads/{thread_id}", status_code=status.HTTP_204_NO_CONTENT)
+    def delete_thread(thread_id: ThreadId) -> None:
+        # Unknown ids are a silent no-op, so delete cannot be used to probe for threads.
+        threads.delete(thread_id)
 
     @api.post("/voice/transcribe", dependencies=[Depends(voice_rate)])
     async def voice_transcribe(audio: UploadFile = File(...)) -> dict[str, str]:  # noqa: B008

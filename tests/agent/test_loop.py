@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -13,12 +14,14 @@ from airport_agent.agent import (
     ErrorEvent,
     FinalEvent,
     LLMError,
+    ReasoningEvent,
     TextDeltaEvent,
     ToolCallEvent,
     ToolResultEvent,
 )
 from airport_agent.agent.core import Agent
 from airport_agent.agent.prompt import SYSTEM_PROMPT
+from airport_agent.agent.session import SessionStore, SqliteSessionBackend
 from airport_agent.agent.testing import (
     FakeLLM,
     FakeResponse,
@@ -63,6 +66,15 @@ def test_plain_answer_streams_text_then_final(registry: ToolRegistry) -> None:
     assert final.trace.tool_calls == []
     assert final.trace.model == "m"
     assert final.trace.input_tokens == 100 and final.trace.output_tokens == 20
+
+
+def test_reasoning_summary_streams_as_progress_not_answer(registry: ToolRegistry) -> None:
+    script: list[FakeStep] = [FakeResponse(text="BOS leads.", reasoning="Ranking 42 airports")]
+    events = list(_agent(script, registry).run("s1", "hi"))
+    assert [e.text for e in events if isinstance(e, ReasoningEvent)] == ["Ranking 42 airports"]
+    final = _final(events)
+    assert final.text == "BOS leads."
+    assert final.grounding.ok  # the 42 in the reasoning is not part of the answer
 
 
 def test_tool_call_then_answer(registry: ToolRegistry) -> None:
@@ -226,3 +238,21 @@ def test_overlong_messages_are_rejected_before_the_model(registry: ToolRegistry)
     assert _llm(agent).requests == []
     assert agent.sessions.get("s1").turns == []
     assert isinstance(list(agent.run("s1", "x" * 10))[-1], FinalEvent)
+
+
+def test_a_conversation_continues_after_a_restart(registry: ToolRegistry, tmp_path: Path) -> None:
+    def agent(script: list[FakeStep]) -> Agent:
+        backend = SqliteSessionBackend(tmp_path / "threads.sqlite")
+        return fake_agent(
+            script,
+            registry=registry,
+            settings=AgentSettings(model="m"),
+            sessions=SessionStore(backend=backend),
+        )
+
+    list(agent(["Noted."]).run("t1", "Assume a 64.0 score for BOS."))
+    restarted = agent(["BOS scores 64.0."])
+    final = _final(list(restarted.run("t1", "What does BOS score?")))
+    sent = _llm(restarted).requests[0].input
+    assert {"role": "user", "content": "Assume a 64.0 score for BOS."} in sent  # history is back
+    assert final.grounding.ok  # and so is the evidence: 64.0 came from the first turn

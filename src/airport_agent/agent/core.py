@@ -22,13 +22,21 @@ from airport_agent.agent.events import (
     ErrorEvent,
     FinalEvent,
     Grounding,
+    ReasoningEvent,
     TextDeltaEvent,
     ToolCallEvent,
     ToolResultEvent,
     Trace,
 )
 from airport_agent.agent.grounding import check_grounding, evidence_numbers
-from airport_agent.agent.llm import LLMClient, LLMCompleted, LLMError, LLMRequest, LLMTextDelta
+from airport_agent.agent.llm import (
+    LLMClient,
+    LLMCompleted,
+    LLMError,
+    LLMReasoningDelta,
+    LLMRequest,
+    LLMTextDelta,
+)
 from airport_agent.agent.prompt import developer_message
 from airport_agent.agent.session import Session, SessionStore
 from airport_agent.agent.trace import log_turn
@@ -84,7 +92,7 @@ class Agent:
         self.llm = llm
         self.registry = registry
         self.settings = settings
-        self.sessions = sessions or SessionStore()
+        self.sessions = sessions if sessions is not None else SessionStore()  # empty is falsy
         self._clock = clock
         # Built once: the prompt and tool list form the same prefix on every request.
         self._prefix = [developer_message()]
@@ -121,6 +129,7 @@ class Agent:
         text = "\n\n".join(t for t in turn.texts if t.strip())
         session.add_turn(turn.items)
         session.add_evidence(turn.evidence)
+        self.sessions.save(session_id, session)
         grounding = self._ground(turn, text, session)
         trace = self._trace(turn, started)
         self._log(turn, trace, outcome="final", grounding=grounding)
@@ -216,6 +225,9 @@ class Agent:
                 if event.text:
                     streamed.append(event.text)
                     yield TextDeltaEvent(text=event.text)
+            elif isinstance(event, LLMReasoningDelta):
+                if event.text:
+                    yield ReasoningEvent(text=event.text)
             else:
                 completed = event
         if completed is None:

@@ -38,6 +38,13 @@ class LLMTextDelta:
 
 
 @dataclass(frozen=True)
+class LLMReasoningDelta:
+    """Part of the model's reasoning summary: a short, readable account of what it is doing."""
+
+    text: str
+
+
+@dataclass(frozen=True)
 class LLMCompleted:
     output: list[dict[str, Any]]
     input_tokens: int = 0
@@ -45,7 +52,7 @@ class LLMCompleted:
     cached_input_tokens: int = 0
 
 
-LLMEvent = LLMTextDelta | LLMCompleted
+LLMEvent = LLMTextDelta | LLMReasoningDelta | LLMCompleted
 
 
 class LLMError(Exception):
@@ -136,7 +143,8 @@ class OpenAIResponsesClient:
                 reasoning=(
                     omit
                     if request.reasoning_effort is None
-                    else cast(Any, {"effort": request.reasoning_effort})
+                    # "auto" asks for a reasoning summary, streamed so the UI can show progress.
+                    else cast(Any, {"effort": request.reasoning_effort, "summary": "auto"})
                 ),
                 max_output_tokens=(
                     omit if request.max_output_tokens is None else request.max_output_tokens
@@ -155,6 +163,8 @@ class OpenAIResponsesClient:
             kind = getattr(event, "type", "")
             if kind == "response.output_text.delta":
                 yield LLMTextDelta(event.delta)
+            elif kind == "response.reasoning_summary_text.delta":
+                yield LLMReasoningDelta(event.delta)
             elif kind == "response.completed":
                 response = event.response
                 usage = response.usage

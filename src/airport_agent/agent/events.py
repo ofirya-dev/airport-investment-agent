@@ -47,6 +47,14 @@ class TextDeltaEvent(BaseModel):
     text: str
 
 
+class ReasoningEvent(BaseModel):
+    """Part of the model's reasoning summary, shown as progress while the answer is worked out.
+    Not part of the answer and not checked by grounding."""
+
+    type: Literal["reasoning"] = "reasoning"
+    text: str
+
+
 class FinalEvent(BaseModel):
     type: Literal["final"] = "final"
     text: str
@@ -60,7 +68,7 @@ class ErrorEvent(BaseModel):
 
 
 AgentEvent = Annotated[
-    ToolCallEvent | ToolResultEvent | TextDeltaEvent | FinalEvent | ErrorEvent,
+    ToolCallEvent | ToolResultEvent | TextDeltaEvent | ReasoningEvent | FinalEvent | ErrorEvent,
     Field(discriminator="type"),
 ]
 

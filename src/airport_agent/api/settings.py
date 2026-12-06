@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from airport_agent.config import threads_db
+
 DEFAULT_RATE_LIMIT_PER_MINUTE = 20
 # Voice calls a paid API on every request, so it has its own, tighter limits. The defaults let one
 # reviewer use voice freely for a demo while capping a day's spend: 20,000 characters of
@@ -36,6 +38,8 @@ class Settings:
     voice_per_minute: int = DEFAULT_VOICE_PER_MINUTE
     speak_chars_per_day: int = DEFAULT_SPEAK_CHARS_PER_DAY
     transcriptions_per_day: int = DEFAULT_TRANSCRIPTIONS_PER_DAY
+    # SQLite file for conversation threads; ":memory:" (the default, as in tests) keeps none.
+    threads_db: str = ":memory:"
 
     @property
     def can_transcribe(self) -> bool:
@@ -58,4 +62,5 @@ class Settings:
             transcriptions_per_day=_env_int(
                 "VOICE_DAILY_TRANSCRIPTIONS", DEFAULT_TRANSCRIPTIONS_PER_DAY
             ),
+            threads_db=str(threads_db()),
         )

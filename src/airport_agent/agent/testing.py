@@ -23,7 +23,15 @@ from typing import Any
 
 from airport_agent.agent.config import AgentSettings
 from airport_agent.agent.core import Agent
-from airport_agent.agent.llm import LLMCompleted, LLMError, LLMEvent, LLMRequest, LLMTextDelta
+from airport_agent.agent.llm import (
+    LLMCompleted,
+    LLMError,
+    LLMEvent,
+    LLMReasoningDelta,
+    LLMRequest,
+    LLMTextDelta,
+)
+from airport_agent.agent.session import SessionStore
 from airport_agent.analytics.kpis import KpiTable
 from airport_agent.analytics.store import Store
 from airport_agent.data.faa_status import StatusReport
@@ -46,6 +54,7 @@ def tool_call(name: str, call_id: str | None = None, **arguments: Any) -> FakeTo
 @dataclass(frozen=True)
 class FakeResponse:
     text: str = ""
+    reasoning: str = ""  # streamed as a reasoning summary before the text
     tool_calls: list[FakeToolCall] = field(default_factory=list)
     input_tokens: int = 100
     output_tokens: int = 20
@@ -72,6 +81,8 @@ class FakeLLM:
             raise step
         response = self._as_response(step)
         output: list[dict[str, Any]] = []
+        if response.reasoning:
+            yield LLMReasoningDelta(response.reasoning)
         if response.text:
             # stream word by word, like the real API's text deltas
             yield from (LLMTextDelta(chunk) for chunk in re.findall(r"\S+\s*|\s+", response.text))
@@ -131,10 +142,12 @@ def fake_agent(
     *,
     registry: ToolRegistry | None = None,
     settings: AgentSettings | None = None,
+    sessions: SessionStore | None = None,
 ) -> Agent:
     """An ``Agent`` driven by ``FakeLLM(script)``; ``agent.llm.requests`` shows what was sent."""
     return Agent(
         FakeLLM(script),
         registry or offline_registry(),
         settings or AgentSettings(model="fake-model"),
+        sessions=sessions,
     )

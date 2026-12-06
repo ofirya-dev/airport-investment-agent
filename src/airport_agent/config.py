@@ -37,3 +37,10 @@ def data_dir() -> Path:
 def cache_dir() -> Path:
     """Directory for raw downloads, never committed (override with AIRPORT_AGENT_CACHE_DIR)."""
     return Path(os.environ.get("AIRPORT_AGENT_CACHE_DIR", _REPO_ROOT / ".cache"))
+
+
+def threads_db() -> Path:
+    """SQLite file holding conversations (override with THREADS_DB). Its folder is created."""
+    path = Path(os.environ.get("THREADS_DB") or cache_dir() / "threads.sqlite")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path

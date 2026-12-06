@@ -16,6 +16,7 @@ from airport_agent.agent.config import settings_from_env
 from airport_agent.agent.llm import (
     LLMCompleted,
     LLMError,
+    LLMReasoningDelta,
     LLMRequest,
     LLMTextDelta,
     OpenAIResponsesClient,
@@ -70,6 +71,7 @@ def test_stream_translates_deltas_and_completion() -> None:
     client, responses = _client(
         [
             SimpleNamespace(type="response.created"),
+            SimpleNamespace(type="response.reasoning_summary_text.delta", delta="Ranking"),
             SimpleNamespace(type="response.output_text.delta", delta="Hel"),
             SimpleNamespace(type="response.output_text.delta", delta="lo"),
             _completed(output),
@@ -77,8 +79,8 @@ def test_stream_translates_deltas_and_completion() -> None:
     )
     events = list(client.stream(REQUEST))
 
-    assert events[:2] == [LLMTextDelta("Hel"), LLMTextDelta("lo")]
-    done = events[2]
+    assert events[:3] == [LLMReasoningDelta("Ranking"), LLMTextDelta("Hel"), LLMTextDelta("lo")]
+    done = events[3]
     assert isinstance(done, LLMCompleted)
     assert (done.input_tokens, done.output_tokens, done.cached_input_tokens) == (1200, 80, 1024)
     assert done.output[0]["id"] == "rs_1"  # reasoning keeps its id and encrypted content
@@ -106,7 +108,7 @@ def test_optional_settings_are_sent_only_when_set() -> None:
     list(client.stream(request))
     sent = responses.kwargs
     assert sent["temperature"] == 0.0
-    assert sent["reasoning"] == {"effort": "low"}
+    assert sent["reasoning"] == {"effort": "low", "summary": "auto"}
     assert sent["max_output_tokens"] == 500
     assert sent["tool_choice"] == "none"
 
@@ -212,3 +214,11 @@ def test_build_agent_wires_an_openai_client(table: Any) -> None:
     )
     assert isinstance(agent.llm, OpenAIResponsesClient)
     assert agent.settings.model == "m"
+
+
+def test_build_agent_keeps_conversations_in_the_named_file(table: Any, tmp_path: Any) -> None:
+    from airport_agent.agent.testing import offline_registry
+
+    env = {"OPENAI_API_KEY": "k", "OPENAI_MODEL": "m", "THREADS_DB": str(tmp_path / "t.sqlite")}
+    agent = build_agent(env, offline_registry(table))
+    assert agent.sessions._backend is not None  # an empty store is falsy; it must still be used

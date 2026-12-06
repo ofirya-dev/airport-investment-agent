@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
-from airport_agent.agent.session import TRIMMED_OUTPUT, Session, SessionStore
+from airport_agent.agent.session import (
+    TRIMMED_OUTPUT,
+    Session,
+    SessionStore,
+    SqliteSessionBackend,
+)
 
 
 def _turn(n: int, output_size: int) -> list[dict[str, Any]]:
@@ -59,3 +65,30 @@ def test_store_evicts_least_recently_used() -> None:
     assert store.get("a") is a
     store.reset("a")
     assert store.get("a") is not a
+
+
+def test_sqlite_backend_restores_history_and_evidence(tmp_path: Path) -> None:
+    path = tmp_path / "threads.sqlite"
+    store = SessionStore(backend=SqliteSessionBackend(path))
+    session = store.get("t1")
+    session.add_turn([{"role": "user", "content": "BOS?"}])
+    session.add_evidence([64.0, 0.81])
+    store.save("t1", session)
+
+    restarted = SessionStore(backend=SqliteSessionBackend(path)).get("t1")
+    assert restarted.items == [{"role": "user", "content": "BOS?"}]
+    assert restarted.evidence == {64.0, 0.81}
+
+
+def test_sqlite_backend_forgets_reset_and_expired_sessions(tmp_path: Path) -> None:
+    path, now = tmp_path / "threads.sqlite", [1_000_000.0]
+    backend = SqliteSessionBackend(path, retention_days=30, clock=lambda: now[0])
+    store = SessionStore(backend=backend)
+    for sid in ("a", "b"):
+        session = store.get(sid)
+        session.add_turn([{"role": "user", "content": sid}])
+        store.save(sid, session)
+    store.reset("a")
+    assert backend.load("a") == Session()
+    now[0] += 31 * 86_400
+    assert SqliteSessionBackend(path, clock=lambda: now[0]).load("b") is None

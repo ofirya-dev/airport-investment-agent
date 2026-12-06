@@ -1,17 +1,16 @@
-"""Access code, rate limits and server-issued session ids.
+"""Access code and rate limits. (Conversation ids are issued by api.threads.)
 
 All state is in memory and per process: enough to protect a single-instance demo from casual
 misuse, brute force and runaway LLM spend. A multi-instance deployment would move rate limiting
-to the gateway and sessions to a shared store.
+to the gateway.
 """
 
 from __future__ import annotations
 
 import hmac
-import secrets
 import threading
 import time
-from collections import OrderedDict, deque
+from collections import deque
 from collections.abc import Callable
 
 from fastapi import HTTPException, Request, status
@@ -103,39 +102,6 @@ class Guard:
             self.failures.refund(key)
             return
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Access code required.")
-
-
-class SessionRegistry:
-    """Session ids are issued by the server (192 random bits) and only issued ids are accepted,
-    so one client cannot read, continue or reset another client's conversation by guessing."""
-
-    def __init__(self, max_sessions: int = 10_000) -> None:
-        self._issued: OrderedDict[str, None] = OrderedDict()
-        self._max = max_sessions
-        self._lock = threading.Lock()
-
-    def issue(self) -> str:
-        session_id = secrets.token_urlsafe(24)
-        with self._lock:
-            self._issued[session_id] = None
-            while len(self._issued) > self._max:  # evict the least recently used
-                self._issued.popitem(last=False)
-        return session_id
-
-    def touch(self, session_id: str) -> bool:
-        """True (and marks it recently used) if the server issued this id."""
-        with self._lock:
-            if session_id not in self._issued:
-                return False
-            self._issued.move_to_end(session_id)
-            return True
-
-    def forget(self, session_id: str) -> bool:
-        with self._lock:
-            if session_id not in self._issued:
-                return False
-            del self._issued[session_id]
-            return True
 
 
 def client_key(request: Request) -> str:

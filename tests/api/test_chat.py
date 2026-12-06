@@ -106,19 +106,37 @@ def test_chat_rejects_bad_input(client: TestClient, body: dict[str, object]) -> 
     assert client.post("/api/chat", json=body).status_code == 422
 
 
-def test_reset_forgets_the_session(client: TestClient, stub_agent: StubAgent) -> None:
-    session_id = client.post("/api/chat", json=CHAT).headers["x-session-id"]
-    assert client.post("/api/reset", json={"session_id": session_id}).status_code == 204
-    assert stub_agent.resets == [session_id]
-    follow_up = {"session_id": session_id, "message": "and BOS?"}
+def test_a_thread_can_be_reopened_with_its_turns(client: TestClient) -> None:
+    response = client.post("/api/chat", json={"message": "Unmet demand at SFO?"})
+    thread_id = response.headers["x-session-id"]
+    client.post("/api/chat", json={"session_id": thread_id, "message": "and why?"})
+
+    thread = client.get(f"/api/threads/{thread_id}").json()
+    assert thread["title"] == "Unmet demand at SFO?"
+    assert [t["message"] for t in thread["turns"]] == ["Unmet demand at SFO?", "and why?"]
+    types = [e["type"] for e in thread["turns"][0]["events"]]
+    assert types == ["tool_call", "tool_result", "final"]  # text deltas are not stored
+
+
+def test_a_deleted_thread_is_hidden_and_cannot_continue(client: TestClient) -> None:
+    thread_id = client.post("/api/chat", json=CHAT).headers["x-session-id"]
+    assert client.delete(f"/api/threads/{thread_id}").status_code == 204
+    assert client.get(f"/api/threads/{thread_id}").status_code == 404
+    follow_up = {"session_id": thread_id, "message": "and BOS?"}
     assert client.post("/api/chat", json=follow_up).status_code == 404
 
 
-def test_reset_of_an_unknown_session_is_a_silent_no_op(
-    client: TestClient, stub_agent: StubAgent
-) -> None:
-    assert client.post("/api/reset", json={"session_id": "B" * 40}).status_code == 204
-    assert stub_agent.resets == []
+def test_unknown_threads_look_like_deleted_ones(client: TestClient) -> None:
+    assert client.get("/api/threads/" + "B" * 40).status_code == 404
+    assert client.delete("/api/threads/" + "B" * 40).status_code == 204  # no probing
+    assert client.get("/api/threads/..%2F" + "a" * 40).status_code in (404, 422)
+
+
+def test_a_failed_turn_is_stored_with_its_error(make_client: MakeClient) -> None:
+    client = make_client(agent=StubAgent([TextDeltaEvent(text="partial")]))
+    thread_id = client.post("/api/chat", json=CHAT).headers["x-session-id"]
+    events = client.get(f"/api/threads/{thread_id}").json()["turns"][0]["events"]
+    assert [e["type"] for e in events] == ["error"]
 
 
 def test_unconfigured_agent_returns_503_with_the_setting_name(tmp_path: Path) -> None:
