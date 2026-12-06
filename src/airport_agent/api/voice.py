@@ -6,7 +6,7 @@ Speech-to-text: OpenAI `POST /v1/audio/transcriptions` (multipart: file, model),
 https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create
 
 Text-to-speech: ElevenLabs `POST /v1/text-to-speech/{voice_id}` with the `xi-api-key` header,
-model `eleven_flash_v2_5` (low latency), MP3 output. Docs:
+model `eleven_v4_turbo` (real-time, about 100 ms median), MP3 output. Docs:
 https://elevenlabs.io/docs/api-reference/text-to-speech/convert and https://elevenlabs.io/docs/models
 """
 
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 OPENAI_TRANSCRIBE_URL = "https://api.openai.com/v1/audio/transcriptions"
 TRANSCRIBE_MODEL = "gpt-transcribe"
 ELEVENLABS_TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
-TTS_MODEL = "eleven_flash_v2_5"
+TTS_MODEL = "eleven_v4_turbo"
 TTS_OUTPUT_FORMAT = "mp3_44100_128"
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # about 10 minutes of Opus; OpenAI accepts up to 25 MB

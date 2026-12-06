@@ -22,7 +22,8 @@ app must still work, with voice, when no text-to-speech key is configured.
 `POST /api/voice/transcribe` sends recorded audio to OpenAI speech-to-text and returns text,
 which then goes through the normal chat path. The model is `gpt-transcribe` (USD 0.0045 per
 minute), which replaces the gpt-4o transcribe models; OpenAI shuts those down on 2027-02-26. `POST /api/voice/speak` returns ElevenLabs audio
-(`ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`). When those are not set it returns 501 and the UI
+(`ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`) from `eleven_v4_turbo`, ElevenLabs' current real-time
+model (USD 0.04 per 1,000 characters, the same as Flash v2.5). When those are not set it returns 501 and the UI
 uses the browser's `speechSynthesis`.
 
 Both APIs bill per use, so voice is shaped to stay cheap without getting in the way:

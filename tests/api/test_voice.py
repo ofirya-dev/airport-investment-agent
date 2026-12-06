@@ -81,7 +81,7 @@ def test_speak_returns_mp3_from_elevenlabs(make_client: MakeClient) -> None:
     request = route.calls.last.request
     assert request.headers["xi-api-key"] == "el-test"
     assert request.url.params["output_format"] == voice.TTS_OUTPUT_FORMAT
-    assert b'"model_id":"eleven_flash_v2_5"' in request.content.replace(b" ", b"")
+    assert f'"model_id":"{voice.TTS_MODEL}"'.encode() in request.content.replace(b" ", b"")
 
 
 def test_speak_without_configuration_is_501(make_client: MakeClient) -> None:
