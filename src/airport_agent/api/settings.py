@@ -9,8 +9,8 @@ from airport_agent.config import threads_db
 
 DEFAULT_RATE_LIMIT_PER_MINUTE = 20
 # Voice calls a paid API on every request, so it has its own, tighter limits. The defaults let one
-# reviewer use voice freely for a demo while capping a day's spend: 20,000 characters of
-# ElevenLabs Flash speech is about 30 spoken answers.
+# reviewer use voice freely for a demo while capping a day's spend: 20,000 characters is about
+# ten whole answers read aloud, at most USD 0.80 a day with Eleven v4 Turbo.
 DEFAULT_VOICE_PER_MINUTE = 6
 DEFAULT_SPEAK_CHARS_PER_DAY = 20_000
 DEFAULT_TRANSCRIPTIONS_PER_DAY = 200

@@ -178,24 +178,15 @@
     scale: 1;
   }
 
-  /* The sentence being read aloud: a soft tint behind the text that fades in and out. */
-  .speech-tint {
-    position: absolute;
-    border-radius: 6px;
-    background: linear-gradient(90deg in oklch, oklch(0.9 0.07 262 / 0.7), oklch(0.93 0.07 195 / 0.55));
-    animation: speech-tint-in 350ms ease-out both;
-    transition:
-      opacity 350ms ease-in,
-      left 200ms ease,
-      top 200ms ease,
-      width 200ms ease;
+  /* Term tooltips: a quick fade and lift, matching the open state Radix sets. */
+  .tooltip-content[data-state="delayed-open"],
+  .tooltip-content[data-state="instant-open"] {
+    animation: tooltip-in 140ms ease-out;
   }
-  .speech-tint[data-leaving="true"] {
-    opacity: 0;
-  }
-  @keyframes speech-tint-in {
+  @keyframes tooltip-in {
     from {
       opacity: 0;
+      translate: 0 3px;
     }
   }
 
@@ -217,12 +208,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .tooltip-content {
+    animation: none !important;
+  }
   .progress-text {
     animation: none;
-  }
-  .speech-tint {
-    animation: none;
-    transition: none;
   }
   .icon-swap > * {
     transition: none;

@@ -28,17 +28,18 @@ uses the browser's `speechSynthesis`.
 
 Both APIs bill per use, so voice is shaped to stay cheap without getting in the way:
 
-- Each answer has listen controls: play or pause, restart, stop, and 1x or 1.5x speed. While it
-  is read, the sentence being heard is tinted in the text, so the listener can follow along. The
-  tint follows the audio by sentence, assuming speech time is proportional to characters; exact
-  word timing would need ElevenLabs' timestamped endpoint. Replaying an answer reuses its audio.
-- Auto-read of new answers is off until the user turns it on. Either way the voice reads a short
-  summary of each answer (whole sentences up to about 600 characters, tables left out), only once
-  the answer is complete. Sending a new question, the stop button or Escape cuts it off.
+- Each answer has listen controls: play or pause, restart, stop, and 1x or 1.5x speed.
+- The voice reads the whole answer (tables left out, as they are on screen) in pieces of whole
+  sentences. The first piece is short (about 220 characters), so speech starts within a second or
+  two; each next piece (about 600 characters) is requested only when the current one has a few
+  seconds left, then played straight after it. A listener who stops early pays only for what they
+  heard, and replaying reuses the pieces already fetched.
+- Auto-read of new answers is off until the user turns it on. Sending a new question, the stop
+  button or Escape cuts the reading off.
 - Recording stops by itself after 30 seconds, with a visible timer.
 - Voice routes have their own per-client limit (`VOICE_RATE_LIMIT_PER_MINUTE`, default 6) and a
   shared daily budget that resets at midnight UTC: 20,000 characters of speech
-  (`VOICE_DAILY_CHARS`, about 30 spoken answers) and 200 transcriptions
+  (`VOICE_DAILY_CHARS`, about ten whole answers) and 200 transcriptions
   (`VOICE_DAILY_TRANSCRIPTIONS`). Past either, the API returns 429 and the UI says so once and
   switches to the browser's voice. A request that never reached the provider gives its budget
   back; a timeout or provider error keeps it, since it may have been billed.

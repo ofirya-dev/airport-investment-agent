@@ -32,7 +32,7 @@ TTS_MODEL = "eleven_v4_turbo"
 TTS_OUTPUT_FORMAT = "mp3_44100_128"
 
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # about 10 minutes of Opus; OpenAI accepts up to 25 MB
-# The UI speaks a short summary (about 600 characters), not the whole answer with its tables.
+# The UI sends an answer one piece at a time (about 600 characters), never more than this.
 MAX_SPEAK_CHARS = 1_000
 TIMEOUT = httpx.Timeout(30.0, connect=5.0)
 

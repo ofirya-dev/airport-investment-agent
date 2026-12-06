@@ -4,6 +4,7 @@ import { AccessCodeDialog } from "@/components/AccessCodeDialog";
 import { Composer } from "@/components/Composer";
 import { EmptyState, ExampleChips } from "@/components/EmptyState";
 import { FreshnessBadge } from "@/components/FreshnessBadge";
+import { TooltipProvider } from "@/components/InfoTip";
 import { MessageList } from "@/components/MessageView";
 import { ReadAloudBar } from "@/components/ReadAloudBar";
 import { ResultCards } from "@/components/ResultCards";
@@ -99,162 +100,168 @@ export default function App() {
   const micAvailable = mic.supported && (health?.voice.transcribe ?? false);
 
   return (
-    <div className="app-backdrop flex h-dvh">
-      <aside className="hidden w-72 shrink-0 border-r border-border bg-background/60 backdrop-blur-md lg:block">
-        <ThreadSidebar
-          threads={threads.threads}
-          activeKey={chat.key}
-          onSelect={open}
-          onNew={startNew}
-          onRemove={threads.remove}
-        />
-      </aside>
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-30 lg:hidden" role="dialog" aria-modal="true" aria-label="Conversations">
-          <button
-            type="button"
-            className="absolute inset-0 bg-foreground/20 backdrop-blur-[2px]"
-            onClick={() => setSidebarOpen(false)}
-            aria-label="Close the conversation list"
+    <TooltipProvider>
+      <div className="app-backdrop flex h-dvh">
+        <aside className="hidden w-72 shrink-0 border-r border-border bg-background/60 backdrop-blur-md lg:block">
+          <ThreadSidebar
+            threads={threads.threads}
+            activeKey={chat.key}
+            onSelect={open}
+            onNew={startNew}
+            onRemove={threads.remove}
           />
-          <div className="absolute inset-y-0 left-0 w-80 max-w-[85%] border-r border-border bg-background shadow-xl">
-            <ThreadSidebar
-              threads={threads.threads}
-              activeKey={chat.key}
-              onSelect={open}
-              onNew={startNew}
-              onRemove={threads.remove}
+        </aside>
+        {sidebarOpen && (
+          <div className="fixed inset-0 z-30 lg:hidden" role="dialog" aria-modal="true" aria-label="Conversations">
+            <button
+              type="button"
+              className="absolute inset-0 bg-foreground/20 backdrop-blur-[2px]"
+              onClick={() => setSidebarOpen(false)}
+              aria-label="Close the conversation list"
             />
+            <div className="absolute inset-y-0 left-0 w-80 max-w-[85%] border-r border-border bg-background shadow-xl">
+              <ThreadSidebar
+                threads={threads.threads}
+                activeKey={chat.key}
+                onSelect={open}
+                onNew={startNew}
+                onRemove={threads.remove}
+              />
+            </div>
           </div>
-        </div>
-      )}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 border-b border-border bg-background/70 backdrop-blur-md">
-          <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-4">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="-ml-1.5 lg:hidden"
-                onClick={() => setSidebarOpen(true)}
-                aria-label="Show conversations"
-                title="Conversations"
-              >
-                <PanelLeft className="size-4" strokeWidth={STROKE.medium} aria-hidden="true" />
-              </Button>
-              <span className="brand-mark grid size-8 shrink-0 place-items-center rounded-[10px] text-white shadow-sm">
-                <Plane className="size-4" strokeWidth={STROKE.semibold} aria-hidden="true" />
-              </span>
-              <div className="min-w-0 leading-tight">
-                <p className="truncate text-sm font-semibold tracking-tight">Airport Investment Analyst</p>
-                <p className="truncate text-xs text-muted-foreground">US airports · terminal expansion signals</p>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-10 border-b border-border bg-background/70 backdrop-blur-md">
+            <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="-ml-1.5 lg:hidden"
+                  onClick={() => setSidebarOpen(true)}
+                  aria-label="Show conversations"
+                  title="Conversations"
+                >
+                  <PanelLeft className="size-4" strokeWidth={STROKE.medium} aria-hidden="true" />
+                </Button>
+                <button
+                  type="button"
+                  onClick={startNew}
+                  className="-m-1 flex min-w-0 items-center gap-2.5 rounded-[12px] p-1 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
+                  aria-label="Airport Investment Analyst: start a new conversation"
+                  title="Start a new conversation"
+                >
+                  <span className="brand-mark grid size-8 shrink-0 place-items-center rounded-[10px] text-white shadow-sm">
+                    <Plane className="size-4" strokeWidth={STROKE.semibold} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 leading-tight">
+                    <p className="truncate text-sm font-semibold tracking-tight">Airport Investment Analyst</p>
+                    <p className="truncate text-xs text-muted-foreground">US airports · terminal expansion signals</p>
+                  </div>
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <FreshnessBadge manifest={manifest} />
+                <SpeakerToggle
+                  on={reader.auto}
+                  speaking={reader.state.status !== "idle"}
+                  onToggle={reader.toggleAuto}
+                  onStop={reader.stop}
+                />
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={startNew}
+                  disabled={chat.messages.length === 0}
+                  aria-label="New conversation"
+                  title="New conversation"
+                >
+                  <SquarePen className="size-4" strokeWidth={STROKE.medium} aria-hidden="true" />
+                </Button>
               </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <FreshnessBadge manifest={manifest} />
-              <SpeakerToggle
-                on={reader.auto}
-                speaking={reader.state.status !== "idle"}
-                onToggle={reader.toggleAuto}
-                onStop={reader.stop}
-              />
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={startNew}
-                disabled={chat.messages.length === 0}
-                aria-label="New conversation"
-                title="New conversation"
-              >
-                <SquarePen className="size-4" strokeWidth={STROKE.medium} aria-hidden="true" />
-              </Button>
-            </div>
-          </div>
-        </header>
+          </header>
 
-        <main className="relative flex-1 overflow-y-auto">
-          {chat.messages.length === 0 && !chat.loaded ? (
-            <p className="flex h-full items-center justify-center text-sm text-muted-foreground">Opening the conversation…</p>
-          ) : chat.messages.length === 0 ? (
-            <EmptyState onPick={send} />
-          ) : (
-            <div className="mx-auto max-w-4xl px-4 pt-8 pb-10">
-              <MessageList
-                messages={chat.messages}
-                reading={{
-                  messageId: reader.state.messageId,
-                  sentence: reader.state.sentences[reader.state.sentence] ?? null,
-                }}
-                renderExtras={(m) => (
-                  <>
-                    {m.status === "done" && m.text && <ReadAloudBar reader={reader} messageId={m.id} text={m.text} />}
-                    <ResultCards tools={m.tools} />
-                    <GroundingNotice message={m} />
-                    <TracePanel message={m} />
-                  </>
-                )}
-              />
-              {!chat.busy && (
-                <div className="mt-10 border-t border-border pt-6">
-                  {suggestions.length > 0 && (
+          <main className="relative flex-1 overflow-y-auto">
+            {chat.messages.length === 0 && !chat.loaded ? (
+              <p className="flex h-full items-center justify-center text-sm text-muted-foreground">Opening the conversation…</p>
+            ) : chat.messages.length === 0 ? (
+              <EmptyState onPick={send} />
+            ) : (
+              <div className="mx-auto max-w-4xl px-4 pt-8 pb-10">
+                <MessageList
+                  messages={chat.messages}
+                  renderExtras={(m) => (
                     <>
-                      <p className="mb-3 text-center text-xs font-medium text-muted-foreground">Follow up</p>
-                      <ExampleChips onPick={send} questions={suggestions} label="Follow-up questions" />
+                      {m.status === "done" && m.text && <ReadAloudBar reader={reader} messageId={m.id} text={m.text} />}
+                      <ResultCards tools={m.tools} />
+                      <GroundingNotice message={m} />
+                      <TracePanel message={m} />
                     </>
                   )}
-                  <p className={cn("mb-3 text-center text-xs font-medium text-muted-foreground", suggestions.length > 0 && "mt-6")}>
-                    New question
-                  </p>
-                  <ExampleChips onPick={ask} />
-                </div>
-              )}
-              <div ref={bottom} />
+                />
+                {!chat.busy && (
+                  <div className="mt-10 border-t border-border pt-6">
+                    {suggestions.length > 0 && (
+                      <>
+                        <p className="mb-3 text-center text-xs font-medium text-muted-foreground">Follow up</p>
+                        <ExampleChips onPick={send} questions={suggestions} label="Follow-up questions" />
+                      </>
+                    )}
+                    <p className={cn("mb-3 text-center text-xs font-medium text-muted-foreground", suggestions.length > 0 && "mt-6")}>
+                      New question
+                    </p>
+                    <ExampleChips onPick={ask} />
+                  </div>
+                )}
+                <div ref={bottom} />
+              </div>
+            )}
+          </main>
+
+          <footer className="relative px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="mx-auto max-w-3xl">
+              <p
+                role="status"
+                className={
+                  notice
+                    ? "mb-2 px-3 text-center text-xs text-destructive"
+                    : mic.state === "recording"
+                      ? "mb-2 px-3 text-center text-xs text-muted-foreground tabular-nums"
+                      : "sr-only"
+                }
+              >
+                {notice ??
+                  (mic.state === "recording"
+                    ? `Listening… ${formatClock(mic.seconds)} / ${formatClock(MAX_RECORDING_S)} · tap the mic to send`
+                    : chat.busy
+                      ? "Answering"
+                      : last?.role === "assistant" && last.status === "done"
+                        ? "Answer ready"
+                        : "")}
+              </p>
+              <Composer
+                value={draft}
+                onChange={setDraft}
+                onSend={() => send(draft)}
+                onStop={() => threads.stop()}
+                busy={chat.busy}
+                tools={
+                  micAvailable ? <MicButton state={mic.state} onToggle={mic.toggle} disabled={chat.busy} /> : undefined
+                }
+              />
             </div>
-          )}
-        </main>
+          </footer>
+        </div>
 
-        <footer className="relative px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className="mx-auto max-w-3xl">
-            <p
-              role="status"
-              className={
-                notice
-                  ? "mb-2 px-3 text-center text-xs text-destructive"
-                  : mic.state === "recording"
-                    ? "mb-2 px-3 text-center text-xs text-muted-foreground tabular-nums"
-                    : "sr-only"
-              }
-            >
-              {notice ??
-                (mic.state === "recording"
-                  ? `Listening… ${formatClock(mic.seconds)} / ${formatClock(MAX_RECORDING_S)} · tap the mic to send`
-                  : chat.busy
-                    ? "Answering"
-                    : last?.role === "assistant" && last.status === "done"
-                      ? "Answer ready"
-                      : "")}
-            </p>
-            <Composer
-              value={draft}
-              onChange={setDraft}
-              onSend={() => send(draft)}
-              onStop={() => threads.stop()}
-              busy={chat.busy}
-              tools={
-                micAvailable ? <MicButton state={mic.state} onToggle={mic.toggle} disabled={chat.busy} /> : undefined
-              }
-            />
-          </div>
-        </footer>
+        <AccessCodeDialog
+          open={threads.needsAccessCode || snapshotNeedsCode}
+          onSubmit={() => {
+            loadSnapshot();
+            if (threads.needsAccessCode) threads.retryWithCode();
+          }}
+        />
       </div>
-
-      <AccessCodeDialog
-        open={threads.needsAccessCode || snapshotNeedsCode}
-        onSubmit={() => {
-          loadSnapshot();
-          if (threads.needsAccessCode) threads.retryWithCode();
-        }}
-      />
-    </div>
+    </TooltipProvider>
   );
 }

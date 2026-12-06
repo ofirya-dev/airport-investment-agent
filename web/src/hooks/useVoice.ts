@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, speak, transcribe } from "@/lib/api";
-import { sentenceAt, spokenSentences } from "@/lib/speech";
+import { speechChunks } from "@/lib/speech";
 
 /** Long enough for a spoken question; short enough that a forgotten mic cannot run up a bill. */
 export const MAX_RECORDING_S = 30;
@@ -8,8 +8,10 @@ const AUTO_KEY = "airport-agent.speaker";
 const RATE_KEY = "airport-agent.speech-rate";
 /** A 429 that lasts longer than this is the daily budget, not a burst: stay on the browser voice. */
 const BUDGET_RETRY_S = 120;
-/** Recent answers' audio, so replaying one costs nothing and does not count against the limits. */
-const AUDIO_CACHE_SIZE = 8;
+/** Recent pieces of audio, so replaying an answer costs nothing and does not count against limits. */
+const AUDIO_CACHE_SIZE = 24;
+/** Fetch the next piece when this many seconds of the current one are left, so it plays on cleanly. */
+const PREFETCH_SECONDS = 6;
 
 export const SPEECH_RATES = [1, 1.5] as const;
 export type SpeechRate = (typeof SPEECH_RATES)[number];
@@ -88,18 +90,20 @@ export type ReaderStatus = "idle" | "loading" | "playing" | "paused";
 export interface ReaderState {
   messageId: string | null;
   status: ReaderStatus;
-  /** The sentences being read and the index of the one being heard now (-1 before it starts). */
-  sentences: string[];
-  sentence: number;
+  /** The piece being read, of `chunks` pieces in all. */
+  chunk: number;
+  chunks: number;
 }
 
-const IDLE: ReaderState = { messageId: null, status: "idle", sentences: [], sentence: -1 };
+const IDLE: ReaderState = { messageId: null, status: "idle", chunk: 0, chunks: 0 };
 
 /**
- * Reads answers aloud, one at a time: play, pause, resume, restart, stop and 1x or 1.5x speed,
- * and which sentence is being heard, so the UI can highlight it. Uses the server voice
- * (ElevenLabs) while it is set up and within its limits, else the browser's own voice, and says
- * why once when it switches. Auto-read of new answers is off until the user turns it on.
+ * Reads whole answers aloud, one at a time, in pieces: the first piece is short so speech starts
+ * fast, and each next piece is fetched only when the current one is a few seconds from its end,
+ * then played straight after it. A listener who stops early pays only for what they heard.
+ * Play, pause, resume, restart, stop and 1x or 1.5x speed. Uses the server voice (ElevenLabs)
+ * while it is set up and within its limits, else the browser's own voice, and says why once when
+ * it switches. Auto-read of new answers is off until the user turns it on.
  */
 export function useReader(serverVoice: boolean, onNotice: (message: string) => void) {
   const [auto, setAuto] = useState(() => localStorage.getItem(AUTO_KEY) === "on");
@@ -107,10 +111,14 @@ export function useReader(serverVoice: boolean, onNotice: (message: string) => v
     localStorage.getItem(RATE_KEY) === "1.5" ? 1.5 : 1,
   );
   const [state, setState] = useState<ReaderState>(IDLE);
+  /** Bumped by every play and stop; async work from an older run checks it and gives up. */
+  const run = useRef(0);
+  const chunks = useRef<string[]>([]);
   const audio = useRef<HTMLAudioElement | null>(null);
+  const next = useRef<{ index: number; player: Promise<HTMLAudioElement | null> } | null>(null);
   const abort = useRef<AbortController | null>(null);
-  const cache = useRef(new Map<string, string>()); // spoken text -> object URL of its MP3
-  const browserQueue = useRef<{ sentences: string[]; next: number } | null>(null);
+  const cache = useRef(new Map<string, string>()); // piece of text -> object URL of its MP3
+  const browserAt = useRef<number | null>(null); // the browser voice's current piece, when it is on
   const serverOn = useRef(serverVoice);
   serverOn.current = serverVoice;
   /** Set when the server voice is not set up (501) or its daily budget is spent. */
@@ -121,14 +129,16 @@ export function useReader(serverVoice: boolean, onNotice: (message: string) => v
   onNoticeRef.current = onNotice;
 
   const halt = useCallback(() => {
+    run.current += 1;
     abort.current?.abort();
     abort.current = null;
+    next.current = null;
     if (audio.current) {
       audio.current.onended = audio.current.ontimeupdate = null;
       audio.current.pause();
     }
     audio.current = null;
-    browserQueue.current = null;
+    browserAt.current = null;
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   }, []);
 
@@ -137,92 +147,131 @@ export function useReader(serverVoice: boolean, onNotice: (message: string) => v
     setState(IDLE);
   }, [halt]);
 
-  /** Browser voice: one utterance per sentence, so the highlight follows exactly. */
-  const browserFrom = useCallback((messageId: string, sentences: string[], start: number) => {
+  /** Browser voice from piece `start` to the end: one utterance per piece, queued. */
+  const browserFrom = useCallback((messageId: string, start: number) => {
     if (!("speechSynthesis" in window)) {
       setState(IDLE);
       return;
     }
     window.speechSynthesis.cancel();
     window.speechSynthesis.resume(); // Chrome keeps a paused state across cancel()
-    browserQueue.current = { sentences, next: start };
-    sentences.slice(start).forEach((text, offset) => {
+    const pieces = chunks.current;
+    pieces.slice(start).forEach((text, offset) => {
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = "en-US";
       utterance.rate = rateRef.current;
       const index = start + offset;
       utterance.onstart = () => {
-        if (browserQueue.current) browserQueue.current.next = index;
-        setState((s) => (s.messageId === messageId ? { ...s, status: "playing", sentence: index } : s));
+        browserAt.current = index;
+        setState((s) => (s.messageId === messageId ? { ...s, status: "playing", chunk: index } : s));
       };
-      if (index === sentences.length - 1)
+      if (index === pieces.length - 1)
         utterance.onend = () => setState((s) => (s.messageId === messageId ? IDLE : s));
       window.speechSynthesis.speak(utterance);
     });
   }, []);
 
-  const playMp3 = useCallback(async (messageId: string, sentences: string[], url: string) => {
-    const player = new Audio(url);
-    player.playbackRate = rateRef.current;
-    player.ontimeupdate = () => {
-      if (!player.duration) return;
-      const index = sentenceAt(sentences, player.currentTime / player.duration);
-      setState((s) => (s.messageId === messageId && s.sentence !== index ? { ...s, sentence: index } : s));
-    };
-    player.onended = () => setState((s) => (s.messageId === messageId ? IDLE : s));
-    audio.current = player;
-    await player.play();
-    setState((s) => (s.messageId === messageId ? { ...s, status: "playing", sentence: 0 } : s));
-  }, []);
-
-  /** Read an answer from the start. */
-  const play = useCallback(
-    async (messageId: string, markdown: string) => {
-      const sentences = spokenSentences(markdown);
-      halt();
-      if (!sentences.length) {
-        setState(IDLE);
-        return;
-      }
-      setState({ messageId, status: "loading", sentences, sentence: -1 });
-      if (!serverOn.current || browserOnly.current) {
-        browserFrom(messageId, sentences, 0);
-        return;
-      }
-      const text = sentences.join(" ");
-      const cached = cache.current.get(text);
-      if (cached) {
-        await playMp3(messageId, sentences, cached).catch(() => browserFrom(messageId, sentences, 0));
-        return;
-      }
+  /** An Audio element for piece `index`, from the cache or the server; null means "use the
+   * browser voice" (not set up, over the limit, or the request failed). */
+  const load = useCallback(async (index: number, ticket: number): Promise<HTMLAudioElement | null> => {
+    const text = chunks.current[index];
+    if (text === undefined) return null;
+    let url = cache.current.get(text);
+    if (!url) {
       const controller = new AbortController();
       abort.current = controller;
       try {
         const mp3 = await speak(text, controller.signal);
-        if (controller.signal.aborted) return;
         if (!mp3) {
-          browserOnly.current = true; // 501: not set up on this server, so stay on the browser voice
-          browserFrom(messageId, sentences, 0);
-          return;
+          browserOnly.current = true; // 501: not set up on this server
+          return null;
         }
-        const url = URL.createObjectURL(mp3);
+        url = URL.createObjectURL(mp3);
         cache.current.set(text, url);
         if (cache.current.size > AUDIO_CACHE_SIZE) {
           const [oldest, oldUrl] = cache.current.entries().next().value as [string, string];
           URL.revokeObjectURL(oldUrl);
           cache.current.delete(oldest);
         }
-        await playMp3(messageId, sentences, url);
       } catch (error) {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || ticket !== run.current) return null;
         if (error instanceof ApiError && error.status === 429) {
           if (error.retryAfter > BUDGET_RETRY_S) browserOnly.current = true;
           onNoticeRef.current(`${error.message} Using the browser's voice for now.`);
         }
-        browserFrom(messageId, sentences, 0);
+        return null;
       }
+    }
+    const player = new Audio(url);
+    player.preload = "auto"; // decode ahead, so the hand-over between pieces has no gap
+    player.playbackRate = rateRef.current;
+    return player;
+  }, []);
+
+  /** Play piece `index` (already loaded into `player`) and chain the rest. */
+  const playPiece = useCallback(
+    async (messageId: string, index: number, player: HTMLAudioElement, ticket: number) => {
+      audio.current = player;
+      player.playbackRate = rateRef.current;
+      player.ontimeupdate = () => {
+        const left = (player.duration - player.currentTime) / player.playbackRate;
+        if (!next.current && index + 1 < chunks.current.length && left < PREFETCH_SECONDS)
+          next.current = { index: index + 1, player: load(index + 1, ticket) };
+      };
+      player.onended = () => {
+        if (ticket !== run.current) return;
+        if (index + 1 >= chunks.current.length) {
+          setState((s) => (s.messageId === messageId ? IDLE : s));
+          return;
+        }
+        // A piece too short to trigger the prefetch is fetched now.
+        const upcoming = next.current?.index === index + 1 ? next.current.player : load(index + 1, ticket);
+        next.current = null;
+        // Show "loading" only if the next piece is not ready almost at once, to avoid a flicker.
+        const slow = window.setTimeout(
+          () => setState((s) => (s.messageId === messageId ? { ...s, status: "loading", chunk: index + 1 } : s)),
+          250,
+        );
+        void upcoming.then((nextPlayer) => {
+          window.clearTimeout(slow);
+          if (ticket !== run.current) return;
+          if (nextPlayer) void playPiece(messageId, index + 1, nextPlayer, ticket);
+          else browserFrom(messageId, index + 1);
+        });
+      };
+      try {
+        await player.play();
+      } catch {
+        if (ticket === run.current) browserFrom(messageId, index);
+        return;
+      }
+      if (ticket === run.current)
+        setState((s) => (s.messageId === messageId ? { ...s, status: "playing", chunk: index } : s));
     },
-    [browserFrom, halt, playMp3],
+    [browserFrom, load],
+  );
+
+  /** Read an answer from the start. */
+  const play = useCallback(
+    async (messageId: string, markdown: string) => {
+      halt();
+      const ticket = run.current;
+      chunks.current = speechChunks(markdown);
+      if (!chunks.current.length) {
+        setState(IDLE);
+        return;
+      }
+      setState({ messageId, status: "loading", chunk: 0, chunks: chunks.current.length });
+      if (!serverOn.current || browserOnly.current) {
+        browserFrom(messageId, 0);
+        return;
+      }
+      const player = await load(0, ticket);
+      if (ticket !== run.current) return;
+      if (player) await playPiece(messageId, 0, player, ticket);
+      else browserFrom(messageId, 0);
+    },
+    [browserFrom, halt, load, playPiece],
   );
 
   const pause = useCallback(() => {
@@ -247,27 +296,35 @@ export function useReader(serverVoice: boolean, onNotice: (message: string) => v
     [pause, play, resume, state.messageId, state.status],
   );
 
+  /** Back to the first piece; pieces already heard come from the cache. */
   const restart = useCallback(() => {
-    const { messageId, sentences } = state;
-    if (!messageId || !sentences.length) return;
-    if (audio.current) {
-      audio.current.currentTime = 0;
-      void audio.current.play();
-      setState((s) => ({ ...s, status: "playing", sentence: 0 }));
-    } else {
-      browserFrom(messageId, sentences, 0);
+    const { messageId } = state;
+    if (!messageId || !chunks.current.length) return;
+    const pieces = chunks.current;
+    halt();
+    chunks.current = pieces;
+    const ticket = run.current;
+    setState({ messageId, status: "loading", chunk: 0, chunks: pieces.length });
+    if (!serverOn.current || browserOnly.current) {
+      browserFrom(messageId, 0);
+      return;
     }
-  }, [browserFrom, state]);
+    void load(0, ticket).then((player) => {
+      if (ticket !== run.current) return;
+      if (player) void playPiece(messageId, 0, player, ticket);
+      else browserFrom(messageId, 0);
+    });
+  }, [browserFrom, halt, load, playPiece, state]);
 
   const setRate = useCallback(
-    (next: SpeechRate) => {
-      localStorage.setItem(RATE_KEY, String(next));
-      setRateState(next);
-      rateRef.current = next;
-      if (audio.current) audio.current.playbackRate = next;
-      // The browser voice fixes the rate per utterance: carry on from the current sentence.
-      else if (browserQueue.current && state.messageId && state.status === "playing")
-        browserFrom(state.messageId, browserQueue.current.sentences, browserQueue.current.next);
+    (value: SpeechRate) => {
+      localStorage.setItem(RATE_KEY, String(value));
+      setRateState(value);
+      rateRef.current = value;
+      if (audio.current) audio.current.playbackRate = value;
+      // The browser voice fixes the rate per utterance: carry on from the current piece.
+      else if (browserAt.current !== null && state.messageId && state.status === "playing")
+        browserFrom(state.messageId, browserAt.current);
     },
     [browserFrom, state.messageId, state.status],
   );
