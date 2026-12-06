@@ -31,6 +31,7 @@ from airport_agent.agent.grounding import check_grounding, evidence_numbers
 from airport_agent.agent.llm import LLMClient, LLMCompleted, LLMError, LLMRequest, LLMTextDelta
 from airport_agent.agent.prompt import developer_message
 from airport_agent.agent.session import Session, SessionStore
+from airport_agent.agent.trace import log_turn
 from airport_agent.tools import ToolRegistry
 
 log = logging.getLogger(__name__)
@@ -48,6 +49,7 @@ class _TurnState:
         self.input_tokens = 0
         self.output_tokens = 0
         self.cached_input_tokens = 0
+        self.tool_errors = 0
         self.evidence: set[float] = set()  # joins the session only if the turn succeeds
 
 
@@ -107,27 +109,21 @@ class Agent:
             yield from self._loop(session, turn)
         except LLMError as exc:
             log.warning("agent turn %s failed: %s", turn.turn_id, exc.kind)
+            self._log(turn, self._trace(turn, started), outcome="error", error_kind=exc.kind)
             yield ErrorEvent(message=exc.safe_message)
             return
         except Exception:
             log.exception("agent turn %s failed unexpectedly", turn.turn_id)
+            self._log(turn, self._trace(turn, started), outcome="error", error_kind="unexpected")
             yield ErrorEvent(message=UNEXPECTED_ERROR)
             return
 
         text = "\n\n".join(t for t in turn.texts if t.strip())
         session.add_turn(turn.items)
         session.add_evidence(turn.evidence)
-        trace = Trace(
-            turn_id=turn.turn_id,
-            model=self.settings.model,
-            steps=turn.steps,
-            input_tokens=turn.input_tokens,
-            output_tokens=turn.output_tokens,
-            cost_usd=None,
-            latency_ms=round((self._clock() - started) * 1000),
-            tool_calls=turn.tool_calls,
-        )
         grounding = self._ground(turn, text, session)
+        trace = self._trace(turn, started)
+        self._log(turn, trace, outcome="final", grounding=grounding)
         yield FinalEvent(text=text, grounding=grounding, trace=trace)
 
     @staticmethod
@@ -140,6 +136,46 @@ class Agent:
         except Exception:
             log.exception("grounding check failed in turn %s", turn.turn_id)
             return Grounding(ok=False, unsupported_numbers=[], checked_numbers=0)
+
+    def _trace(self, turn: _TurnState, started: float) -> Trace:
+        pricing = self.settings.pricing
+        cost = (
+            pricing.cost(turn.input_tokens, turn.cached_input_tokens, turn.output_tokens)
+            if pricing
+            else None
+        )
+        return Trace(
+            turn_id=turn.turn_id,
+            model=self.settings.model,
+            steps=turn.steps,
+            input_tokens=turn.input_tokens,
+            output_tokens=turn.output_tokens,
+            cost_usd=cost,
+            latency_ms=round((self._clock() - started) * 1000),
+            tool_calls=list(turn.tool_calls),
+        )
+
+    @staticmethod
+    def _log(
+        turn: _TurnState,
+        trace: Trace,
+        *,
+        outcome: str,
+        error_kind: str | None = None,
+        grounding: Grounding | None = None,
+    ) -> None:
+        log_turn(
+            {
+                **trace.model_dump(),
+                "outcome": outcome,
+                "error_kind": error_kind,
+                "cached_input_tokens": turn.cached_input_tokens,
+                "tool_errors": turn.tool_errors,
+                "grounding_ok": grounding.ok if grounding else None,
+                "checked_numbers": grounding.checked_numbers if grounding else None,
+                "unsupported_numbers": len(grounding.unsupported_numbers) if grounding else None,
+            }
+        )
 
     def _loop(self, session: Session, turn: _TurnState) -> Iterator[AgentEvent]:
         history = session.items
@@ -203,6 +239,8 @@ class Agent:
             # Both the exact values and the rounded ones the model actually saw count as support.
             shown = json.loads(result.model_text())
             turn.evidence.update(evidence_numbers([result.content, shown]))
+        if not result.ok:
+            turn.tool_errors += 1
         yield ToolResultEvent(
             id=call_id, name=name, ok=result.ok, result=result.content, error=result.error
         )
