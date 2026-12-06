@@ -135,7 +135,14 @@ function StarterCard({ question, icon: Icon, detail, onPick }: (typeof STARTERS)
 
 export function EmptyState({ onPick }: { onPick: (q: string) => void }) {
   return (
-    <div className="mx-auto flex max-w-3xl flex-col items-center gap-7 px-4 pt-[10vh] pb-8 text-center">
+    <div className="mx-auto flex max-w-3xl flex-col items-center gap-7 px-4 pt-[5vh] pb-8 text-center">
+      <img
+        src="/art/hero.webp"
+        alt=""
+        width={1200}
+        height={800}
+        className="hero-art -mb-4 h-auto max-h-[26dvh] w-auto max-w-full"
+      />
       <div className="space-y-3">
         <h1 className="text-[1.75rem] leading-tight font-semibold tracking-tight text-balance sm:text-[2rem]">
           Where would a new terminal pay off?

@@ -90,14 +90,12 @@
 
 @layer components {
   /* Soft wash behind the page: a gradient interpolated in OKLCH. */
+  /* A faint route map behind everything, under a light wash so text stays crisp. */
   .app-backdrop {
     background:
-      radial-gradient(60rem 30rem at 85% -10%, oklch(0.93 0.05 262 / 0.7), transparent 70%),
-      radial-gradient(40rem 24rem at -10% 10%, oklch(0.95 0.04 195 / 0.6), transparent 70%),
+      linear-gradient(oklch(0.984 0.004 255 / 0.55), oklch(0.984 0.004 255 / 0.55)),
+      url("/art/backdrop.webp") center / cover no-repeat fixed,
       var(--background);
-  }
-  .brand-mark {
-    background: linear-gradient(135deg in oklch, var(--chart-1), var(--chart-2));
   }
   .stat-hero {
     background: linear-gradient(135deg in oklch, oklch(0.95 0.045 262), oklch(0.965 0.04 195));
@@ -176,6 +174,13 @@
     opacity: 1;
     filter: blur(0);
     scale: 1;
+  }
+
+  /* The start-screen illustration: its off-white box melts into the page (multiply), and the
+     edges fade out so no rectangle shows over the backdrop. */
+  .hero-art {
+    mix-blend-mode: multiply;
+    mask-image: radial-gradient(closest-side, black 72%, transparent);
   }
 
   /* Term tooltips: a quick fade and lift, matching the open state Radix sets. */

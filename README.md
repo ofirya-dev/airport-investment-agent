@@ -1,5 +1,7 @@
 # Airport Investment Intelligence Agent
 
+<p align="center"><img src="web/public/art/hero.webp" alt="" width="560"></p>
+
 An AI agent that helps analysts at a US airport-modernisation investor find airports where
 terminal and capacity investment is most likely to pay off. You ask in plain language, by text
 or voice ("Which airports in New England are strong candidates for terminal expansion?"), and

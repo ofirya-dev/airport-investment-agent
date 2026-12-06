@@ -1,4 +1,4 @@
-import { PanelLeft, Plane, SquarePen } from "lucide-react";
+import { PanelLeft, SquarePen } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessCodeDialog } from "@/components/AccessCodeDialog";
 import { Composer } from "@/components/Composer";
@@ -151,9 +151,7 @@ export default function App() {
                   aria-label="Airport Investment Analyst: start a new conversation"
                   title="Start a new conversation"
                 >
-                  <span className="brand-mark grid size-8 shrink-0 place-items-center rounded-[10px] text-white shadow-sm">
-                    <Plane className="size-4" strokeWidth={STROKE.semibold} aria-hidden="true" />
-                  </span>
+                  <img src="/art/logo.png" alt="" width={32} height={32} className="size-8 shrink-0" />
                   <div className="min-w-0 leading-tight">
                     <p className="truncate text-sm font-semibold tracking-tight">Airport Investment Analyst</p>
                     <p className="truncate text-xs text-muted-foreground">US airports · terminal expansion signals</p>
