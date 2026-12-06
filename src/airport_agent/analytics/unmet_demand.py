@@ -27,6 +27,7 @@ class MonthLoad(BaseModel):
 
 class Evidence(BaseModel):
     signal: str
+    definition: str
     value: float | None
     percentile: float | None
     reading: str
@@ -90,6 +91,7 @@ def unmet_demand(
     evidence = [
         Evidence(
             signal="load_factor",
+            definition="share of seats filled, trailing twelve months (T-100)",
             value=kpis.load_factor,
             percentile=table.percentile("load_factor", kpis.load_factor),
             reading=_reading(
@@ -100,6 +102,7 @@ def unmet_demand(
         ),
         Evidence(
             signal="fare_premium",
+            definition="fare relative to the national fare-for-distance curve, minus 1 (DOT)",
             value=kpis.fare_premium,
             percentile=table.percentile("fare_premium", kpis.fare_premium),
             reading=_reading(
@@ -110,6 +113,7 @@ def unmet_demand(
         ),
         Evidence(
             signal="taxi_out_min",
+            definition="average taxi-out time in minutes, domestic flights (On-Time)",
             value=kpis.taxi_out_min,
             percentile=table.percentile("taxi_out_min", kpis.taxi_out_min),
             reading=_reading(
@@ -120,6 +124,7 @@ def unmet_demand(
         ),
         Evidence(
             signal="delayed_15_share",
+            definition="share of departures 15 or more minutes late, domestic flights (On-Time)",
             value=kpis.delayed_15_share,
             percentile=table.percentile("delayed_15_share", kpis.delayed_15_share),
             reading=_reading(
@@ -130,6 +135,7 @@ def unmet_demand(
         ),
         Evidence(
             signal="growth_yoy",
+            definition="passengers in the trailing twelve months vs the twelve before (T-100)",
             value=kpis.growth_yoy,
             percentile=table.percentile("growth_yoy", kpis.growth_yoy),
             reading=_reading(
