@@ -195,14 +195,15 @@
     }
   }
 
-  /* Each new progress step fades in, slightly blurred, so the line reads as live. */
-  .progress-text {
-    animation: progress-in 300ms ease-out both;
+  /* Each step of the work fades in, slightly blurred, so new steps read as live. */
+  .work-step {
+    animation: step-in 320ms ease-out both;
   }
-  @keyframes progress-in {
+  @keyframes step-in {
     from {
       opacity: 0;
       filter: blur(3px);
+      translate: 0 2px;
     }
   }
 
@@ -216,7 +217,7 @@
   .tooltip-content {
     animation: none !important;
   }
-  .progress-text {
+  .work-step {
     animation: none;
   }
   .icon-swap > * {

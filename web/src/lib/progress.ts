@@ -48,22 +48,48 @@ export function describeTool(name: string, args: JsonObject): string {
 }
 
 /** The latest step of the model's reasoning summary: its last heading or paragraph, short. */
-function latestReasoning(reasoning: string): string {
-  const parts = reasoning.split(/\n\s*\n/).map((p) => p.replace(/\*\*/g, "").trim()).filter(Boolean);
+export function latestReasoning(reasoning: string): string {
+  const parts = reasoning
+    .split(/\n\s*\n/)
+    .map((p) => p.replace(/\*\*/g, "").trim())
+    .filter(Boolean);
   const last = parts.at(-1) ?? "";
-  return last.length > 140 ? `${last.slice(0, 139).trimEnd()}…` : last;
+  return last.length > 160 ? `${last.slice(0, 159).trimEnd()}…` : last;
+}
+
+export interface WorkStep {
+  key: string;
+  label: string;
+  state: "running" | "done" | "failed";
+  /** A finer line under the step: the tool's name, or the model's reasoning summary. */
+  detail?: string;
 }
 
 /**
- * One line saying what an answer in progress is doing: the tool running now, else the model's
- * latest reasoning step, else a generic line. Null once text is streaming or the answer is done.
+ * How an answer is being worked out, as steps a reader can follow: understanding the question,
+ * each analysis that ran (in plain words), then writing the answer.
  */
-export function progressLine(message: AssistantMessage): string | null {
-  if (message.status !== "streaming" || message.text) return null;
-  const running = message.tools.filter((t) => t.ok === undefined);
-  if (running.length) return `${running.map((t) => describeTool(t.name, t.arguments)).join(" · ")}…`;
-  if (message.reasoning) return latestReasoning(message.reasoning);
-  const last = message.tools.at(-1);
-  if (last) return `${describeTool(last.name, last.arguments)}: done. Writing the answer…`;
-  return "Working out which analysis to run…";
+export function workSteps(message: AssistantMessage): WorkStep[] {
+  const live = message.status === "streaming";
+  const planned = message.tools.length > 0 || message.text.length > 0 || !live;
+  const steps: WorkStep[] = [
+    {
+      key: "plan",
+      label: "Reading the question and choosing the analysis",
+      state: planned ? "done" : "running",
+      detail: message.reasoning ? latestReasoning(message.reasoning) : undefined,
+    },
+  ];
+  for (const t of message.tools) {
+    steps.push({
+      key: t.id,
+      label: describeTool(t.name, t.arguments),
+      state: t.ok === undefined ? (live ? "running" : "failed") : t.ok ? "done" : "failed",
+      detail: t.name,
+    });
+  }
+  const toolsDone = message.tools.every((t) => t.ok !== undefined);
+  if (message.text || (!live && message.status === "done") || (live && message.tools.length > 0 && toolsDone))
+    steps.push({ key: "write", label: "Writing the answer from the results", state: live ? "running" : "done" });
+  return steps;
 }

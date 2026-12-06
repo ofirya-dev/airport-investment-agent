@@ -2,6 +2,7 @@ import { PanelLeft, SquarePen } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessCodeDialog } from "@/components/AccessCodeDialog";
 import { Composer } from "@/components/Composer";
+import { CopyButton } from "@/components/CopyButton";
 import { EmptyState, ExampleChips } from "@/components/EmptyState";
 import { FreshnessBadge } from "@/components/FreshnessBadge";
 import { TooltipProvider } from "@/components/InfoTip";
@@ -191,7 +192,12 @@ export default function App() {
                   messages={chat.messages}
                   renderExtras={(m) => (
                     <>
-                      {m.status === "done" && m.text && <ReadAloudBar reader={reader} messageId={m.id} text={m.text} />}
+                      {m.status === "done" && m.text && (
+                        <div className="flex items-center gap-2">
+                          <ReadAloudBar reader={reader} messageId={m.id} text={m.text} />
+                          <CopyButton text={m.text} />
+                        </div>
+                      )}
                       <ResultCards tools={m.tools} />
                       <GroundingNotice message={m} />
                       <TracePanel message={m} />

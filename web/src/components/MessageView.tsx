@@ -1,84 +1,92 @@
-import { AlertCircle, Check, Loader2, Wrench } from "lucide-react";
-import { type ReactNode, useEffect, useReducer, useRef } from "react";
+import { AlertCircle, Check, ChevronRight, Loader2 } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { progressLine } from "@/lib/progress";
-import type { AssistantMessage, ChatMessage, ToolRun } from "@/lib/types";
+import { usePaced, useTypewriter } from "@/hooks/useTypewriter";
+import { type WorkStep, workSteps } from "@/lib/progress";
+import type { AssistantMessage, ChatMessage } from "@/lib/types";
 import { STROKE, cn } from "@/lib/utils";
 
-function ToolChip({ run }: { run: ToolRun }) {
-  const pending = run.ok === undefined;
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 font-mono text-[0.6875rem]",
-        run.ok === false && "text-destructive",
-      )}
-    >
-      {pending ? (
-        <Loader2 className="size-3 animate-spin" strokeWidth={STROKE.medium} aria-hidden="true" />
-      ) : run.ok ? (
-        <Check className="size-3 text-success" strokeWidth={STROKE.semibold} aria-hidden="true" />
-      ) : (
-        <AlertCircle className="size-3" strokeWidth={STROKE.medium} aria-hidden="true" />
-      )}
-      {run.name}
-      <span className="sr-only">{pending ? "running" : run.ok ? "done" : "failed"}</span>
-    </span>
-  );
+/** Each step of the work stays on screen at least this long, so it can be read. */
+const STEP_DWELL_MS = 900;
+
+function StepIcon({ state }: { state: WorkStep["state"] }) {
+  if (state === "running")
+    return <Loader2 className="size-3.5 animate-spin text-primary" strokeWidth={STROKE.medium} aria-hidden="true" />;
+  if (state === "failed")
+    return <AlertCircle className="size-3.5 text-destructive" strokeWidth={STROKE.medium} aria-hidden="true" />;
+  return <Check className="size-3.5 text-success" strokeWidth={STROKE.semibold} aria-hidden="true" />;
 }
 
 /**
- * Reveals streamed text smoothly: the model sends text in bursts, and this plays each burst out
- * over a few frames. Text already there when the view mounts (a reopened or switched-to thread)
- * shows at once.
+ * How the answer is being worked out, step by step, while it is: open and growing during the
+ * answer, then folded into one line that can be opened again.
  */
-function useReveal(text: string): string {
-  const shown = useRef(text.length);
-  const [, rerender] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    let frame = 0;
-    const step = () => {
-      const backlog = text.length - shown.current;
-      if (backlog <= 0) return;
-      shown.current += Math.max(2, Math.ceil(backlog / 10));
-      rerender();
-      frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [text]);
-  return text.slice(0, Math.min(shown.current, text.length));
-}
-
-function ProgressLine({ text }: { text: string }) {
+function WorkSteps({ steps, open, seconds }: { steps: WorkStep[]; open: boolean; seconds: number | null }) {
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const isOpen = open || userOpen === true;
+  const summary = `Worked through ${steps.length} step${steps.length === 1 ? "" : "s"}${seconds ? ` in ${seconds.toFixed(1)} s` : ""}`;
   return (
-    <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">
-      <Loader2 className="size-4 shrink-0 animate-spin" strokeWidth={STROKE.regular} aria-hidden="true" />
-      <span key={text} className="progress-text truncate">
-        {text}
-      </span>
-    </p>
+    <div className="rounded-[14px] border border-border bg-card/60 px-3 py-2 text-[0.8125rem]">
+      <button
+        type="button"
+        onClick={() => setUserOpen(!isOpen)}
+        disabled={open}
+        aria-expanded={isOpen}
+        className="flex w-full items-center gap-1.5 text-left text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 disabled:cursor-default disabled:hover:text-muted-foreground"
+      >
+        <ChevronRight
+          className={cn("size-3.5 transition-transform", isOpen && "rotate-90")}
+          strokeWidth={STROKE.medium}
+          aria-hidden="true"
+        />
+        <span className="font-medium">{open ? "Working on it" : summary}</span>
+      </button>
+      {isOpen && (
+        <ol className="mt-1.5 space-y-1.5 pb-0.5 pl-1" aria-live="polite">
+          {steps.map((step) => (
+            <li key={step.key} className="work-step flex gap-2">
+              <span className="mt-0.5 grid size-4 shrink-0 place-items-center">
+                <StepIcon state={step.state} />
+              </span>
+              <span className="min-w-0">
+                <span className={cn(step.state === "running" ? "text-foreground" : "text-muted-foreground")}>
+                  {step.label}
+                  {step.state === "running" && "…"}
+                </span>
+                {step.detail && (
+                  <span
+                    className={cn(
+                      "block text-xs leading-5 text-muted-foreground/80",
+                      /^[a-z_]+$/.test(step.detail) && "font-mono text-[0.6875rem]", // a tool's name
+                    )}
+                  >
+                    {step.detail}
+                  </span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }
 
 export function AssistantView({ message, children }: { message: AssistantMessage; children?: ReactNode }) {
-  const progress = progressLine(message);
-  const text = useReveal(message.text);
+  const steps = workSteps(message);
+  const visible = usePaced(steps.length, STEP_DWELL_MS);
+  const shownSteps = steps.slice(0, visible);
+  // The answer starts printing once every step so far has had its moment on screen.
+  const { shown, done } = useTypewriter(message.text, visible < steps.length);
+  const working = message.status === "streaming" || !done || visible < steps.length;
+  const seconds = message.trace ? message.trace.latency_ms / 1000 : null;
   return (
-    <article className="space-y-3" aria-busy={message.status === "streaming"}>
-      {message.tools.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5" aria-label="Tools used">
-          <Wrench className="size-3.5 text-muted-foreground" strokeWidth={STROKE.regular} aria-hidden="true" />
-          {message.tools.map((run) => (
-            <ToolChip key={run.id} run={run} />
-          ))}
-        </div>
-      )}
-      {progress && <ProgressLine text={progress} />}
-      {text && (
+    <article className="space-y-3" aria-busy={working}>
+      <WorkSteps steps={shownSteps} open={working} seconds={seconds} />
+      {shown && (
         <div className="prose-chat">
-          <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
+          <Markdown remarkPlugins={[remarkGfm]}>{shown}</Markdown>
         </div>
       )}
       {message.status === "error" && (
@@ -90,7 +98,8 @@ export function AssistantView({ message, children }: { message: AssistantMessage
           {message.error ?? "Something went wrong."}
         </p>
       )}
-      {children}
+      {/* Cards, listen and copy appear once the answer has finished printing. */}
+      {!working && children}
     </article>
   );
 }
