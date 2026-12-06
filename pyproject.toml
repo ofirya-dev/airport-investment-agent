@@ -2,6 +2,9 @@
 name = "airport-investment-agent"
 version = "0.1.0"
 description = "An AI agent that helps analysts find US airports where terminal investment pays off, backed by deterministic scoring on public aviation data."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Ofir Yablonka" }]
 requires-python = ">=3.12"
 dependencies = []
