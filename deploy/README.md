@@ -58,6 +58,9 @@ Use the git commit SHA as `<IMAGE_TAG>` so each running task maps to a commit.
 - **Rate limiting.** The app limits requests per client in memory (`RATE_LIMIT_PER_MINUTE`, default 20). That
   limit is per task, so it holds while the service runs one task. For more tasks, or as a second layer, attach an
   AWS WAF web ACL to the ALB with a rate-based rule.
+- **Voice budget.** Voice routes have a tighter per-client limit and a daily budget for the whole service
+  (`VOICE_RATE_LIMIT_PER_MINUTE`, `VOICE_DAILY_CHARS`, `VOICE_DAILY_TRANSCRIPTIONS`; see
+  [ADR 0007](../docs/decisions/0007-voice.md)). Set them to match the plan's quota; 0 turns a limit off.
 - **Spend caps.** Use a separate OpenAI project for the demo with its own API key and a monthly budget limit set
   in the OpenAI dashboard, and a separate ElevenLabs key with a character quota on the plan. If voice is not
   needed, leave `ELEVENLABS_API_KEY` out: the app returns 501 for speech and the browser speaks instead. Add an

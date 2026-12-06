@@ -24,6 +24,20 @@ which then goes through the normal chat path. `POST /api/voice/speak` returns El
 (`ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`). When those are not set it returns 501 and the UI
 uses the browser's `speechSynthesis`.
 
+Both APIs bill per use, so voice is shaped to stay cheap without getting in the way:
+
+- The speaker is off until the user turns it on. It reads a short summary of each answer (whole
+  sentences up to about 600 characters, tables left out), only once the answer is complete. Sending
+  a new question, the stop button or Escape cuts it off.
+- Recording stops by itself after 30 seconds, with a visible timer.
+- Voice routes have their own per-client limit (`VOICE_RATE_LIMIT_PER_MINUTE`, default 6) and a
+  shared daily budget that resets at midnight UTC: 20,000 characters of speech
+  (`VOICE_DAILY_CHARS`, about 30 spoken answers) and 200 transcriptions
+  (`VOICE_DAILY_TRANSCRIPTIONS`). Past either, the API returns 429 and the UI says so once and
+  switches to the browser's voice. A request that never reached the provider gives its budget
+  back; a timeout or provider error keeps it, since it may have been billed.
+- Recent speech is cached in memory, so replaying an answer costs nothing.
+
 ## Consequences
 
 - Voice questions get the same tools, grounding check and trace as typed ones.

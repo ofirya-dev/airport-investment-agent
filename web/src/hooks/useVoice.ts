@@ -1,21 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { speak, transcribe } from "@/lib/api";
+import { ApiError, speak, transcribe } from "@/lib/api";
 
-const MAX_RECORDING_MS = 60_000;
-const MAX_SPOKEN_CHARS = 2_500;
+/** Long enough for a spoken question; short enough that a forgotten mic cannot run up a bill. */
+export const MAX_RECORDING_S = 30;
+/** About 40 seconds of speech: the gist of the answer. The cards and the text carry the detail. */
+const MAX_SPOKEN_CHARS = 600;
 const SPEAKER_KEY = "airport-agent.speaker";
+/** A 429 that lasts longer than this is the daily budget, not a burst: stay on the browser voice. */
+const BUDGET_RETRY_S = 120;
 
-/** Markdown to plain sentences for the voice: no symbols, tables reduced to their text. */
+/**
+ * Markdown to a short spoken summary: tables, code and list markers dropped, then whole sentences
+ * up to MAX_SPOKEN_CHARS, so the voice reads the conclusion rather than every number.
+ */
 export function toSpeech(markdown: string): string {
-  return markdown
+  const plain = markdown
     .replace(/```[\s\S]*?```/g, " ")
+    .replace(/^\s*\|.*$/gm, "")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/^\s*\|?\s*:?-{2,}.*$/gm, "")
-    .replace(/[|*_`#>]/g, " ")
-    .replace(/^\s*[-+]\s+/gm, "")
+    .replace(/[*_`#>|]/g, " ")
+    .replace(/^\s*(?:[-+]|\d+\.)\s+/gm, "")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, MAX_SPOKEN_CHARS);
+    .trim();
+  if (plain.length <= MAX_SPOKEN_CHARS) return plain;
+  // Split after . ! ? followed by a space, so decimals such as 81.7% stay whole.
+  let out = "";
+  for (const sentence of plain.split(/(?<=[.!?])\s+/)) {
+    const next = out ? `${out} ${sentence}` : sentence;
+    if (next.length > MAX_SPOKEN_CHARS) break;
+    out = next;
+  }
+  return out || plain.slice(0, MAX_SPOKEN_CHARS);
 }
 
 function pickMimeType(): string | undefined {
@@ -28,12 +43,15 @@ export type MicState = "idle" | "recording" | "transcribing";
 /** Mic: MediaRecorder -> /api/voice/transcribe -> onText. */
 export function useMicrophone(onText: (text: string) => void, onError: (message: string) => void) {
   const [state, setState] = useState<MicState>("idle");
+  const [seconds, setSeconds] = useState(0);
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const ticker = useRef<number | undefined>(undefined);
   const supported = typeof window !== "undefined" && "MediaRecorder" in window && !!navigator.mediaDevices;
 
   const stop = useCallback(() => {
     window.clearTimeout(timer.current);
+    window.clearInterval(ticker.current);
     if (recorder.current?.state === "recording") recorder.current.stop();
   }, []);
 
@@ -68,7 +86,10 @@ export function useMicrophone(onText: (text: string) => void, onError: (message:
     recorder.current = rec;
     rec.start();
     setState("recording");
-    timer.current = window.setTimeout(stop, MAX_RECORDING_MS);
+    setSeconds(0);
+    const startedAt = Date.now();
+    ticker.current = window.setInterval(() => setSeconds(Math.floor((Date.now() - startedAt) / 1000)), 250);
+    timer.current = window.setTimeout(stop, MAX_RECORDING_S * 1000);
   }, [onError, onText, stop]);
 
   useEffect(() => stop, [stop]);
@@ -78,29 +99,46 @@ export function useMicrophone(onText: (text: string) => void, onError: (message:
     else if (state === "idle") void start();
   }, [start, state, stop]);
 
-  return { state, supported, toggle };
+  return { state, seconds, supported, toggle };
 }
 
-/** Speaker: reads answers aloud with the server voice (ElevenLabs), else the browser's voice. */
-export function useSpeaker(serverVoice: boolean) {
+/**
+ * Speaker: reads the gist of each answer aloud, off until the user turns it on. Uses the server
+ * voice (ElevenLabs) while it is set up and within its limits, else the browser's own voice, and
+ * says why once when it switches.
+ */
+export function useSpeaker(serverVoice: boolean, onNotice: (message: string) => void) {
   const [enabled, setEnabled] = useState(() => localStorage.getItem(SPEAKER_KEY) === "on");
+  const [speaking, setSpeaking] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
   const abort = useRef<AbortController | null>(null);
-  const useServer = useRef(serverVoice);
-  useServer.current = serverVoice;
+  const serverOn = useRef(serverVoice);
+  serverOn.current = serverVoice;
+  /** Set when the server voice is not set up (501) or its daily budget is spent: browser voice for the session. */
+  const browserOnly = useRef(false);
+  const onNoticeRef = useRef(onNotice);
+  onNoticeRef.current = onNotice;
 
   const silence = useCallback(() => {
     abort.current?.abort();
-    audio.current?.pause();
-    if (audio.current) URL.revokeObjectURL(audio.current.src);
+    abort.current = null;
+    if (audio.current) {
+      audio.current.pause();
+      URL.revokeObjectURL(audio.current.src);
+    }
     audio.current = null;
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setSpeaking(false);
   }, []);
 
   const browserSay = useCallback((text: string) => {
-    if (!("speechSynthesis" in window)) return;
+    if (!("speechSynthesis" in window)) {
+      setSpeaking(false);
+      return;
+    }
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = "en-US";
+    utterance.onend = utterance.onerror = () => setSpeaking(false);
     window.speechSynthesis.speak(utterance);
   }, []);
 
@@ -109,7 +147,8 @@ export function useSpeaker(serverVoice: boolean) {
       const text = toSpeech(markdown);
       if (!text) return;
       silence();
-      if (!useServer.current) {
+      setSpeaking(true);
+      if (!serverOn.current || browserOnly.current) {
         browserSay(text);
         return;
       }
@@ -117,16 +156,23 @@ export function useSpeaker(serverVoice: boolean) {
       abort.current = controller;
       try {
         const mp3 = await speak(text, controller.signal);
+        if (controller.signal.aborted) return;
         if (!mp3) {
-          useServer.current = false; // 501: not configured, so stay on the browser voice
+          browserOnly.current = true; // 501: not set up on this server, so stay on the browser voice
           browserSay(text);
           return;
         }
         const player = new Audio(URL.createObjectURL(mp3));
+        player.onended = player.onerror = () => setSpeaking(false);
         audio.current = player;
         await player.play();
-      } catch {
-        if (!controller.signal.aborted) browserSay(text);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiError && error.status === 429) {
+          if (error.retryAfter > BUDGET_RETRY_S) browserOnly.current = true;
+          onNoticeRef.current(`${error.message} Using the browser's voice for now.`);
+        }
+        browserSay(text);
       }
     },
     [browserSay, silence],
@@ -140,7 +186,16 @@ export function useSpeaker(serverVoice: boolean) {
     });
   }, [silence]);
 
+  // Escape stops the current answer without turning the speaker off.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") silence();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [silence]);
+
   useEffect(() => silence, [silence]);
 
-  return { enabled, toggle, say };
+  return { enabled, speaking, toggle, stop: silence, say };
 }

@@ -4,9 +4,12 @@ const CODE_KEY = "airport-agent.access-code";
 
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** Seconds from the Retry-After header of a 429, else 0. */
+  readonly retryAfter: number;
+  constructor(status: number, message: string, retryAfter = 0) {
     super(message);
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -29,7 +32,7 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
     } catch {
       /* not JSON: keep the status text */
     }
-    throw new ApiError(response.status, detail);
+    throw new ApiError(response.status, detail, Number(response.headers.get("Retry-After")) || 0);
   }
   return response;
 }

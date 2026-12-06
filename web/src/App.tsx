@@ -10,15 +10,17 @@ import { GroundingNotice, TracePanel } from "@/components/TracePanel";
 import { MicButton, SpeakerToggle } from "@/components/VoiceControls";
 import { Button } from "@/components/ui/button";
 import { useChat } from "@/hooks/useChat";
-import { useMicrophone, useSpeaker } from "@/hooks/useVoice";
+import { MAX_RECORDING_S, useMicrophone, useSpeaker } from "@/hooks/useVoice";
 import { ApiError, getHealth, getSnapshot } from "@/lib/api";
 import type { Health, SnapshotManifest } from "@/lib/types";
 import { STROKE } from "@/lib/utils";
 
+const formatClock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const speaker = useSpeaker(health?.voice.speak ?? false);
+  const speaker = useSpeaker(health?.voice.speak ?? false, setNotice);
   const speakerRef = useRef(speaker);
   speakerRef.current = speaker;
   const onAnswer = useCallback((text: string) => {
@@ -54,6 +56,7 @@ export default function App() {
   }, [chat.messages.length, last?.role === "assistant" ? last.text.length : 0]);
 
   const send = (text: string) => {
+    speaker.stop();
     setDraft("");
     setNotice(null);
     void chat.send(text);
@@ -82,7 +85,12 @@ export default function App() {
           </div>
           <div className="flex items-center gap-1.5">
             <FreshnessBadge manifest={manifest} />
-            <SpeakerToggle on={speaker.enabled} onToggle={speaker.toggle} />
+            <SpeakerToggle
+              on={speaker.enabled}
+              speaking={speaker.speaking}
+              onToggle={speaker.toggle}
+              onStop={speaker.stop}
+            />
             <Button
               variant="ghost"
               size="icon-sm"
@@ -125,10 +133,19 @@ export default function App() {
 
       <footer className="relative px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto max-w-3xl">
-          <p role="status" className={notice ? "mb-2 px-3 text-center text-xs text-destructive" : "sr-only"}>
+          <p
+            role="status"
+            className={
+              notice
+                ? "mb-2 px-3 text-center text-xs text-destructive"
+                : mic.state === "recording"
+                  ? "mb-2 px-3 text-center text-xs text-muted-foreground tabular-nums"
+                  : "sr-only"
+            }
+          >
             {notice ??
               (mic.state === "recording"
-                ? "Recording"
+                ? `Listening… ${formatClock(mic.seconds)} / ${formatClock(MAX_RECORDING_S)} · tap the mic to send`
                 : chat.busy
                   ? "Answering"
                   : last?.role === "assistant" && last.status === "done"

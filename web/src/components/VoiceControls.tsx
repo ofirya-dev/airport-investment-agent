@@ -32,22 +32,38 @@ export function MicButton({ state, onToggle, disabled }: { state: MicState; onTo
   );
 }
 
-export function SpeakerToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+/** Off by default. While an answer is being read it becomes a stop button (Escape also stops). */
+export function SpeakerToggle({
+  on,
+  speaking,
+  onToggle,
+  onStop,
+}: {
+  on: boolean;
+  speaking: boolean;
+  onToggle: () => void;
+  onStop: () => void;
+}) {
+  const label = speaking ? "Stop reading (Esc)" : on ? "Stop reading answers aloud" : "Read answers aloud";
   return (
     <Button
       variant="ghost"
       size="icon-sm"
-      onClick={onToggle}
+      onClick={speaking ? onStop : onToggle}
       aria-pressed={on}
-      aria-label={on ? "Stop reading answers aloud" : "Read answers aloud"}
-      title={on ? "Reading answers aloud" : "Read answers aloud"}
+      aria-label={label}
+      title={label}
       className={cn(on && "bg-accent text-accent-foreground hover:bg-accent")}
     >
-      <IconSwap
-        on={on}
-        onIcon={<Volume2 className="size-4" strokeWidth={STROKE.medium} />}
-        offIcon={<VolumeX className="size-4" strokeWidth={STROKE.medium} />}
-      />
+      {speaking ? (
+        <Square className="size-3 fill-current" strokeWidth={STROKE.semibold} aria-hidden="true" />
+      ) : (
+        <IconSwap
+          on={on}
+          onIcon={<Volume2 className="size-4" strokeWidth={STROKE.medium} />}
+          offIcon={<VolumeX className="size-4" strokeWidth={STROKE.medium} />}
+        />
+      )}
     </Button>
   );
 }
