@@ -1,50 +1,226 @@
 # Airport Investment Intelligence Agent
 
-An AI agent that helps investment analysts find US airports where terminal and capacity
-investment is most likely to pay off. It answers questions such as:
+An AI agent that helps analysts at a US airport-modernisation investor find airports where
+terminal and capacity investment is most likely to pay off. You ask in plain language, by text
+or voice ("Which airports in New England are strong candidates for terminal expansion?"), and
+follow up ("and what about Portland?"). The LLM decides which analysis to run and explains the
+result. Every number comes from deterministic Python over public US aviation data (BTS, DOT,
+FAA, OurAirports), and each answer states its data period, method, assumptions and caveats.
 
-- Which airports in New England are strong candidates for terminal expansion?
-- How do LAX and Santa Ana (SNA) compare on congestion?
-- What share of flights out of Anchorage are long-haul?
-- What is the unmet flight demand at SFO, and why?
-
-Every number comes from deterministic analytics over public US aviation data (BTS, DOT, FAA).
-The LLM decides which analysis to run, handles follow-up questions and explains the results,
-including the assumptions and uncertainty behind them.
-
-> **Status:** in development. The design, data sources, scoring methodology and delivery
-> phases are in [docs/plan.md](docs/plan.md).
+Design and methodology: [docs/design.md](docs/design.md). Decisions and alternatives:
+[docs/decisions/](docs/decisions/).
 
 ## Quick start
 
-Requires [uv](https://docs.astral.sh/uv/) and GNU Make.
+Requires [uv](https://docs.astral.sh/uv/) and GNU Make. The chat app also needs Node.js to build
+the frontend.
+
+**1. Deterministic CLI (no API key, no network).** It answers from the committed data snapshot:
 
 ```bash
-make install   # create .venv with locked dependencies
-make check     # lint, type-check and test
-```
-
-Answer the brief's four example questions from the committed data snapshot, with no LLM and no
-API key:
-
-```bash
-uv run airport-agent brief
-uv run airport-agent rank --region new-england
+make install
+uv run airport-agent brief                       # the brief's four questions
+uv run airport-agent rank --region new-england   # add --weights growth=0.4,scale=0.3,...
 uv run airport-agent congestion LAX SNA
 uv run airport-agent long-haul ANC --threshold 3000
 uv run airport-agent unmet-demand SFO --target-load-factor 0.85
 ```
 
-Add `--json` for machine-readable output. `make refresh` rebuilds the snapshot from the public
-sources.
+Add `--json` for machine-readable output.
+
+**2. Chat app.** Copy `.env.example` to `.env` and set `OPENAI_API_KEY` (and optionally
+`OPENAI_MODEL`, `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `APP_ACCESS_CODE`). Then:
+
+```bash
+make web     # build the frontend into web/dist
+make serve   # FastAPI + chat UI on http://localhost:8000
+```
+
+Without the ElevenLabs keys, spoken answers use the browser's voice.
+
+**3. Docker.**
+
+```bash
+docker build -t airport-agent .
+docker run --rm -p 8000:8000 --env-file .env airport-agent
+```
+
+**4. MCP.** `make mcp` serves the same tools to any MCP client.
+
+## Example: the brief's four questions
+
+Condensed from `uv run airport-agent brief` on the 2026-12-06 snapshot (T-100 2025-09 to
+2026-08, On-Time 2025-10 to 2026-09). The chat agent calls the same functions and quotes these
+numbers.
+
+**1. Which airports in New England are strong candidates for terminal expansion?**
+
+| # | Airport | Score | Growth | Utilisation | Scale | Pricing | Airfield |
+|---|---|---|---|---|---|---|---|
+| 1 | BGR Bangor | 65.7 | 95% | 72% | 37% | 43% | 55% |
+| 2 | BOS Boston | 64.0 | 28% | 81% | 93% | 51% | 90% |
+| 3 | PWM Portland | 63.6 | 43% | 88% | 59% | 76% | 58% |
+| 4 | BDL Hartford | 56.1 | 12% | 86% | 76% | 55% | 73% |
+| 5 | BTV Burlington | 54.5 | 22% | 80% | 48% | 93% | 46% |
+
+Components are percentiles among US airports with 100,000+ passengers. Ten airports qualify;
+47 smaller ones are excluded with a reason. The top three is stable when any weight moves by
+±10 points. BGR leads on growth (95th percentile); BOS leads on scale. The score measures demand
+pressure relative to US peers, not size, so a bigger airport does not automatically rank first.
+
+**2. Compare LA and Santa Ana airport congestion levels.**
+LAX scores 66.4 and SNA 53.6 on the congestion index (0-100). LAX's lead comes from 66,705
+departures per runway (97th percentile) and an 81.9% load factor (89th). Delays are similar:
+21.0% of departures 15+ minutes late at both. Caveat: SNA's local operating limits (curfew,
+passenger cap) are not in the data.
+
+**3. What is the percentage of long-haul flights out of Anchorage?**
+At a 3,000-mile threshold: 4.9% of domestic passenger flights (990 of 20,199). Including
+12,567 international departures averaging 4,346 miles, the combined estimate is 18.5% of all
+87,705 departures. At 31.9 passengers per departure, many of these are cargo flights.
+
+**4. What is the unmet flight demand at SFO, and why?**
+A lower bound of 67,382 seats over the last twelve months, about 396 extra departures at 170
+seats each, against an 85% load-factor ceiling (T12M load factor 81.7%; one month above 85%).
+Why: fares are well above the distance norm (87th percentile), taxi-out times are among the
+longest in the US (97th) and delays are frequent (85th), while growth is average (48th). The
+airfield, not fast growth, limits how many flights can be added.
+
+## How it works
+
+```
+public APIs and files --(make refresh)--> Parquet snapshot --> analytics (DuckDB + Python)
+    --> 8 typed tools --> agent loop (OpenAI tool calling) --> FastAPI (SSE) --> React chat
+                      \-> MCP server
+```
+
+- A batch job writes a dated Parquet snapshot with a provenance manifest. It is committed, so
+  everything runs offline and gives the same numbers.
+- The analytics compute KPIs, scores and estimates. The CLI, the agent's tools, the MCP server
+  and the evals all call the same functions.
+- The agent loop sends the question and tool schemas to OpenAI, runs the tools the model asks
+  for, and streams the answer. A grounding check flags any number in the answer that is not in
+  that turn's tool output. Each turn has a trace: tool calls, tokens, cost and latency.
+
+Details and a diagram: [docs/design.md](docs/design.md).
+
+## Scoring summary
+
+Expansion-opportunity score, 0-100:
+
+```
+score = 100 × Σ weight × percentile
+```
+
+| Component | KPI (trailing twelve months) | Weight |
+|---|---|---|
+| growth | passengers vs prior twelve months | 30% |
+| utilisation | load factor (passengers / seats) | 25% |
+| scale | passengers | 20% |
+| pricing | fare premium over the national fare-for-distance curve | 15% |
+| airfield | departures per runway | 10% |
+
+Percentiles are within US airports with at least 100,000 passengers (228 airports in this
+snapshot), so a score means the same thing in every question. Missing KPIs count as the median
+and are flagged. A robustness check moves each weight by ±10 points and reports whether the top
+three changes. Weights can be changed per question. The congestion index, long-haul share and
+unmet-demand estimate are defined in [docs/design.md](docs/design.md#2-scoring-methodology).
+
+## Data sources, freshness and limitations
+
+| Source | Access | Period in snapshot | Use |
+|---|---|---|---|
+| BTS T-100 Segment by origin airport | API (Socrata) | 2019-01 to 2026-08, monthly | Passengers, seats, departures, distance |
+| BTS On-Time Performance | Monthly files | 2025-10 to 2026-09 | Taxi-out, delays, flight distance |
+| DOT Consumer Airfare Report, Table 1a | API (Socrata) | 2025-Q2 to 2026-Q1 | Fare premium |
+| FAA Passenger Boarding Data | XLSX file | CY2025 | Hub class |
+| OurAirports | CSV files | current | Names, states, runways |
+| FAA NAS Status | API, live | at question time | Current delays, shown not scored |
+
+No source needs a key. The snapshot was built on 2026-12-06; `make refresh` rebuilds it
+(downloads about 400 MB). Sources considered and rejected are in
+[ADR 0005](docs/decisions/0005-data-sources.md).
+
+Limitations:
+- BTS data lags by about three months.
+- On-Time covers domestic flights of the larger (reporting) carriers only.
+- T-100 includes all-cargo carriers, which matters at cargo hubs such as Anchorage.
+- No public data on gates or terminal capacity: terminal pressure is inferred from passengers
+  and load factor. Runway count is not runway capacity.
+- Local limits (curfews, passenger caps, noise rules) and funded projects are not in the data.
+
+## Assumptions and scope
+
+- US airports only. Analysis support for analysts, not investment advice.
+- The score measures demand pressing on capacity, which is a proxy for where renovation can pay
+  off. It does not model revenue or construction cost.
+- Default parameters are assumptions and can be changed: the weights, the 100,000-passenger
+  universe, the 3,000-mile long-haul threshold and the 85% load-factor ceiling.
+- Unmet demand is a lower bound: travellers who never found a seat are not in any public data.
+- The agent may mention facts it knows that are not in the data (such as an airport's curfew),
+  but only labelled as background to verify.
+
+## Testing and evaluation
+
+```bash
+make check   # ruff, ruff format --check, mypy --strict, pytest (offline, no keys)
+make eval    # needs OPENAI_API_KEY; writes docs/eval-results.md
+```
+
+`make check` also runs in GitHub Actions on every push and pull request. Tests use recorded API
+responses and a scripted fake LLM, so they need no network.
+
+`make eval` runs a golden set (the brief's questions, follow-ups, out-of-scope and adversarial
+prompts) through the agent and through the same model with no tools. Both are scored
+deterministically against the analytics output: right tools, correct numbers, no unsupported
+numbers, refusals where expected, latency and cost. See
+[ADR 0008](docs/decisions/0008-evaluation.md).
+
+## Scaling this up
+
+Not built; this is how the design would grow.
+
+- **AI gateway** in front of the model provider: per-team rate limits and budgets, model routing
+  and fallback, and cost reporting in one place.
+- **A queue for batch scoring**: nightly scoring of every US airport, or many weight scenarios,
+  runs as queued jobs and writes results to a table, so the chat reads results instead of
+  computing them.
+- **An orchestrator only for long-running flows**, such as a multi-step due-diligence report
+  that waits for human review. The chat loop itself stays simple.
+- **OpenTelemetry traces** per agent run (model calls, tool calls, tokens, latency), exported to
+  the client's observability stack. Logs carry counts and timings, not user text.
+
+## Taking it to a client
+
+- **Analyst workflow:** start from how analysts build a shortlist today, and fit the agent into
+  that: a shortlist with sources an analyst can check and export, not a chat to trust blindly.
+- **Data contracts:** agree each source's schema, refresh schedule and owner; alert when a feed
+  is late or changes shape. Add the client's licensed data (schedules, internal deal data) here.
+- **Validate the weights with the investment team:** back-test the score against past
+  investments and the team's own rankings, then set the default weights and universe together.
+- **Success metrics:** time to a first shortlist, share of answers with no unsupported numbers,
+  analyst corrections per answer, and how many shortlisted airports reach deeper review.
+
+## What I'd do next
+
+1. Route-level T-100 data, to see which markets drive growth and where capacity is missing.
+2. Gate and terminal inventory (airport master plans, FAA data) for real capacity, not proxies.
+3. OAG or Cirium schedules for forward-looking capacity.
+4. Census demand drivers: population and income growth in each airport's catchment.
+5. A revenue-per-passenger indicator next to the score, to move from demand pressure toward profit.
+6. Evals in CI against a recorded model, so regressions show up on every change.
+7. Authentication and per-user history for the chat app.
 
 ## Project layout
 
 ```
 data/snapshot/       committed Parquet snapshot + provenance manifest
-src/airport_agent/   application code (data ingestion, analytics, CLI)
+src/airport_agent/   data ingestion, analytics, tools, agent, API, MCP server, evals
+web/                 React chat frontend
+evals/               golden question set
+deploy/              example ECS task definition (not deployed)
 tests/               test suite
-docs/                plan, design document and architecture decisions
+docs/                design, decisions, plan, eval results
 ```
 
 ## How this was built
