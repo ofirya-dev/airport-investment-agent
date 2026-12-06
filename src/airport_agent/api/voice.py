@@ -1,7 +1,8 @@
 """Voice in and out. Keys stay on the server; the browser only ever talks to this API.
 
 Speech-to-text: OpenAI `POST /v1/audio/transcriptions` (multipart: file, model), model
-`gpt-4o-mini-transcribe`. Docs:
+`gpt-transcribe`, which replaces the gpt-4o transcribe family (deprecated, shutting down
+2027-02-26). Docs: https://developers.openai.com/api/docs/models/gpt-transcribe and
 https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create
 
 Text-to-speech: ElevenLabs `POST /v1/text-to-speech/{voice_id}` with the `xi-api-key` header,
@@ -25,7 +26,7 @@ from airport_agent.api.settings import Settings
 logger = logging.getLogger(__name__)
 
 OPENAI_TRANSCRIBE_URL = "https://api.openai.com/v1/audio/transcriptions"
-TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe"
+TRANSCRIBE_MODEL = "gpt-transcribe"
 ELEVENLABS_TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
 TTS_MODEL = "eleven_flash_v2_5"
 TTS_OUTPUT_FORMAT = "mp3_44100_128"
