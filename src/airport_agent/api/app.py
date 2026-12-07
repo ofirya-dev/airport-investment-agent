@@ -29,10 +29,11 @@ import json
 import logging
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import AsyncGenerator, Generator
 from pathlib import Path
 from typing import Annotated, Any
 
+import anyio
 from fastapi import (
     APIRouter,
     Depends,
@@ -163,6 +164,22 @@ class _AgentHolder:
             self._busy.pop(session_id, None)
 
 
+async def close_when_done(turn: Generator[str]) -> AsyncGenerator[str]:
+    """Stream a turn's events, and close the turn however the stream ends.
+
+    The turn is a blocking generator, so each step runs in a worker thread. When the client
+    disconnects (the Stop button), the server cancels this stream; without an explicit close the
+    turn would stay suspended, holding its session's busy claim and never saving the partial turn.
+    Closing it runs the turn's ``finally`` (release, store) and stops the model call.
+    """
+    try:
+        while (chunk := await anyio.to_thread.run_sync(next, turn, None)) is not None:
+            yield chunk
+    finally:
+        with anyio.CancelScope(shield=True):
+            await anyio.to_thread.run_sync(turn.close)
+
+
 def create_app(
     agent_factory: AgentFactory = default_agent_factory,
     settings: Settings | None = None,
@@ -221,7 +238,7 @@ def create_app(
         if not holder.claim(session_id):
             raise HTTPException(status.HTTP_409_CONFLICT, "This conversation is still answering.")
 
-        def stream() -> Iterator[str]:
+        def stream() -> Generator[str]:
             started, events, outcome = time.perf_counter(), 0, "incomplete"
             kept: list[dict[str, Any]] = []  # the turn as stored: everything but text deltas
 
@@ -259,7 +276,7 @@ def create_app(
                 )
 
         return StreamingResponse(
-            stream(),
+            close_when_done(stream()),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",

@@ -8,6 +8,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Ofir Yablonka" }]
 requires-python = ">=3.12"
 dependencies = [
+    "anyio>=4.16.0",
     "defusedxml>=0.7.1",
     "duckdb>=2.0.1",
     "fastapi==0.165.0",
