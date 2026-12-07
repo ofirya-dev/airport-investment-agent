@@ -39,7 +39,9 @@ FAA NAS Status (live) --> 8 typed tools (Pydantic) --> MCP server (stdio)
   tools, repeat. The last allowed step forbids tool calls, so the model must answer. Every turn
   is traced.
 - **Hosting.** The demo runs the container image on AWS Lightsail; an ECS Fargate design is in
-  `deploy/`, not deployed ([build and run](design-details.md#h-build-and-run)).
+  `deploy/`, not deployed. Services, data stores and secrets of the running demo:
+  [deployed demo](design-details.md#a2-deployed-demo-services-and-data-stores); build and run:
+  [H](design-details.md#h-build-and-run).
 
 ## 2. Scoring methodology
 
@@ -79,7 +81,7 @@ that wording yet.
 
 | Other measure | Definition | Brief answer |
 |---|---|---|
-| Congestion index | equal-weight mean percentile of taxi-out, departure delay, share 15+ min late, departures per runway, load factor; missing indicators left out | LAX 66.4 vs SNA 53.6, driven by departures per runway and load factor |
+| Congestion index | equal-weight mean percentile of taxi-out, departure delay, share 15+ min late, departures per runway, load factor; missing indicators left out | LAX 66.4 vs SNA 53.6, driven by taxi-out time and load factor, then departures per runway |
 | Long-haul share | domestic On-Time departures of 3,000+ miles (exact); international T-100 departures if their average distance qualifies | ANC 4.9% of domestic flights; 18.5% combined estimate |
 | Unmet demand (lower bound at the ceiling) | Σ over 12 months of max(0, passengers / 0.85 − seats), as departures at current seats per departure | SFO 67,382 seats, about 396 departures |
 

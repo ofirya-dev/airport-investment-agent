@@ -49,23 +49,59 @@ flowchart LR
   turn carries counts, not user text. The system prompt is static, so the prompt and tool list
   stay a cacheable prefix. A turn joins the history only when it completes.
 - **Bounds:** at most 8 model steps a turn (the last with `tool_choice="none"`) and 4,000
-  characters a message. Requests use `store=False`: the app keeps the history and sends it each
+  characters a message (2,000 through the web API). Requests use `store=False`: the app keeps the history and sends it each
   step, so the provider keeps no conversation state beyond its standard abuse-monitoring
   retention.
 - **Sessions and threads:** history keeps every input item of past turns. Past 120,000
   characters the oldest tool outputs are replaced by a short marker (the model can call the tool
-  again), and at most 20 turns are kept. Threads are saved after every turn (SQLite locally, or
-  DynamoDB when `THREADS_TABLE` is set, as on the demo) and purged 30 days after their last
-  activity (ADRs 0011, 0012).
+  again); if it is still over, the oldest whole turns are dropped, and at most 20 turns are
+  kept. Threads are saved after every turn (SQLite locally, or
+  DynamoDB when `THREADS_TABLE` is set, as on the demo) and can be purged 30 days after their last
+  activity (SQLite at startup and every 100 new threads; DynamoDB by TTL; ADRs 0011, 0012).
 - **API and UI:** FastAPI streams events over SSE to a React chat that shows the answer, tables
   and charts built from tool output (not from the model's text), the trace and the grounding
-  result. Optional access code on every route except health, plus an optional second code for
+  result. Optional access code on every `/api` route except health (the static UI is public), plus an optional second code for
   reviewers that sees only its own conversations; per-client rate limit (default 20
   a minute); voice routes have a tighter limit (6 a minute) and a shared daily budget (20,000
   spoken characters, 200 transcriptions). Rate limits, the busy-conversation lock and the session
   cache are in memory, per process.
 - **MCP server** (`make mcp`): the same registry over stdio, so an analyst can call the
   deterministic tools from their own assistant. It is local and has no authentication.
+
+## A2. Deployed demo: services and data stores
+
+```mermaid
+flowchart LR
+    U[Browser<br/>React chat] -->|HTTPS, X-Access-Code| LB[Lightsail container service<br/>public HTTPS endpoint]
+    subgraph C["Container (one, image from ECR)"]
+        API["FastAPI + uvicorn<br/>guard: access codes, rate limits<br/>SSE chat, threads, voice"]
+        AG[Agent loop + 8 tools]
+        SNAP[("Parquet snapshot<br/>baked into the image")]
+        API --> AG --> SNAP
+    end
+    LB --> API
+    API -->|threads, per access label| DDB[("DynamoDB table<br/>threads + agent sessions<br/>TTL 30 days")]
+    AG -->|agent sessions| DDB
+    AG -->|Responses API, store=false| OAI[OpenAI]
+    API -->|speech to text| OAI
+    API -->|text to speech| EL[ElevenLabs]
+    AG -->|live status, shown not scored| FAA[FAA NAS Status]
+```
+
+- **One container, no database server.** The analytics read the Parquet snapshot inside the image
+  with DuckDB, so a question never waits on a public API. The only stored state is conversations:
+  DynamoDB holds each thread (title, turns, access label) and the model context of each session,
+  so a restart or a new deployment keeps them; every item expires 30 days after its last write.
+  Locally the same interfaces use SQLite (ADRs 0011, 0012).
+- **Who sees what.** Every `/api` route except health needs an access code. The main code and the
+  optional reviewer code are separate users: each sees only the threads it started.
+- **Secrets.** The OpenAI, ElevenLabs and AWS keys and the access codes are environment variables
+  of the container service, never in the image or the repository. The AWS key belongs to an IAM
+  user limited to that one table (`deploy/iam-task-role-policy.json` has the same actions for the
+  ECS design, where SSM Parameter Store holds the secrets instead).
+- **External calls per question:** the model provider on every step; FAA only when the live
+  status tool runs; ElevenLabs only for read-aloud. The BTS and DOT APIs are called only by
+  `make refresh`, never while serving.
 
 ## B. KPI formulas
 
@@ -117,7 +153,8 @@ scale (93rd); BGR is a non-hub with 477,626 T12M passengers, BOS a large hub wit
 | Departures per runway | 66,705 (97th) | 25,724 (84th) |
 | Load factor | 81.9% (89th) | 79.3% (65th) |
 
-LAX's lead comes from departures per runway and load factor; delays are similar. "LA" resolves
+LAX's lead comes mainly from taxi-out time and load factor, then departures per runway; delays
+are similar. "LA" resolves
 to LAX by traffic and the answer says so. SNA's curfew and passenger cap are not in the data;
 the agent may mention them only as background to verify. Equal weights are used because there is
 no defensible basis to rank one indicator over another. Live FAA ground stops and delay programs

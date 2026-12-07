@@ -15,7 +15,7 @@ where AI is used; about 10 minutes) and [evaluation](docs/eval-results.md).
 | Brief question | Answer (T-100 to 2026-08, On-Time to 2026-09) |
 |---|---|
 | New England airports for terminal expansion | BGR 65.7, BOS 64.0, PWM 63.6 of 100: a near tie whose order depends on the weights |
-| LA vs Santa Ana congestion | LAX 66.4 vs SNA 53.6 of 100, driven by departures per runway and load factor |
+| LA vs Santa Ana congestion | LAX 66.4 vs SNA 53.6 of 100, driven by taxi-out time and load factor, then departures per runway |
 | Long-haul share out of Anchorage | 4.9% of domestic flights are 3,000+ miles; about 18.5% with international, much of it cargo |
 | Unmet demand at SFO, and why | At least 67,382 seats a year at an 85% load-factor ceiling (about 396 flights, one a day); high fares, taxi-out and delays point to the airfield as the likely constraint (a hypothesis) |
 
@@ -106,8 +106,9 @@ BGR leads on growth (95th percentile); BOS leads on scale. The score measures de
 relative to US peers, not size, so a bigger airport does not automatically rank first.
 
 **2. Compare LA and Santa Ana airport congestion levels.**
-LAX scores 66.4 and SNA 53.6 on the congestion index (0-100). LAX's lead comes from 66,705
-departures per runway (97th percentile) and an 81.9% load factor (89th). Delays are similar:
+LAX scores 66.4 and SNA 53.6 on the congestion index (0-100). LAX's lead comes mainly from
+longer taxi-out (18.3 vs 16.1 minutes; 67th vs 37th percentile) and an 81.9% load factor (89th),
+then 66,705 departures per runway (97th). Delays are similar:
 21.0% of departures 15+ minutes late at both. Caveat: SNA's local operating limits (curfew,
 passenger cap) are not in the data.
 
@@ -197,7 +198,8 @@ Each conversation is a thread, listed in the sidebar; several can answer at once
 refresh or server restart keeps them. Threads hold the questions, answers and tool results,
 in SQLite by default (`THREADS_DB`, default `.cache/threads.sqlite`) or in DynamoDB when
 `THREADS_TABLE` is set, for hosts without a persistent disk. Removing a thread hides it; every
-thread is purged 30 days after its last activity. No account or email is collected. Details and
+thread can be purged 30 days after its last activity (SQLite at startup and every 100 new
+threads; DynamoDB by TTL, usually within days). No account or email is collected. Details and
 alternatives (including LangGraph's checkpointer): [ADR 0011](docs/decisions/0011-conversation-threads.md),
 [ADR 0012](docs/decisions/0012-conversation-storage-dynamodb.md).
 
@@ -258,7 +260,7 @@ Latest run (2026-12-07, `gpt-6.2-sol` at reasoning effort low, 24 cases; full ta
 2026-12-06), an upper bound because cached input is billed lower.
 
 Without tools, the model answers from memory: plausible figures with no stated source or period
-(for example "~76.6 million" 2024 passengers for LAX, a two-way total that cannot be checked
+(for example "about 76.6 million" 2024 passengers for LAX, a two-way total that cannot be checked
 against this data), and it cannot compute the scores, shares or shortfalls at all. The agent's
 0.8 "unsupported" numbers per answer are method constants it quotes, such as the
 100,000-passenger cutoff and the 0-100 scale; the eval counts them strictly, while the app's
@@ -284,6 +286,8 @@ The 24 cases are a regression set: the prompt and the scorer were adjusted while
 answers to these same cases (every change is in the history with the answer that prompted it),
 each row is one run, and every agent row now passes, so the set no longer separates models. A
 held-out set written after the prompt is frozen, and three runs per case, are the next step.
+The recorded runs were not repeated after the last prompt change (the near-tie rule, which
+changes only how ranking answers word a close result); the numbers are those runs, re-scored.
 `python -m airport_agent.evals.rescore` re-scores the saved answers offline (the four agent rows predate per-case saving; the main run above was re-scored), and CI fails if a
 scorer change would move a published number.
 
