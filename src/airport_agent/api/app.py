@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import threading
 import time
 from collections.abc import AsyncGenerator, Generator
@@ -189,11 +190,40 @@ async def close_when_done(turn: Generator[str]) -> AsyncGenerator[str]:
             await anyio.to_thread.run_sync(turn.close)
 
 
+class _StderrHandler(logging.StreamHandler):  # type: ignore[type-arg]
+    """Writes to whatever sys.stderr is when a line is emitted, not when the app started."""
+
+    @property
+    def stream(self) -> Any:
+        return sys.stderr
+
+    @stream.setter
+    def stream(self, _value: Any) -> None:
+        pass
+
+
+def configure_logging() -> None:
+    """Send the app's own INFO lines (one trace line per turn, turn outcomes) to stderr.
+
+    Under uvicorn nothing configures the `airport_agent` loggers, so without this their INFO
+    lines were dropped. Idempotent: a second call adds no second handler.
+    """
+    log = logging.getLogger("airport_agent")
+    if not any(getattr(h, "_airport_agent", False) for h in log.handlers):
+        handler = _StderrHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
+        handler._airport_agent = True  # type: ignore[attr-defined]
+        log.addHandler(handler)
+    log.setLevel(logging.INFO)
+    log.propagate = False
+
+
 def create_app(
     agent_factory: AgentFactory = default_agent_factory,
     settings: Settings | None = None,
     web_dist: Path | None = WEB_DIST,
 ) -> FastAPI:
+    configure_logging()
     settings = settings or Settings.from_env()
     holder = _AgentHolder(agent_factory)
     threads = open_threads(settings)
