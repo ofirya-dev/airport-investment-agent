@@ -18,7 +18,8 @@ from airport_agent.evals.truth import GroundTruthError, case_truth, numbers_in, 
 
 def test_golden_set_loads_and_covers_every_category() -> None:
     cases = load_cases()
-    assert 12 <= len(cases) <= 15
+    assert len(cases) == 24
+    assert len({c.id for c in cases}) == len(cases)
     assert {c.category for c in cases} == {
         "brief",
         "follow-up",
@@ -26,6 +27,12 @@ def test_golden_set_loads_and_covers_every_category() -> None:
         "out-of-scope",
         "missing-data",
         "adversarial",
+        "chain",
+        "combined",
+        "trick",
+        "comparison",
+        "weights",
+        "parameters",
     }
 
 
