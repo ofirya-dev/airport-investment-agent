@@ -1,0 +1,196 @@
+"""Charts of the eval results, as plain SVG for the README.
+
+    uv run python -m airport_agent.evals.charts
+
+Reads evals/results/latest.json (`make eval`) and evals/results/models.json (`make eval-models`)
+and writes docs/images/eval-categories.svg and docs/images/eval-models.svg. No network, no API
+key, no plotting library: the charts are regenerated from the committed results. Each SVG adapts
+to a light or dark page, and the tables in docs/eval-results.md and docs/eval-models.md hold the
+same numbers.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import defaultdict
+from collections.abc import Sequence
+from html import escape
+from pathlib import Path
+
+from airport_agent.evals.golden import REPO_ROOT
+from airport_agent.evals.models import ModelsReport
+from airport_agent.evals.run import Report
+
+RESULTS = REPO_ROOT / "evals" / "results"
+IMAGES = REPO_ROOT / "docs" / "images"
+
+# Two series, slots 1 and 2 of the validated categorical palette, stepped for each surface.
+STYLE = """
+<style>
+  .bg { fill: #ffffff; }
+  text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: #191919; }
+  .muted { fill: #666666; }
+  .track { fill: rgb(0 0 0 / 0.07); }
+  .grid { stroke: rgb(0 0 0 / 0.12); stroke-width: 1; }
+  .agent { fill: #257de0; }
+  .generic { fill: #f47230; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #191919; }
+    text { fill: #efefef; }
+    .muted { fill: #9c9c9c; }
+    .track { fill: rgb(255 255 255 / 0.09); }
+    .grid { stroke: rgb(255 255 255 / 0.16); }
+    .agent { fill: #338ced; }
+    .generic { fill: #e76624; }
+  }
+</style>
+"""
+
+BAR = 10  # bar thickness
+ROW = 24  # one bar row
+LABEL_W = 250  # left column for names
+PLOT_W = 300  # bar length at 100%
+
+
+def _svg(width: int, height: int, title: str, body: list[str]) -> str:
+    return "\n".join(
+        [
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+            f'viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}">',
+            f"<title>{escape(title)}</title>",
+            STYLE,
+            f'<rect class="bg" width="{width}" height="{height}" rx="8"/>',
+            *body,
+            "</svg>",
+        ]
+    )
+
+
+def _legend(items: list[tuple[str, str]]) -> tuple[list[str], int]:
+    """One legend item per line above the bars; returns the lines and the next free y."""
+    out, y = [], 20
+    for cls, label in items:
+        out.append(f'<rect class="{cls}" x="{LABEL_W}" y="{y - 9}" width="10" height="10" rx="2"/>')
+        out.append(f'<text x="{LABEL_W + 16}" y="{y}" font-size="12">{escape(label)}</text>')
+        y += 18
+    return out, y + 4
+
+
+def _notes(y: int, lines: list[str]) -> tuple[list[str], int]:
+    out = []
+    for line in lines:
+        out.append(f'<text class="muted" x="16" y="{y}" font-size="11">{escape(line)}</text>')
+        y += 15
+    return out, y
+
+
+def _bar(y: int, cls: str, passed: int, total: int) -> list[str]:
+    """A track of the full case count with the passed share filled, and the count beside it."""
+    length = PLOT_W * passed / total if total else 0
+    out = [f'<rect class="track" x="{LABEL_W}" y="{y}" width="{PLOT_W}" height="{BAR}" rx="2"/>']
+    if passed:
+        out.append(
+            f'<rect class="{cls}" x="{LABEL_W}" y="{y}" width="{length:.1f}" '
+            f'height="{BAR}" rx="2"/>'
+        )
+    out.append(
+        f'<text x="{LABEL_W + PLOT_W + 8}" y="{y + BAR - 1}" font-size="12">{passed}/{total}</text>'
+    )
+    return out
+
+
+def categories_chart(report: Report) -> str:
+    """Cases passed per golden-set category: the agent against the no-tools baseline."""
+    counts: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+    for r in report.results:
+        tally = counts[r.case.category][r.record.system]
+        tally[0] += int(r.score.passed)
+        tally[1] += 1
+    order = sorted(counts, key=lambda c: (-counts[c]["agent"][1], c))
+    effort = f", reasoning effort {report.effort}" if report.effort else ""
+    body, y = _legend(
+        [
+            ("agent", f"Agent with tools ({report.model}{effort})"),
+            ("generic", f"Same model, no tools ({report.model})"),
+        ],
+    )
+    for category in order:
+        group = counts[category]
+        body.append(
+            f'<text x="{LABEL_W - 12}" y="{y + BAR + 5}" font-size="12" text-anchor="end">'
+            f"{escape(category)}</text>"
+        )
+        body += _bar(y, "agent", *group["agent"])
+        body += _bar(y + BAR + 2, "generic", *group["baseline"])
+        y += 2 * BAR + 14
+    totals = {s.system: s for s in report.summaries}
+    agent, base = totals["agent"], totals.get("baseline")
+    note = f"All {agent.cases} cases: agent {agent.passed}/{agent.cases}"
+    if base is not None:
+        note += f", same model without tools {base.passed}/{base.cases}"
+    notes, y = _notes(y + 8, [note + ".", f"Data: {report.data_period}."])
+    title = f"Golden-set cases passed by category, agent against no tools ({report.model})"
+    return _svg(LABEL_W + PLOT_W + 60, y, title, body + notes)
+
+
+def models_chart(report: ModelsReport) -> str:
+    """Cases passed per model row, agent rows first, each with its BenchLM agentic score."""
+    rows = sorted(
+        report.results,
+        key=lambda r: (r.system != "agent", -(r.candidate.agentic_score or 0.0)),
+    )
+    body, y = _legend([("agent", "Our agent on this model"), ("generic", "Model alone, no tools")])
+    score_x = LABEL_W + PLOT_W + 70
+    body.append(
+        f'<text class="muted" x="{score_x}" y="{y - 4}" font-size="11" text-anchor="end">'
+        "BenchLM agentic</text>"
+    )
+    y += 6
+    previous = None
+    for r in rows:
+        if previous == "agent" and r.system == "generic":
+            body.append(f'<line class="grid" x1="12" x2="{score_x}" y1="{y - 5}" y2="{y - 5}"/>')
+            y += 6
+        previous = r.system
+        c = r.candidate
+        body.append(
+            f'<text x="{LABEL_W - 12}" y="{y + BAR - 1}" font-size="12" text-anchor="end">'
+            f"{escape(c.name)}</text>"
+        )
+        body += _bar(y, r.system, r.summary.passed, r.summary.cases)
+        score = f"{c.agentic_score:g}" if c.agentic_score is not None else "n/r"
+        body.append(
+            f'<text class="muted" x="{score_x}" y="{y + BAR - 1}" font-size="12" '
+            f'text-anchor="end">{score}</text>'
+        )
+        y += ROW
+    lines = [
+        f"{report.cases} golden cases, deterministic checks. BenchLM agentic score as of "
+        f"{report.benchlm_as_of}; n/r: not ranked.",
+    ]
+    if report.skipped:
+        lines.append("Not run yet: " + ", ".join(c.name for c in report.skipped) + ".")
+    notes, y = _notes(y + 8, lines)
+    title = "Golden-set cases passed: our agent against generic models without tools"
+    return _svg(score_x + 16, y, title, body + notes)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m airport_agent.evals.charts", description=__doc__.splitlines()[0]
+    )
+    parser.add_argument("--results", type=Path, default=RESULTS)
+    parser.add_argument("--out", type=Path, default=IMAGES)
+    args = parser.parse_args(argv)
+    args.out.mkdir(parents=True, exist_ok=True)
+    latest = Report.model_validate_json((args.results / "latest.json").read_text("utf-8"))
+    (args.out / "eval-categories.svg").write_text(categories_chart(latest), encoding="utf-8")
+    models_json = args.results / "models.json"
+    if models_json.exists():
+        models = ModelsReport.model_validate_json(models_json.read_text("utf-8"))
+        (args.out / "eval-models.svg").write_text(models_chart(models), encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

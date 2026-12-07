@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format typecheck test check refresh eval eval-models mcp web serve
+.PHONY: help install lint format typecheck test check refresh eval eval-models eval-charts mcp web serve
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -31,6 +31,9 @@ eval: ## Compare the agent with a no-tools baseline (needs OPENAI_API_KEY; write
 
 eval-models: ## Run the golden set on each model in evals/models.yaml (needs OPENAI_API_KEY; writes docs/eval-models.md)
 	uv run python -m airport_agent.evals.models
+
+eval-charts: ## Redraw the README eval charts from evals/results (no API calls; writes docs/images/eval-*.svg)
+	uv run python -m airport_agent.evals.charts
 
 mcp: ## Serve the agent tools over MCP (stdio) for an MCP client
 	uv run airport-agent-mcp
