@@ -25,6 +25,9 @@ The CLI stays as a human and reviewer interface, not as an agent tool.
 - One definition per tool: the description, schema and output are identical in both places.
 - A tool change is tested once and reaches both the chat app and MCP clients.
 - The MCP server has no auth of its own; it is meant to run locally next to the client.
+- Not built (2026-12-07): serving it over Streamable HTTP from the hosted demo. It is outside
+  the brief and a shared endpoint needs the organisation's identity (OAuth/SSO), per-user
+  limits and an audit log; the tool code would not change, only the transport and the gateway.
 
 ## What would change it
 
