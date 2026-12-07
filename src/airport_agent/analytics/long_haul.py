@@ -107,6 +107,8 @@ def long_haul_share(
         assumptions=[
             f"Long-haul means a stage length of at least {threshold_mi:,} statute miles.",
             "International departures count as long-haul only if their average distance does.",
+            "In the combined estimate, the domestic long-haul share of reporting passenger "
+            "carriers is applied to all domestic departures, cargo flights included.",
         ],
         caveats=[
             "The domestic share is exact for reporting passenger carriers; smaller and cargo "

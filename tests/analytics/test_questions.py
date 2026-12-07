@@ -32,6 +32,8 @@ def test_long_haul_share_combines_domestic_and_international(table: KpiTable) ->
     domestic_deps = 108_000 - 12_000
     expected = (20 / 350 * domestic_deps + 12_000) / 108_000
     assert result.combined_estimate_share == pytest.approx(expected)
+    # The estimate rests on an extrapolation, and says so.
+    assert any("cargo flights included" in a for a in result.assumptions)
     assert result.top_long_routes[0].dest == "ATL"
 
 
