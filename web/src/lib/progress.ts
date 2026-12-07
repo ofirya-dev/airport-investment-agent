@@ -89,7 +89,13 @@ export function workSteps(message: AssistantMessage): WorkStep[] {
     });
   }
   const toolsDone = message.tools.every((t) => t.ok !== undefined);
-  if (message.text || (!live && message.status === "done") || (live && message.tools.length > 0 && toolsDone))
-    steps.push({ key: "write", label: "Writing the answer from the results", state: live ? "running" : "done" });
+  // The model composing its reply. Printing on screen runs alongside and after it, so the step
+  // says "preparing", not "writing"; "from the results" only when tools ran.
+  if (message.text || !live || (message.tools.length > 0 && toolsDone))
+    steps.push({
+      key: "write",
+      label: message.tools.length ? "Preparing the answer from the results" : "Preparing the answer",
+      state: live ? "running" : message.status === "error" ? "failed" : "done",
+    });
   return steps;
 }
