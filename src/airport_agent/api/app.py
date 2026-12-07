@@ -63,7 +63,7 @@ from airport_agent.api.security import (
     too_many,
 )
 from airport_agent.api.settings import Settings
-from airport_agent.api.threads import ThreadStore
+from airport_agent.api.threads import Threads, ThreadStore
 from airport_agent.api.voice import (
     MAX_AUDIO_BYTES,
     MAX_SPEAK_CHARS,
@@ -164,6 +164,15 @@ class _AgentHolder:
             self._busy.pop(session_id, None)
 
 
+def open_threads(settings: Settings) -> Threads:
+    """DynamoDB when THREADS_TABLE is set (hosts without a persistent disk), else SQLite."""
+    if settings.threads_table:
+        from airport_agent.dynamo import DynamoThreadStore  # boto3 only when it is used
+
+        return DynamoThreadStore(settings.threads_table)
+    return ThreadStore(settings.threads_db)
+
+
 async def close_when_done(turn: Generator[str]) -> AsyncGenerator[str]:
     """Stream a turn's events, and close the turn however the stream ends.
 
@@ -187,7 +196,7 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     holder = _AgentHolder(agent_factory)
-    threads = ThreadStore(settings.threads_db)
+    threads = open_threads(settings)
     guard = Guard(settings.access_code, settings.rate_limit_per_minute)
     voice_limit = RateLimiter(settings.voice_per_minute)
     speech_budget = DailyBudget(settings.speak_chars_per_day)

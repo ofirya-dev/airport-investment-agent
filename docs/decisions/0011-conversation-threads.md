@@ -1,6 +1,7 @@
 # 0011. Conversation threads: SQLite behind the existing session seam, no LangGraph
 
-Date: 2026-12-07. Status: accepted.
+Date: 2026-12-07. Status: accepted; storage on hosts without a persistent disk is in
+[ADR 0012](0012-conversation-storage-dynamodb.md).
 
 ## Context
 
@@ -56,8 +57,8 @@ types it. Logs carry counts and timings only.
 
 - One server process owns the file. More instances need a shared store (Postgres or DynamoDB)
   behind the same two classes.
-- On the Lightsail demo the container's disk is replaced on every deployment, so threads last
-  until the next deployment there.
+- On the Lightsail demo the container's disk is replaced on every deployment, so threads lasted
+  only until the next deployment there; ADR 0012 moves them to DynamoDB.
 - Reviewing kept threads means reading the SQLite file on the server; there is no admin UI.
 
 ## What would change it

@@ -184,10 +184,12 @@ Limitations:
 ## Conversations and data kept
 
 Each conversation is a thread, listed in the sidebar; several can answer at once, and a page
-refresh or server restart keeps them. Threads are stored in SQLite (`THREADS_DB`, default
-`.cache/threads.sqlite`) with the questions, answers and tool results. Removing a thread hides
-it; every thread is purged 30 days after its last activity. No account or email is collected.
-Details and alternatives (including LangGraph's checkpointer): [ADR 0011](docs/decisions/0011-conversation-threads.md).
+refresh or server restart keeps them. Threads hold the questions, answers and tool results,
+in SQLite by default (`THREADS_DB`, default `.cache/threads.sqlite`) or in DynamoDB when
+`THREADS_TABLE` is set, for hosts without a persistent disk. Removing a thread hides it; every
+thread is purged 30 days after its last activity. No account or email is collected. Details and
+alternatives (including LangGraph's checkpointer): [ADR 0011](docs/decisions/0011-conversation-threads.md),
+[ADR 0012](docs/decisions/0012-conversation-storage-dynamodb.md).
 
 ## Assumptions and scope
 

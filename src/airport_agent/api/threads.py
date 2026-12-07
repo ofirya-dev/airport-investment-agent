@@ -20,7 +20,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 RETENTION_DAYS = 30
 MAX_TITLE_CHARS = 80
@@ -44,6 +44,20 @@ create table if not exists turns (
     primary key (thread_id, seq)
 );
 """
+
+
+class Threads(Protocol):
+    """What the API needs from a thread store (SQLite here, DynamoDB in `airport_agent.dynamo`)."""
+
+    def create(self, first_message: str) -> str: ...
+
+    def is_open(self, thread_id: str) -> bool: ...
+
+    def add_turn(self, thread_id: str, message: str, events: list[dict[str, Any]]) -> None: ...
+
+    def get(self, thread_id: str) -> dict[str, Any] | None: ...
+
+    def delete(self, thread_id: str) -> bool: ...
 
 
 def _title(message: str) -> str:

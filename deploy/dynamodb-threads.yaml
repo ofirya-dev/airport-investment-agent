@@ -1,0 +1,65 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Conversation store for the airport agent demo: one DynamoDB table (threads, turns and agent
+  context, removed by TTL 30 days after last write) and an IAM user that can read and write that
+  table only. The user's access key is created outside this template so it never appears in
+  stack outputs. See docs/decisions/0012-conversation-storage-dynamodb.md.
+
+Parameters:
+  TableName:
+    Type: String
+    Default: airport-agent-threads
+
+Resources:
+  Threads:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    Properties:
+      TableName: !Ref TableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - {Key: project, Value: airport-agent}
+        - {Key: data, Value: user-conversations}
+
+  AppUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: airport-agent-threads
+      Tags:
+        - {Key: project, Value: airport-agent}
+
+  AppPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: airport-agent-threads-table
+      Users: [!Ref AppUser]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ThreadsTableOnly
+            Effect: Allow
+            Action:
+              - dynamodb:GetItem
+              - dynamodb:PutItem
+              - dynamodb:UpdateItem
+              - dynamodb:Query
+            Resource: !GetAtt Threads.Arn
+
+Outputs:
+  TableName:
+    Value: !Ref Threads
+  UserName:
+    Value: !Ref AppUser

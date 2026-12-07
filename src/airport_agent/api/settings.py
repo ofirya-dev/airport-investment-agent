@@ -40,6 +40,8 @@ class Settings:
     transcriptions_per_day: int = DEFAULT_TRANSCRIPTIONS_PER_DAY
     # SQLite file for conversation threads; ":memory:" (the default, as in tests) keeps none.
     threads_db: str = ":memory:"
+    # DynamoDB table for threads instead, on hosts with no persistent disk (THREADS_TABLE).
+    threads_table: str | None = None
 
     @property
     def can_transcribe(self) -> bool:
@@ -63,4 +65,5 @@ class Settings:
                 "VOICE_DAILY_TRANSCRIPTIONS", DEFAULT_TRANSCRIPTIONS_PER_DAY
             ),
             threads_db=str(threads_db()),
+            threads_table=_env("THREADS_TABLE"),
         )
