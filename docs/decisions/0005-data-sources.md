@@ -17,7 +17,7 @@ and can be refreshed by a script.
 | **BTS On-Time Performance** | Free | Monthly ZIP files | Monthly (to 2026-09) | Every domestic flight of reporting carriers: delays, taxi-out, distance | Core: congestion, stage length |
 | **DOT Consumer Airfare Report, Table 1a** (`tfrh-tu9e`) | Free | REST API (Socrata), no key | Quarterly (to 2026-Q1) | Domestic airport-pair fares and passengers | Pricing power |
 | **FAA NAS Status** | Free | REST API (XML), no key | Live | Ground stops, delay programs, closures | Shown, not scored |
-| **FAA Passenger Boarding Data** | Free | XLSX file | Annual (CY2025) | Official enplanements and hub class | Peer context |
+| **FAA Passenger Boarding Data** | Free | XLSX file | Annual (CY2025) | Official enplanements and hub class | Size class shown with each airport (not used in scores) |
 | **OurAirports** | Free, public domain | CSV files | Continuous | Codes, names, states, open runways | Names, regions, runway counts |
 | FAA NASR (5010 data) | Free | Large file bundle behind a script-rendered page | 28-day cycle | Runways, based aircraft, operations | No: OurAirports covers runways, On-Time covers operations |
 | OpenSky Network | Free for research | API; history needs an account | Live and historical | ADS-B positions, incomplete coverage | No: positions add little to these questions |

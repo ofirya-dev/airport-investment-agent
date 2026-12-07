@@ -1,8 +1,9 @@
 """FAA Passenger Boarding (Enplanement) Data: official annual enplanements and hub class.
 
 Source: https://www.faa.gov/airports/planning_capacity/passenger_allcargo_stats/passenger
-The hub class (large, medium, small, nonhub) gives a recognised peer group, so airports are scored
-against airports of similar size rather than against the whole country.
+The hub class (large, medium, small, nonhub) is shown with each airport so a reader can see its
+size class; scores use national percentiles, not hub-class peer groups (a peer-group view is a
+possible extension).
 """
 
 from __future__ import annotations
