@@ -6,7 +6,7 @@ import { STROKE, cn } from "@/lib/utils";
 
 export function MicButton({ state, onToggle, disabled }: { state: MicState; onToggle: () => void; disabled?: boolean }) {
   const recording = state === "recording";
-  const label = recording ? "Stop recording and send" : state === "transcribing" ? "Transcribing" : "Ask by voice";
+  const label = recording ? "Stop recording" : state === "transcribing" ? "Transcribing" : "Ask by voice";
   return (
     <Button
       type="button"

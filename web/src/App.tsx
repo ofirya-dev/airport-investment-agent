@@ -12,6 +12,7 @@ import { ResultCards } from "@/components/ResultCards";
 import { GroundingNotice, TracePanel } from "@/components/TracePanel";
 import { MicButton, SpeakerToggle } from "@/components/VoiceControls";
 import { Button } from "@/components/ui/button";
+import { LevelMeter } from "@/components/LevelMeter";
 import { ThreadSidebar } from "@/components/ThreadSidebar";
 import { UnavailableThread } from "@/components/UnavailableThread";
 import { useThreads } from "@/hooks/useThreads";
@@ -39,6 +40,7 @@ export default function App() {
   activeKeyRef.current = chat.key;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [fromVoice, setFromVoice] = useState(false); // the draft came from a recording
   const [manifest, setManifest] = useState<SnapshotManifest | null>(null);
   const [snapshotNeedsCode, setSnapshotNeedsCode] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
@@ -83,6 +85,7 @@ export default function App() {
     }
     reader.stop();
     setDraft("");
+    setFromVoice(false);
     setNotice(null);
     void threads.send(text, key);
   };
@@ -120,10 +123,18 @@ export default function App() {
           ? [previousQuestion]
           : [];
 
-  const sendRef = useRef(send);
-  sendRef.current = send;
+  // A recording becomes text in the composer, added to anything already typed, to check and send.
   const mic = useMicrophone(
-    useCallback((text: string) => sendRef.current(text), []),
+    useCallback((text: string) => {
+      setDraft((current) => (current.trim() ? `${current.trimEnd()} ${text}` : text));
+      setFromVoice(true);
+      setNotice(null);
+      requestAnimationFrame(() => {
+        const field = document.getElementById("chat-input") as HTMLTextAreaElement | null;
+        field?.focus();
+        field?.setSelectionRange(field.value.length, field.value.length);
+      });
+    }, []),
     useCallback((message: string) => setNotice(message), []),
   );
   const micAvailable = mic.supported && (health?.voice.transcribe ?? false);
@@ -270,15 +281,24 @@ export default function App() {
                 className={
                   notice
                     ? "mb-2 px-3 text-center text-xs text-destructive"
-                    : mic.state === "recording"
-                      ? "mb-2 px-3 text-center text-xs text-muted-foreground tabular-nums"
+                    : mic.state !== "idle" || (fromVoice && draft)
+                      ? "mb-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-3 text-xs text-muted-foreground tabular-nums"
                       : "sr-only"
                 }
               >
                 {notice ??
-                  (mic.state === "recording"
-                    ? `Listening… ${formatClock(mic.seconds)} / ${formatClock(MAX_RECORDING_S)} · tap the mic to send`
-                    : answering
+                  (mic.state === "recording" ? (
+                    <>
+                      <span>
+                        Listening… {formatClock(mic.seconds)} / {formatClock(MAX_RECORDING_S)} · tap the mic to stop
+                      </span>
+                      {mic.analyser && <LevelMeter analyser={mic.analyser} />}
+                    </>
+                  ) : mic.state === "transcribing" ? (
+                    "Turning your recording into text…"
+                  ) : fromVoice && draft ? (
+                    "From your recording: check the text, edit it if needed, then send."
+                  ) : answering
                       ? "Answering"
                       : last?.role === "assistant" && last.status === "done"
                         ? "Answer ready"
@@ -291,7 +311,7 @@ export default function App() {
                 onStop={stop}
                 busy={answering}
                 tools={
-                  micAvailable ? <MicButton state={mic.state} onToggle={mic.toggle} disabled={answering} /> : undefined
+                  micAvailable ? <MicButton state={mic.state} onToggle={mic.toggle} /> : undefined
                 }
               />
             </div>

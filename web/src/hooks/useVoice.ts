@@ -23,10 +23,17 @@ function pickMimeType(): string | undefined {
 
 export type MicState = "idle" | "recording" | "transcribing";
 
-/** Mic: MediaRecorder -> /api/voice/transcribe -> onText. */
+/**
+ * Mic: MediaRecorder -> /api/voice/transcribe -> onText, which puts the text in the composer to
+ * check and send (it is never sent on its own). While recording, `analyser` taps the signal for
+ * the level meter.
+ */
 export function useMicrophone(onText: (text: string) => void, onError: (message: string) => void) {
   const [state, setState] = useState<MicState>("idle");
   const [seconds, setSeconds] = useState(0);
+  // Taps the microphone while recording, for the level meter; null otherwise.
+  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
+  const audioContext = useRef<AudioContext | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const ticker = useRef<number | undefined>(undefined);
@@ -54,6 +61,9 @@ export function useMicrophone(onText: (text: string) => void, onError: (message:
     };
     rec.onstop = () => {
       for (const track of stream.getTracks()) track.stop();
+      void audioContext.current?.close();
+      audioContext.current = null;
+      setAnalyser(null);
       recorder.current = null;
       const audio = new Blob(chunks, { type: rec.mimeType || mimeType || "audio/webm" });
       if (audio.size === 0) {
@@ -68,6 +78,16 @@ export function useMicrophone(onText: (text: string) => void, onError: (message:
     };
     recorder.current = rec;
     rec.start();
+    try {
+      const context = new AudioContext();
+      const tap = context.createAnalyser();
+      tap.fftSize = 1024;
+      context.createMediaStreamSource(stream).connect(tap); // measured only, never played back
+      audioContext.current = context;
+      setAnalyser(tap);
+    } catch {
+      // No Web Audio: recording still works, just without the level meter.
+    }
     setState("recording");
     setSeconds(0);
     const startedAt = Date.now();
@@ -82,7 +102,7 @@ export function useMicrophone(onText: (text: string) => void, onError: (message:
     else if (state === "idle") void start();
   }, [start, state, stop]);
 
-  return { state, seconds, supported, toggle };
+  return { state, seconds, supported, toggle, analyser };
 }
 
 export type ReaderStatus = "idle" | "loading" | "playing" | "paused";
