@@ -13,6 +13,21 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * A message a user can act on, for any failed request: the server's own words for HTTP errors
+ * (with the wait for a short rate limit), and a plain sentence for a network failure instead of
+ * the browser's "Failed to fetch".
+ */
+export function friendlyError(error: unknown, fallback = "Something went wrong; please try again."): string {
+  if (error instanceof ApiError) {
+    if (error.status === 429 && error.retryAfter > 0 && error.retryAfter <= 120)
+      return `Too many requests. Try again in ${error.retryAfter} seconds.`;
+    return error.message || fallback;
+  }
+  if (error instanceof TypeError) return "Could not reach the server. Check your connection and try again.";
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
 export const accessCode = {
   get: (): string | null => sessionStorage.getItem(CODE_KEY),
   set: (code: string): void => sessionStorage.setItem(CODE_KEY, code),

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, speak, transcribe } from "@/lib/api";
+import { ApiError, friendlyError, speak, transcribe } from "@/lib/api";
+import { QUIET_BELOW_DB, measure } from "@/lib/level";
 import { speechChunks } from "@/lib/speech";
 
 /** Long enough for a spoken question; short enough that a forgotten mic cannot run up a bill. */
@@ -21,88 +22,162 @@ function pickMimeType(): string | undefined {
   return options.find((t) => MediaRecorder.isTypeSupported(t));
 }
 
-export type MicState = "idle" | "recording" | "transcribing";
+export type MicState = "idle" | "starting" | "recording" | "transcribing";
+
+/** Why getUserMedia failed, in words a user can act on. */
+function microphoneError(error: unknown): string {
+  const name = error instanceof DOMException ? error.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError")
+    return "Microphone access is blocked. Allow it for this site in the browser, then try again.";
+  if (name === "NotFoundError" || name === "OverconstrainedError")
+    return "No microphone was found. Connect one, then try again.";
+  if (name === "NotReadableError" || name === "AbortError")
+    return "The microphone is in use by another app or could not start. Close that app, then try again.";
+  return "The microphone could not start; please try again.";
+}
+
+/** Speech must rise above this level for this many checks (every 100 ms) to count as heard. */
+const SPEECH_CHECK_MS = 100;
+const SPEECH_CHECKS_NEEDED = 3;
+
+export interface TranscriptMeta {
+  /** The recording ran into MAX_RECORDING_S and was cut there. */
+  cutAtLimit: boolean;
+}
 
 /**
  * Mic: MediaRecorder -> /api/voice/transcribe -> onText, which puts the text in the composer to
  * check and send (it is never sent on its own). While recording, `analyser` taps the signal for
- * the level meter.
+ * the level meter, and the same tap tells whether anyone spoke: a recording with no speech is not
+ * sent for transcription (it would cost money and speech models tend to invent words in silence).
+ * Every failure ends in `onError` with a sentence the user can act on, and leaves the mic idle and
+ * ready for the next try.
  */
-export function useMicrophone(onText: (text: string) => void, onError: (message: string) => void) {
+export function useMicrophone(
+  onText: (text: string, meta: TranscriptMeta) => void,
+  onError: (message: string) => void,
+) {
   const [state, setState] = useState<MicState>("idle");
-  const [seconds, setSeconds] = useState(0);
   // Taps the microphone while recording, for the level meter; null otherwise.
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
-  const audioContext = useRef<AudioContext | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
+  const cleanup = useRef<() => void>(() => undefined);
   const timer = useRef<number | undefined>(undefined);
-  const ticker = useRef<number | undefined>(undefined);
+  const cutAtLimit = useRef(false);
   const supported = typeof window !== "undefined" && "MediaRecorder" in window && !!navigator.mediaDevices;
 
   const stop = useCallback(() => {
     window.clearTimeout(timer.current);
-    window.clearInterval(ticker.current);
     if (recorder.current?.state === "recording") recorder.current.stop();
   }, []);
 
   const start = useCallback(async () => {
+    // The audio context is made inside the click, before any await: a context created later can
+    // start suspended, which would leave the level meter flat.
+    let context: AudioContext | null = null;
+    try {
+      context = new AudioContext();
+      void context.resume();
+    } catch {
+      context = null; // no Web Audio: recording still works, without the meter or speech check
+    }
+    setState("starting");
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      onError("Microphone access was blocked. Allow it in the browser to ask by voice.");
+    } catch (error) {
+      void context?.close();
+      setState("idle");
+      onError(microphoneError(error));
       return;
     }
-    const mimeType = pickMimeType();
-    const rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+
+    let tap: AnalyserNode | null = null;
+    let heard = context === null; // without a meter, assume speech and let the server decide
+    let loudChecks = 0;
+    let check: number | undefined;
+    if (context) {
+      if (context.state === "suspended") void context.resume();
+      tap = context.createAnalyser();
+      tap.fftSize = 1024;
+      context.createMediaStreamSource(stream).connect(tap); // measured only, never played back
+      const samples = new Float32Array(tap.fftSize);
+      const probe = tap;
+      check = window.setInterval(() => {
+        probe.getFloatTimeDomainData(samples);
+        loudChecks = measure(samples).db > QUIET_BELOW_DB ? loudChecks + 1 : 0;
+        if (loudChecks >= SPEECH_CHECKS_NEEDED) heard = true;
+      }, SPEECH_CHECK_MS);
+    }
+    cleanup.current = () => {
+      window.clearInterval(check);
+      for (const track of stream.getTracks()) track.stop();
+      void context?.close();
+      setAnalyser(null);
+      recorder.current = null;
+    };
+
+    let rec: MediaRecorder;
+    try {
+      const mimeType = pickMimeType();
+      rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      rec.start();
+    } catch {
+      cleanup.current();
+      setState("idle");
+      onError("This browser could not record audio; please type instead.");
+      return;
+    }
     const chunks: Blob[] = [];
     rec.ondataavailable = (e) => {
       if (e.data.size > 0) chunks.push(e.data);
     };
     rec.onstop = () => {
-      for (const track of stream.getTracks()) track.stop();
-      void audioContext.current?.close();
-      audioContext.current = null;
-      setAnalyser(null);
-      recorder.current = null;
-      const audio = new Blob(chunks, { type: rec.mimeType || mimeType || "audio/webm" });
-      if (audio.size === 0) {
+      cleanup.current();
+      const audio = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+      if (audio.size === 0 || !heard) {
         setState("idle");
+        onError(
+          cutAtLimit.current
+            ? `Nothing was heard in ${MAX_RECORDING_S} seconds. Check the microphone, then tap it and speak.`
+            : "No speech was heard. Check the microphone, then tap it and speak.",
+        );
         return;
       }
       setState("transcribing");
+      const meta = { cutAtLimit: cutAtLimit.current };
       transcribe(audio)
-        .then((text) => (text ? onText(text) : onError("No speech was recognised; please try again.")))
-        .catch((error: unknown) => onError(error instanceof Error ? error.message : "Transcription failed."))
+        .then((text) => (text.trim() ? onText(text.trim(), meta) : onError("No words were recognised; please try again.")))
+        .catch((error: unknown) => onError(friendlyError(error, "Transcription failed; please try again or type.")))
         .finally(() => setState("idle"));
     };
     recorder.current = rec;
-    rec.start();
-    try {
-      const context = new AudioContext();
-      const tap = context.createAnalyser();
-      tap.fftSize = 1024;
-      context.createMediaStreamSource(stream).connect(tap); // measured only, never played back
-      audioContext.current = context;
-      setAnalyser(tap);
-    } catch {
-      // No Web Audio: recording still works, just without the level meter.
-    }
+    cutAtLimit.current = false;
+    setAnalyser(tap);
     setState("recording");
-    setSeconds(0);
-    const startedAt = Date.now();
-    ticker.current = window.setInterval(() => setSeconds(Math.floor((Date.now() - startedAt) / 1000)), 250);
-    timer.current = window.setTimeout(stop, MAX_RECORDING_S * 1000);
+    timer.current = window.setTimeout(() => {
+      cutAtLimit.current = true;
+      stop();
+    }, MAX_RECORDING_S * 1000);
   }, [onError, onText, stop]);
 
-  useEffect(() => stop, [stop]);
+  // Leaving the page while recording releases the microphone without transcribing.
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current);
+      if (recorder.current) recorder.current.onstop = null;
+      if (recorder.current?.state === "recording") recorder.current.stop();
+      cleanup.current();
+    },
+    [],
+  );
 
   const toggle = useCallback(() => {
     if (state === "recording") stop();
     else if (state === "idle") void start();
   }, [start, state, stop]);
 
-  return { state, seconds, supported, toggle, analyser };
+  return { state, supported, toggle, analyser };
 }
 
 export type ReaderStatus = "idle" | "loading" | "playing" | "paused";

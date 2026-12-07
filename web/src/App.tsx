@@ -16,7 +16,7 @@ import { LevelMeter } from "@/components/LevelMeter";
 import { ThreadSidebar } from "@/components/ThreadSidebar";
 import { UnavailableThread } from "@/components/UnavailableThread";
 import { useThreads } from "@/hooks/useThreads";
-import { useMicrophone, useReader } from "@/hooks/useVoice";
+import { MAX_RECORDING_S, type TranscriptMeta, useMicrophone, useReader } from "@/hooks/useVoice";
 import { ApiError, getHealth, getSnapshot } from "@/lib/api";
 import { followUps } from "@/lib/suggestions";
 import type { Health, SnapshotManifest } from "@/lib/types";
@@ -38,7 +38,8 @@ export default function App() {
   activeKeyRef.current = chat.key;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [draft, setDraft] = useState("");
-  const [fromVoice, setFromVoice] = useState(false); // the draft came from a recording
+  // The draft came from a recording ("cut": the recording reached its time limit).
+  const [fromVoice, setFromVoice] = useState<false | "full" | "cut">(false);
   const [manifest, setManifest] = useState<SnapshotManifest | null>(null);
   const [snapshotNeedsCode, setSnapshotNeedsCode] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
@@ -123,9 +124,9 @@ export default function App() {
 
   // A recording becomes text in the composer, added to anything already typed, to check and send.
   const mic = useMicrophone(
-    useCallback((text: string) => {
+    useCallback((text: string, meta: TranscriptMeta) => {
       setDraft((current) => (current.trim() ? `${current.trimEnd()} ${text}` : text));
-      setFromVoice(true);
+      setFromVoice(meta.cutAtLimit ? "cut" : "full");
       setNotice(null);
       requestAnimationFrame(() => {
         const field = document.getElementById("chat-input") as HTMLTextAreaElement | null;
@@ -290,10 +291,16 @@ export default function App() {
                       <span>Listening… tap the mic to stop</span>
                       {mic.analyser && <LevelMeter analyser={mic.analyser} />}
                     </>
+                  ) : mic.state === "starting" ? (
+                    "Starting the microphone…"
                   ) : mic.state === "transcribing" ? (
                     "Turning your recording into text…"
                   ) : fromVoice && draft ? (
-                    "From your recording: check the text, edit it if needed, then send."
+                    fromVoice === "cut" ? (
+                      `The recording stopped at the ${MAX_RECORDING_S}-second limit. Check the text, add what is missing, then send.`
+                    ) : (
+                      "From your recording: check the text, edit it if needed, then send."
+                    )
                   ) : answering
                       ? "Answering"
                       : last?.role === "assistant" && last.status === "done"
@@ -307,7 +314,15 @@ export default function App() {
                 onStop={stop}
                 busy={answering}
                 tools={
-                  micAvailable ? <MicButton state={mic.state} onToggle={mic.toggle} /> : undefined
+                  micAvailable ? (
+                    <MicButton
+                      state={mic.state}
+                      onToggle={() => {
+                        if (mic.state === "idle") setNotice(null); // a new try clears the last error
+                        mic.toggle();
+                      }}
+                    />
+                  ) : undefined
                 }
               />
             </div>

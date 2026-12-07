@@ -16,7 +16,8 @@ const BAR_CLASS: Record<LevelVerdict, string> = {
 /**
  * The microphone level while recording, as a scrolling strip of bars: their height follows the
  * voice and their colour says whether it is too quiet, good or too loud. Drawn straight to the
- * DOM on each animation frame, so the app does not re-render 60 times a second.
+ * DOM on a fixed timer (not animation frames, which browsers throttle), so the app does not
+ * re-render for it.
  */
 export function LevelMeter({ analyser }: { analyser: AnalyserNode }) {
   const bars = useRef<(HTMLSpanElement | null)[]>([]);
@@ -24,29 +25,23 @@ export function LevelMeter({ analyser }: { analyser: AnalyserNode }) {
   useEffect(() => {
     const samples = new Float32Array(analyser.fftSize);
     const history: { height: number; verdict: LevelVerdict }[] = [];
-    let frame = 0;
-    let lastBar = 0;
-    const draw = (now: number) => {
-      if (now - lastBar >= BAR_EVERY_MS) {
-        lastBar = now;
-        analyser.getFloatTimeDomainData(samples);
-        const level = measure(samples);
-        history.push({
-          height: Math.min(1, Math.max(0.06, (level.db - FLOOR_DB) / -FLOOR_DB)),
-          verdict: verdict(level),
-        });
-        if (history.length > BARS) history.shift();
-        history.forEach((bar, i) => {
-          const el = bars.current[BARS - history.length + i];
-          if (!el) return;
-          el.style.transform = `scaleY(${bar.height})`;
-          el.className = cn("level-bar", BAR_CLASS[bar.verdict]);
-        });
-      }
-      frame = requestAnimationFrame(draw);
+    const draw = () => {
+      analyser.getFloatTimeDomainData(samples);
+      const level = measure(samples);
+      history.push({
+        height: Math.min(1, Math.max(0.06, (level.db - FLOOR_DB) / -FLOOR_DB)),
+        verdict: verdict(level),
+      });
+      if (history.length > BARS) history.shift();
+      history.forEach((bar, i) => {
+        const el = bars.current[BARS - history.length + i];
+        if (!el) return;
+        el.style.transform = `scaleY(${bar.height})`;
+        el.className = cn("level-bar", BAR_CLASS[bar.verdict]);
+      });
     };
-    frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
+    const timer = window.setInterval(draw, BAR_EVERY_MS);
+    return () => window.clearInterval(timer);
   }, [analyser]);
 
   return (

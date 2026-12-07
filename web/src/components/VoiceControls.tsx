@@ -6,7 +6,14 @@ import { STROKE, cn } from "@/lib/utils";
 
 export function MicButton({ state, onToggle, disabled }: { state: MicState; onToggle: () => void; disabled?: boolean }) {
   const recording = state === "recording";
-  const label = recording ? "Stop recording" : state === "transcribing" ? "Transcribing" : "Ask by voice";
+  const busy = state === "starting" || state === "transcribing";
+  const label = recording
+    ? "Stop recording"
+    : state === "starting"
+      ? "Starting the microphone"
+      : state === "transcribing"
+        ? "Transcribing"
+        : "Ask by voice";
   return (
     <Button
       type="button"
@@ -14,12 +21,12 @@ export function MicButton({ state, onToggle, disabled }: { state: MicState; onTo
       size="icon"
       className={cn("rounded-[10px]", recording && "bg-destructive/10 text-destructive hover:bg-destructive/15")}
       onClick={onToggle}
-      disabled={disabled || state === "transcribing"}
+      disabled={disabled || busy}
       aria-label={label}
       aria-pressed={recording}
       title={label}
     >
-      {state === "transcribing" ? (
+      {busy ? (
         <Loader2 className="size-[18px] animate-spin" strokeWidth={STROKE.regular} aria-hidden="true" />
       ) : (
         <IconSwap

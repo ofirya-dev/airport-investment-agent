@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, deleteThread, getThread, streamChat } from "@/lib/api";
+import { ApiError, deleteThread, friendlyError, getThread, streamChat } from "@/lib/api";
 import type { AgentEvent, AssistantMessage, ChatMessage, StoredThread } from "@/lib/types";
 
 const INDEX_KEY = "airport-agent.threads";
@@ -229,7 +229,7 @@ export function useThreads(onAnswer?: (text: string, messageId: string, threadKe
         } else if (abort.signal.aborted) {
           updateAnswer((m) => ({ ...m, status: "done", text: m.text || "_Stopped._" }));
         } else {
-          const message = error instanceof Error ? error.message : "Something went wrong.";
+          const message = friendlyError(error);
           updateAnswer((m) => ({ ...m, status: "error", error: message }));
         }
       } finally {
