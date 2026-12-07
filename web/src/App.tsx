@@ -16,13 +16,11 @@ import { LevelMeter } from "@/components/LevelMeter";
 import { ThreadSidebar } from "@/components/ThreadSidebar";
 import { UnavailableThread } from "@/components/UnavailableThread";
 import { useThreads } from "@/hooks/useThreads";
-import { MAX_RECORDING_S, useMicrophone, useReader } from "@/hooks/useVoice";
+import { useMicrophone, useReader } from "@/hooks/useVoice";
 import { ApiError, getHealth, getSnapshot } from "@/lib/api";
 import { followUps } from "@/lib/suggestions";
 import type { Health, SnapshotManifest } from "@/lib/types";
 import { STROKE, cn } from "@/lib/utils";
-
-const formatClock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
@@ -289,9 +287,7 @@ export default function App() {
                 {notice ??
                   (mic.state === "recording" ? (
                     <>
-                      <span>
-                        Listening… {formatClock(mic.seconds)} / {formatClock(MAX_RECORDING_S)} · tap the mic to stop
-                      </span>
+                      <span>Listening… tap the mic to stop</span>
                       {mic.analyser && <LevelMeter analyser={mic.analyser} />}
                     </>
                   ) : mic.state === "transcribing" ? (

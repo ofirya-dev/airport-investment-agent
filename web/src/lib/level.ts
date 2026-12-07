@@ -30,10 +30,3 @@ export function verdict({ db, clipping }: Level): LevelVerdict {
   if (db < QUIET_BELOW_DB) return "quiet";
   return "good";
 }
-
-export const VERDICT_TEXT: Record<LevelVerdict, string> = {
-  silent: "Can't hear you",
-  quiet: "Quiet: move closer",
-  good: "Good level",
-  loud: "Too loud: move back",
-};
