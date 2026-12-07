@@ -118,6 +118,7 @@ class Summary(BaseModel):
 class Report(BaseModel):
     generated_at: str
     model: str
+    effort: str | None = None  # the agent's reasoning effort; None = the model's default
     data_period: str
     summaries: list[Summary]
     results: list[Result]
@@ -198,7 +199,8 @@ def render_markdown(report: Report) -> str:
     lines = [
         "# Evaluation: tool-using agent vs. the same model without tools",
         "",
-        f"Generated {report.generated_at} with model `{report.model}` on data for "
+        f"Generated {report.generated_at} with model `{report.model}` (reasoning effort "
+        f"{report.effort or 'default'}) on data for "
         f"{report.data_period}. Produced by `make eval` "
         "(`python -m airport_agent.evals.run`); cases in `evals/golden.yaml`, raw results in "
         "`evals/results/latest.json`. Expected values are computed from the analytics at run "
@@ -289,8 +291,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--golden", type=Path, default=GOLDEN_PATH)
     parser.add_argument("--out-md", type=Path, default=DEFAULT_MD)
     parser.add_argument("--out-json", type=Path, default=DEFAULT_JSON)
-    parser.add_argument("--price-input", type=float, help="baseline USD per 1M input tokens")
-    parser.add_argument("--price-output", type=float, help="baseline USD per 1M output tokens")
+    parser.add_argument("--price-input", type=float, help="USD per 1M input tokens, both systems")
+    parser.add_argument("--price-output", type=float, help="USD per 1M output tokens, both systems")
     return parser
 
 
@@ -325,6 +327,10 @@ def main(
     prices = None
     if args.price_input is not None and args.price_output is not None:
         prices = Prices(input_per_mtok=args.price_input, output_per_mtok=args.price_output)
+        # The agent prices its own turns from these variables (airport_agent.agent.trace); a
+        # value already set in the environment wins.
+        os.environ.setdefault("OPENAI_PRICE_INPUT_PER_MTOK", str(args.price_input))
+        os.environ.setdefault("OPENAI_PRICE_OUTPUT_PER_MTOK", str(args.price_output))
     baseline = None if args.no_baseline else baseline_factory(model, prices)
 
     report = run_suite(
@@ -335,6 +341,7 @@ def main(
         model,
         log=lambda line: print(line, file=sys.stderr),
     )
+    report.effort = os.environ.get("OPENAI_REASONING_EFFORT", "").strip() or None
     args.out_md.parent.mkdir(parents=True, exist_ok=True)
     args.out_md.write_text(render_markdown(report), encoding="utf-8")
     args.out_json.parent.mkdir(parents=True, exist_ok=True)

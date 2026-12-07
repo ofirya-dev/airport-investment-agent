@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -153,6 +154,20 @@ def test_pass_rate_gate(
     monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
     golden.write_text(GOLDEN.replace("long_haul_share]", "unmet_demand]"), encoding="utf-8")
     assert _main(tmp_path, golden, real_table, "--min-pass-rate", "0.9") == 1
+
+
+def test_cli_prices_reach_the_agent_unless_the_environment_sets_them(
+    tmp_path: Path, golden: Path, real_table: KpiTable, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
+    monkeypatch.delenv("OPENAI_PRICE_INPUT_PER_MTOK", raising=False)
+    monkeypatch.setenv("OPENAI_PRICE_OUTPUT_PER_MTOK", "12")
+    prices = ("--price-input", "2", "--price-output", "10")
+
+    assert _main(tmp_path, golden, real_table, *prices) == 0
+
+    assert os.environ["OPENAI_PRICE_INPUT_PER_MTOK"] == "2.0"
+    assert os.environ["OPENAI_PRICE_OUTPUT_PER_MTOK"] == "12"  # the environment wins
 
 
 def test_missing_key_exits_2(
