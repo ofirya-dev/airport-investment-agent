@@ -127,10 +127,29 @@ measured cause.
 
 ## How it works
 
-```
-public APIs and files --(make refresh)--> Parquet snapshot --> analytics (DuckDB + Python)
-    --> 8 typed tools --> agent loop (OpenAI tool calling) --> FastAPI (SSE) --> React chat
-                      \-> MCP server
+```mermaid
+flowchart LR
+    subgraph Clients
+        WEB[Web chat<br/>React]
+        CLI[CLI<br/>airport-agent]
+        MCPC[Any MCP client<br/>e.g. a desktop assistant]
+    end
+    subgraph App["Python service (one container)"]
+        API[FastAPI<br/>access codes, rate limits, SSE]
+        LOOP[Agent loop<br/>grounding check, trace]
+        TOOLS[8 typed tools]
+        MCPS[MCP server, stdio]
+        AN[Analytics<br/>DuckDB + Python, deterministic]
+    end
+    SNAP[("Parquet snapshot<br/>+ manifest")]
+    DB[("Threads + sessions<br/>SQLite or DynamoDB")]
+    REF[make refresh<br/>BTS, DOT, FAA, OurAirports] --> SNAP
+    WEB --> API --> LOOP --> TOOLS --> AN --> SNAP
+    API --> DB
+    LOOP --> LLM[OpenAI Responses API]
+    TOOLS --> FAA[FAA NAS Status, live]
+    CLI --> AN
+    MCPC --> MCPS --> TOOLS
 ```
 
 - A batch job writes a dated Parquet snapshot with a provenance manifest. It is committed, so
@@ -141,7 +160,25 @@ public APIs and files --(make refresh)--> Parquet snapshot --> analytics (DuckDB
   for, and streams the answer. A grounding check flags any number in the answer that is not in
   the conversation's tool output or the user's own message. Each turn has a trace: tool calls, tokens, cost and latency.
 
-Details and a diagram: [docs/design.md](docs/design.md).
+One turn, what the model decides (purple) and what code does (blue):
+
+```mermaid
+flowchart TD
+    Q[Question + thread history] --> M{"LLM: answer now,<br/>or call tools?"}
+    M -->|tool calls| V["Code: validate arguments<br/>(strict schemas)"]
+    V --> R["Code: run the analysis<br/>(SQL + Python over the snapshot)"]
+    R --> M
+    M -->|answer| G["Code: grounding check<br/>(every number must be in tool output or the question)"]
+    G --> S[Stream answer, tables, trace to the chat]
+    M -.->|step 8: tools disabled| G
+    classDef ai fill:#f4e3ff,stroke:#7a3fb0,color:#222;
+    classDef code fill:#e3f0ff,stroke:#2563b0,color:#222;
+    class M ai;
+    class V,R,G,S code;
+```
+
+Deployed demo (Lightsail, DynamoDB, outside APIs): [design-details A2](docs/design-details.md#a2-deployed-demo-services-and-data-stores).
+Design questions (MCP vs CLI, LangGraph, RAG, scale, Dockerfile vs task definition): [design §6](docs/design.md#6-design-questions-and-where-they-are-answered).
 
 ## Scoring summary
 
