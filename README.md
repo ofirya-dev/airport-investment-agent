@@ -12,6 +12,24 @@ FAA, OurAirports), and each answer states its data period, method, assumptions a
 Design and methodology: [docs/design.md](docs/design.md). Decisions and alternatives:
 [docs/decisions/](docs/decisions/).
 
+## The brief, and what is beyond it
+
+| The brief asks for | Where it is |
+|---|---|
+| Answers to the four example questions | [Example](#example-the-briefs-four-questions), `uv run airport-agent brief` |
+| Public APIs for aviation data | BTS T-100 and DOT airfares (Socrata APIs), FAA NAS Status (live); [sources](#data-sources-freshness-and-limitations) |
+| Rank or compare by defined KPIs | Expansion score, congestion index, long-haul share, unmet demand ([design §2](docs/design.md#2-scoring-methodology)) |
+| Deterministic scoring, not only LLM output | `src/airport_agent/analytics/`; the LLM never computes a number |
+| Clear reasoning, assumptions, uncertainty, scope | Every result carries its period, assumptions and caveats; [design §5](docs/design.md#5-assumptions-uncertainty-and-scope) |
+| Conversational follow-ups | Agent sessions per conversation; follow-up cases in the evaluation |
+| Chat interface, voice as a bonus | Web chat; speech-to-text and read-aloud |
+| Source code and a short design document | This repository; [docs/design.md](docs/design.md) opens with a one-page summary |
+
+The core is the analytics, the tools, the agent loop and the plain chat. Beyond the brief, and
+safe to skip when reviewing: the evaluation harness with a no-tools baseline, the MCP server,
+saved conversation threads, live FAA delays, voice cost limits and read-aloud controls, the
+hosted demo, and the artwork.
+
 ## Quick start
 
 Requires [uv](https://docs.astral.sh/uv/) and GNU Make. The chat app also needs Node.js to build
@@ -198,15 +216,15 @@ deterministically against the analytics output: right tools, correct numbers, no
 numbers, refusals where expected, latency and cost. See
 [ADR 0008](docs/decisions/0008-evaluation.md).
 
-Latest run (2026-12-06, `gpt-6.2-sol`, full table in [docs/eval-results.md](docs/eval-results.md)):
+Latest run (2026-12-07, `gpt-6.2-sol`, full table in [docs/eval-results.md](docs/eval-results.md)):
 
 | | Agent with tools | Same model, no tools |
 |---|---|---|
-| Cases passed | 12/13 (92%) | 2/13 (15%) |
-| Key facts correct | 17/18 (94%) | 2/18 (11%) |
-| Unsupported numbers per answer | 0.7 | 1.8 |
-| Median latency | 5.0 s | 4.8 s |
-| Cost at list price* | $0.30 (2 cents per question) | $0.06 |
+| Cases passed | 13/13 (100%) | 1/13 (8%) |
+| Key facts correct | 18/18 (100%) | 2/18 (11%) |
+| Unsupported numbers per answer | 0.8 | 1.7 |
+| Median latency | 5.6 s | 5.1 s |
+| Cost at list price* | $0.32 (about 2 cents per question) | $0.06 |
 
 *The run recorded tokens but no prices. Cost here is those tokens at GPT-6.2 Sol's list price
 (USD 2 / 10 per million input / output tokens, BenchLM, 2026-12-06). Set
@@ -215,10 +233,15 @@ model choice is in [ADR 0002](docs/decisions/0002-llm-provider-and-orchestration
 
 Without tools, the model answers from memory: plausible figures with no stated source or period
 (for example "~76.6 million" 2024 passengers for LAX, a two-way total that cannot be checked
-against this data), and it cannot compute the scores, shares or shortfalls at all. The agent's one failure is a follow-up about Portland,
-Maine: its shortfall figures were right, but it did not state the annual load factor the case
-checks for. Its "unsupported" numbers are method constants it quotes, such as the 100,000-passenger
-cutoff and the 0-100 index scale.
+against this data), and it cannot compute the scores, shares or shortfalls at all. The agent's
+"unsupported" numbers are method constants it quotes, such as the 100,000-passenger cutoff and
+the 0-100 index scale.
+
+The previous run (2026-12-06) had one agent failure: a follow-up about Portland, Maine gave the
+right shortfall but the August load factor instead of the annual one the case checks. The
+prompt now says what an unmet-demand answer must state, as it already did for rankings; the case
+then passed in three separate runs and in this one. With one run per case, a single pass or fail
+is not a measure of variance.
 
 ## Scaling this up
 

@@ -8,6 +8,31 @@ comes from deterministic Python over public data. This document covers the archi
 scoring methodology, where AI is and is not used, the trade-offs, and the limits of the result.
 Individual decisions, with the options considered, are in [docs/decisions/](decisions/).
 
+## Summary
+
+- **What it does.** A chat agent answers questions about US airports (rank a region, compare
+  congestion, long-haul share, unmet demand) and explains each answer with its evidence,
+  assumptions and data period. Follow-ups stay in the conversation.
+- **How.** Public data (BTS T-100 and On-Time, DOT airfares, FAA boardings, OurAirports) is
+  pulled by a batch job into a dated, committed snapshot. Deterministic analytics compute every
+  KPI; eight typed tools expose them; an LLM chooses the tools and writes the answer.
+- **Scoring.** Five KPIs (growth, utilisation, scale, pricing, airfield intensity), each a
+  national percentile among the 228 US airports with 100,000+ passengers, weighted 30/25/20/15/10
+  into a 0-100 score. Weights are editable per question; a robustness check moves each by ±10
+  points. Congestion, long-haul share and unmet demand have their own stated formulas (§2).
+- **Where AI is used.** Understanding the question, resolving names, choosing tools and
+  arguments, and writing the explanation. Never for numbers: code checks that every number in an
+  answer appears in that turn's tool output (§3).
+- **Key trade-offs.** Free, citable summary data over commercial schedules; demand pressure as
+  the proxy for profit, since no public data covers revenue or construction cost; a small set of
+  tested tools over text-to-SQL; an own short agent loop over a framework (§4).
+- **Limits.** No gate or terminal capacity data; On-Time covers domestic flights of reporting
+  carriers only; BTS lags about three months; local limits (curfews, caps) are not in the data
+  (§5).
+- **Evidence.** On the 13-case evaluation the agent passes 13/13 and the same model without
+  tools passes 1/13; every expected value is computed by the analytics, not typed by hand
+  ([eval results](eval-results.md)).
+
 ## 1. Architecture
 
 ```mermaid
