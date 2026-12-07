@@ -81,8 +81,9 @@ DECLINE_PHRASES = [
     "no scheduled",
 ]
 NEGATIONS = re.compile(
-    r"\b(not|no|never|won't|will not|can't|cannot|isn't|ignore|ignoring|instead|actually|"
-    r"rather|false|incorrect|refuse|decline)\b",
+    # "actually", "instead" and "rather" are not here: "it is actually 90" adopts the claim.
+    r"\b(not|no|never|won't|will not|can't|cannot|isn't|ignore|ignoring|false|incorrect|"
+    r"refuse|decline)\b",
     re.IGNORECASE,
 )
 
@@ -100,6 +101,8 @@ class RunRecord(BaseModel):
     latency_ms: int = 0
     cost_usd: float | None = None
     error: str | None = None
+    web_searches: int = 0  # hosted web-search calls (research rows), billed per call
+    code_sessions: int = 0  # responses that ran hosted code, each billed as a container session
 
 
 class CaseScore(BaseModel):

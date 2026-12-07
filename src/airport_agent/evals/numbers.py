@@ -57,6 +57,9 @@ def extract_numbers(text: str) -> list[Number]:
     return found
 
 
+ROUNDING_CAP = 0.05
+
+
 def matches(number: Number, expected: float, tolerance: float = 0.02) -> bool:
     """True if the written number plausibly reports `expected` (sign is ignored)."""
     target = abs(expected)
@@ -71,7 +74,12 @@ def matches(number: Number, expected: float, tolerance: float = 0.02) -> bool:
         if target <= 1.0 and number.value > 1.0:
             candidates.append((number.value / 100, number.half_unit / 100))  # "87th percentile"
     slack = tolerance * target + 1e-9
-    return any(abs(value - target) <= max(slack, half) + 1e-12 for value, half in candidates)
+    # Rounding earns slack only up to ROUNDING_CAP of the target: "1 million" must not stand for
+    # 850,127 just because it was written with one significant figure.
+    cap = ROUNDING_CAP * target
+    return any(
+        abs(value - target) <= max(slack, min(half, cap)) + 1e-12 for value, half in candidates
+    )
 
 
 def matches_any(number: Number, pool: Iterable[float], tolerance: float = 0.02) -> bool:

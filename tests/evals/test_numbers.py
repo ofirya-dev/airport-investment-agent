@@ -38,6 +38,8 @@ def test_ranges_give_both_ends() -> None:
         ("81.7%", 0.8165),
         ("67,382", 67_382),
         ("about 67,000", 67_382),  # within 2%
+        ("1.2 million", 1_176_000),  # rounding within the 5% cap
+        ("0.85 million", 850_127),
         ("66", 65.7),  # rounded score
         ("65.7", 65.7),
         ("87th", 0.87),  # dropped: ordinal, so never matches
@@ -55,6 +57,8 @@ def test_matching_handles_rounding_and_scale(text: str, expected: float) -> None
         ("7%", 0.04901),
         ("60,000", 67_382),
         ("70.1", 65.7),
+        ("1 million", 850_127),  # one significant figure is not a report of 850,127
+        ("2 million", 1_850_000),
     ],
 )
 def test_matching_rejects_wrong_values(text: str, expected: float) -> None:
