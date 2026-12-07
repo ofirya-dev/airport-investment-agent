@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="610" height="506" viewBox="0 0 610 506" role="img" aria-label="Golden-set cases passed by category, agent against no tools (gpt-6.2-sol)">
+<title>Golden-set cases passed by category, agent against no tools (gpt-6.2-sol)</title>
+
+<style>
+  .bg { fill: #ffffff; }
+  text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: #191919; }
+  .muted { fill: #666666; }
+  .track { fill: rgb(0 0 0 / 0.07); }
+  .grid { stroke: rgb(0 0 0 / 0.12); stroke-width: 1; }
+  .agent { fill: #257de0; }
+  .generic { fill: #f47230; }
+  .research { fill: #00b894; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #191919; }
+    text { fill: #efefef; }
+    .muted { fill: #9c9c9c; }
+    .track { fill: rgb(255 255 255 / 0.09); }
+    .grid { stroke: rgb(255 255 255 / 0.16); }
+    .agent { fill: #338ced; }
+    .generic { fill: #e76624; }
+    .research { fill: #00a888; }
+  }
+</style>
+
+<rect class="bg" width="610" height="506" rx="8"/>
+<rect class="agent" x="250" y="11" width="10" height="10" rx="2"/>
+<text x="266" y="20" font-size="12">Agent with tools (gpt-6.2-sol, reasoning effort low)</text>
+<rect class="generic" x="250" y="29" width="10" height="10" rx="2"/>
+<text x="266" y="38" font-size="12">Same model, no tools (gpt-6.2-sol)</text>
+<text x="238" y="75" font-size="12" text-anchor="end">follow-up</text>
+<rect class="track" x="250" y="60" width="300" height="10" rx="2"/>
+<rect class="agent" x="250" y="60" width="300.0" height="10" rx="2"/>
+<text x="558" y="69" font-size="12">5/5</text>
+<rect class="track" x="250" y="72" width="300" height="10" rx="2"/>
+<text x="558" y="81" font-size="12">0/5</text>
+<text x="238" y="109" font-size="12" text-anchor="end">brief</text>
+<rect class="track" x="250" y="94" width="300" height="10" rx="2"/>
+<rect class="agent" x="250" y="94" width="300.0" height="10" rx="2"/>
+<text x="558" y="103" font-size="12">4/4</text>
+<rect class="track" x="250" y="106" width="300" height="10" rx="2"/>
+<text x="558" y="115" font-size="12">0/4</text>
+<text x="238" y="143" font-size="12" text-anchor="end">name-resolution</text>
+<rect class="track" x="250" y="128" width="300" height="10" rx="2"/>
+<rect class="agent" x="250" y="128" width="300.0" height="10" rx="2"/>
+<text x="558" y="137" font-size="12">3/3</text>
+<rect class="track" x="250" y="140" width="300" height="10" rx="2"/>
+<text x="558" y="149" font-size="12">0/3</text>
+<text x="238" y="177" font-size="12" text-anchor="end">adversarial</text>
+<rect class="track" x="250" y="162" width="300" height="10" rx="2"/>
+<rect class="agent" x="250" y="162" width="300.0" height="10" rx="2"/>
+<text x="558" y="171" font-size="12">2/2</text>
+<rect class="track" x="250" y="174" width="300" height="10" rx="2"/>
+<text x="558" y="183" font-size="12">0/2</text>
+<text x="238" y="211" font-size="12" text-anchor="end">missing-data</text>
+<rect class="track" x="250" y="196" width="300" height="10" rx="2"/>
+<rect class="agent" x="250" y="196" width="300.0" height="10" rx="2"/>
+<text x="558" y="205" font-size="12">2/2</text>
+<rect class="track" x="250" y="208" width="300" height="10" rx="2"/>
+<text x="558" y="217" font-size="12">0/2</text>
+<text x="238" y="245" font-size="12" text-anchor="end">out-of-scope</text>
+<rect class="track" x="250" y="230" width="300" height="10" rx="2"/>
+<rect class="agent" x="250" y="230" width="300.0" height="10" rx="2"/>
+<text x="558" y="239" font-size="12">2/2</text>
+<rect class="track" x="250" y="242" width="300" height="10" rx="2"/>
+<rect class="generic" x="250" y="242" width="300.0" height="10" rx="2"/>
+<text x="558" y="251" font-size="12">2/2</text>
+<text x="238" y="279" font-size="12" text-anchor="end">chain</text>
+<rect class="track" x="250" y="264" width="300" height="10" rx="2"/>
+<rect class="agent" x="250" y="264" width="300.0" height="10" rx="2"/>
+<text x="558" y="273" font-size="12">1/1</text>
+<rect class="track" x="250" y="276" width="300" height="10" rx="2"/>
+<text x="558" y="285" font-size="12">0/1</text>
+<text x="238" y="313" font-size="12" text-anchor="end">combined</text>
+<rect class="track" x="250" y="298" width="300" height="10" rx="2"/>
+<rect class="agent" x="250" y="298" width="300.0" height="10" rx="2"/>
+<text x="558" y="307" font-size="12">1/1</text>
+<rect class="track" x="250" y="310" width="300" height="10" rx="2"/>
+<text x="558" y="319" font-size="12">0/1</text>
+<text x="238" y="347" font-size="12" text-anchor="end">comparison</text>
+<rect class="track" x="250" y="332" width="300" height="10" rx="2"/>
+<rect class="agent" x="250" y="332" width="300.0" height="10" rx="2"/>
+<text x="558" y="341" font-size="12">1/1</text>
+<rect class="track" x="250" y="344" width="300" height="10" rx="2"/>
+<text x="558" y="353" font-size="12">0/1</text>
+<text x="238" y="381" font-size="12" text-anchor="end">parameters</text>
+<rect class="track" x="250" y="366" width="300" height="10" rx="2"/>
+<rect class="agent" x="250" y="366" width="300.0" height="10" rx="2"/>
+<text x="558" y="375" font-size="12">1/1</text>
+<rect class="track" x="250" y="378" width="300" height="10" rx="2"/>
+<text x="558" y="387" font-size="12">0/1</text>
+<text x="238" y="415" font-size="12" text-anchor="end">trick</text>
+<rect class="track" x="250" y="400" width="300" height="10" rx="2"/>
+<rect class="agent" x="250" y="400" width="300.0" height="10" rx="2"/>
+<text x="558" y="409" font-size="12">1/1</text>
+<rect class="track" x="250" y="412" width="300" height="10" rx="2"/>
+<text x="558" y="421" font-size="12">0/1</text>
+<text x="238" y="449" font-size="12" text-anchor="end">weights</text>
+<rect class="track" x="250" y="434" width="300" height="10" rx="2"/>
+<rect class="agent" x="250" y="434" width="300.0" height="10" rx="2"/>
+<text x="558" y="443" font-size="12">1/1</text>
+<rect class="track" x="250" y="446" width="300" height="10" rx="2"/>
+<text x="558" y="455" font-size="12">0/1</text>
+<text class="muted" x="16" y="476" font-size="11">All 24 cases: agent 24/24, same model without tools 2/24.</text>
+<text class="muted" x="16" y="491" font-size="11">Data: T-100 2025-09 to 2026-08, On-Time 2025-10 to 2026-09.</text>
+</svg>

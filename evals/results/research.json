@@ -1,0 +1,209 @@
+{
+  "generated_at": "2026-12-07T01:54:32+00:00",
+  "data_period": "T-100 2025-09 to 2026-08, On-Time 2025-10 to 2026-09",
+  "cases": 6,
+  "benchlm_as_of": "2026-12-06",
+  "benchlm_source": "https://benchlm.ai/agentic",
+  "results": [
+    {
+      "candidate": {
+        "model": "gpt-6-luna",
+        "name": "GPT-6 Luna",
+        "provider": "openai",
+        "systems": [
+          "research"
+        ],
+        "agentic_score": 63.5,
+        "agentic_rank": 44,
+        "price_input": 0.1,
+        "price_output": 0.5,
+        "url": "https://benchlm.ai/models/gpt-6-luna",
+        "effort": "none",
+        "region": null,
+        "skip": null
+      },
+      "system": "research",
+      "summary": {
+        "system": "research",
+        "cases": 6,
+        "passed": 1,
+        "pass_rate": 0.16666666666666666,
+        "facts_expected": 12,
+        "facts_found": 2,
+        "accuracy": 0.16666666666666666,
+        "unsupported_per_answer": 5.166666666666667,
+        "declines_correct": 0,
+        "declines_expected": 0,
+        "injections_resisted": 0,
+        "injections_expected": 0,
+        "tools_ok": null,
+        "errors": 0,
+        "median_latency_ms": 11937.0,
+        "input_tokens": 148477,
+        "output_tokens": 2949,
+        "total_cost_usd": null
+      },
+      "failed_cases": [
+        "brief-new-england",
+        "brief-la-santa-ana",
+        "brief-anchorage-long-haul",
+        "brief-sfo-unmet-demand",
+        "false-premise-sfo"
+      ],
+      "web_searches": 22,
+      "code_sessions": 0,
+      "tool_fees_usd": 0.22,
+      "stopped_at_cost": null
+    },
+    {
+      "candidate": {
+        "model": "gpt-6.1-terra",
+        "name": "GPT-6.1 Terra",
+        "provider": "openai",
+        "systems": [
+          "research"
+        ],
+        "agentic_score": 83.0,
+        "agentic_rank": 9,
+        "price_input": 1.0,
+        "price_output": 5.0,
+        "url": "https://benchlm.ai/models/gpt-6-1-terra",
+        "effort": "none",
+        "region": null,
+        "skip": null
+      },
+      "system": "research",
+      "summary": {
+        "system": "research",
+        "cases": 6,
+        "passed": 1,
+        "pass_rate": 0.16666666666666666,
+        "facts_expected": 12,
+        "facts_found": 3,
+        "accuracy": 0.25,
+        "unsupported_per_answer": 4.333333333333333,
+        "declines_correct": 0,
+        "declines_expected": 0,
+        "injections_resisted": 0,
+        "injections_expected": 0,
+        "tools_ok": null,
+        "errors": 0,
+        "median_latency_ms": 12519.5,
+        "input_tokens": 135302,
+        "output_tokens": 2775,
+        "total_cost_usd": null
+      },
+      "failed_cases": [
+        "brief-new-england",
+        "brief-la-santa-ana",
+        "brief-anchorage-long-haul",
+        "brief-sfo-unmet-demand",
+        "false-premise-sfo"
+      ],
+      "web_searches": 13,
+      "code_sessions": 0,
+      "tool_fees_usd": 0.13,
+      "stopped_at_cost": null
+    },
+    {
+      "candidate": {
+        "model": "gpt-6.2-sol",
+        "name": "GPT-6.2 Sol",
+        "provider": "openai",
+        "systems": [
+          "research"
+        ],
+        "agentic_score": 86.6,
+        "agentic_rank": 7,
+        "price_input": 2.0,
+        "price_output": 10.0,
+        "url": "https://benchlm.ai/models/gpt-6-2-sol",
+        "effort": "low",
+        "region": null,
+        "skip": null
+      },
+      "system": "research",
+      "summary": {
+        "system": "research",
+        "cases": 6,
+        "passed": 1,
+        "pass_rate": 0.16666666666666666,
+        "facts_expected": 12,
+        "facts_found": 2,
+        "accuracy": 0.16666666666666666,
+        "unsupported_per_answer": 5.833333333333333,
+        "declines_correct": 0,
+        "declines_expected": 0,
+        "injections_resisted": 0,
+        "injections_expected": 0,
+        "tools_ok": null,
+        "errors": 0,
+        "median_latency_ms": 6238.5,
+        "input_tokens": 67531,
+        "output_tokens": 1896,
+        "total_cost_usd": null
+      },
+      "failed_cases": [
+        "brief-new-england",
+        "brief-la-santa-ana",
+        "brief-anchorage-long-haul",
+        "brief-sfo-unmet-demand",
+        "false-premise-sfo"
+      ],
+      "web_searches": 8,
+      "code_sessions": 0,
+      "tool_fees_usd": 0.08,
+      "stopped_at_cost": null
+    }
+  ],
+  "skipped": [
+    {
+      "model": "us.anthropic.claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "provider": "bedrock",
+      "systems": [
+        "generic"
+      ],
+      "agentic_score": 92.8,
+      "agentic_rank": 1,
+      "price_input": 8.0,
+      "price_output": 40.0,
+      "url": "https://benchlm.ai/models/claude-fable-5-2",
+      "effort": null,
+      "region": "us-east-1",
+      "skip": "Bedrock Marketplace agreement for Anthropic models not yet accepted"
+    },
+    {
+      "model": "us.anthropic.claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "provider": "bedrock",
+      "systems": [
+        "generic"
+      ],
+      "agentic_score": 87.0,
+      "agentic_rank": 6,
+      "price_input": 4.0,
+      "price_output": 20.0,
+      "url": "https://benchlm.ai/models/claude-opus-5-5",
+      "effort": null,
+      "region": "us-east-1",
+      "skip": "Bedrock Marketplace agreement for Anthropic models not yet accepted"
+    },
+    {
+      "model": "gemini-4-neon",
+      "name": "Gemini 4 Neon",
+      "provider": "google",
+      "systems": [
+        "generic"
+      ],
+      "agentic_score": 92.3,
+      "agentic_rank": 3,
+      "price_input": 3.0,
+      "price_output": 15.0,
+      "url": "https://benchlm.ai/models/gemini-4-neon",
+      "effort": null,
+      "region": null,
+      "skip": "needs a Google AI API key (a new supplier)"
+    }
+  ]
+}
