@@ -58,7 +58,7 @@ def test_charts_are_drawn_from_the_committed_report_shapes(
                 str(results / "models.json"),
             ],
             agent_factory=lambda model, effort: StubAgent(real_table),
-            generic_factory=lambda candidate: StubBaseline(),
+            generic_factory=lambda candidate, system: StubBaseline(),
             table=real_table,
         )
         == 0

@@ -5,12 +5,17 @@
     uv run python -m airport_agent.evals.models --model zai.glm-5 --merge   # add one row
     uv run python -m airport_agent.evals.models --system generic --merge    # rerun one kind
 
-Two kinds of row, on the same golden set and deterministic checks as `make eval`:
+Three kinds of row, on the same golden set and deterministic checks as `make eval`:
 
 - agent: our agent (tools, prompt, grounding) running on that model;
 - generic: the model alone, with a neutral analyst prompt and no tools, as an analyst would use
   a chat assistant. Same-strength and stronger models (by BenchLM's agentic score) test whether
-  a better generic model closes the gap that the tools and data open.
+  a better generic model closes the gap that the tools and data open;
+- research: the generic model plus OpenAI's hosted web search and code interpreter, to test
+  whether a model that can look things up and compute closes it on its own.
+
+Generic and research rows stop once their cost reaches --max-cost (default USD 1), and the
+report says so; costs count tokens at list price plus hosted-tool fees from models.yaml.
 
 A public benchmark says how a model does on other people's tasks; this says how it does on ours.
 Needs OPENAI_API_KEY, and AWS credentials with Bedrock access for Bedrock rows; calls the real
@@ -35,17 +40,22 @@ from pydantic import BaseModel
 
 from airport_agent.analytics.kpis import KpiTable
 from airport_agent.analytics.store import Store
-from airport_agent.evals.baseline import Baseline, BedrockBaseline, OpenAIBaseline
+from airport_agent.evals.baseline import (
+    RESEARCH_TOOLS,
+    Baseline,
+    BedrockBaseline,
+    OpenAIBaseline,
+)
 from airport_agent.evals.golden import GOLDEN_PATH, REPO_ROOT, Case, load_cases
 from airport_agent.evals.run import AgentLike, Result, Summary, run_suite, summarise
-from airport_agent.evals.scorer import score
+from airport_agent.evals.scorer import RunRecord, score
 from airport_agent.evals.truth import case_truth
 
 MODELS_PATH = REPO_ROOT / "evals" / "models.yaml"
 DEFAULT_MD = REPO_ROOT / "docs" / "eval-models.md"
 DEFAULT_JSON = REPO_ROOT / "evals" / "results" / "models.json"
 
-System = Literal["agent", "generic"]
+System = Literal["agent", "generic", "research"]
 ModelAgentFactory = Callable[[str, str | None], AgentLike]  # (model, reasoning effort)
 
 
@@ -64,9 +74,18 @@ class Candidate(BaseModel):
     skip: str | None = None  # why this row is listed but not run (e.g. no model access yet)
 
 
+class ToolFees(BaseModel):
+    """OpenAI's hosted-tool fees, on top of tokens (search results are billed as input)."""
+
+    web_search_per_call: float
+    code_session: float
+    source: str
+
+
 class Candidates(BaseModel):
     benchlm_as_of: str
     benchlm_source: str
+    tool_fees: ToolFees | None = None
     models: list[Candidate]
 
 
@@ -75,12 +94,19 @@ class ModelResult(BaseModel):
     system: System
     summary: Summary
     failed_cases: list[str]
+    web_searches: int = 0
+    code_sessions: int = 0
+    tool_fees_usd: float = 0.0
+    stopped_at_cost: float | None = None  # the budget the row stopped at, if it did
+    results: list[Result] = []  # every case's answer and score, so the row can be re-scored
 
     @property
     def cost_usd(self) -> float:
-        """Tokens at list price. Cached input is billed lower, so this is an upper bound."""
+        """Tokens at list price plus hosted-tool fees. Cached input is billed lower, so this is
+        an upper bound."""
         s, c = self.summary, self.candidate
-        return (s.input_tokens * c.price_input + s.output_tokens * c.price_output) / 1_000_000
+        tokens = (s.input_tokens * c.price_input + s.output_tokens * c.price_output) / 1_000_000
+        return tokens + self.tool_fees_usd
 
 
 class ModelsReport(BaseModel):
@@ -93,7 +119,7 @@ class ModelsReport(BaseModel):
     skipped: list[Candidate] = []
 
 
-GenericFactory = Callable[[Candidate], Baseline]
+GenericFactory = Callable[[Candidate, System], Baseline]
 
 
 def load_candidates(path: Path = MODELS_PATH) -> Candidates:
@@ -110,7 +136,9 @@ def default_agent_factory(model: str, effort: str | None) -> AgentLike:
     return build_agent({**env, "OPENAI_MODEL": model, "OPENAI_REASONING_EFFORT": effort or ""})
 
 
-def default_generic_factory(candidate: Candidate) -> Baseline:
+def default_generic_factory(candidate: Candidate, system: System = "generic") -> Baseline:
+    if system == "research" and candidate.provider != "openai":
+        raise NotImplementedError("research rows use OpenAI's hosted tools")
     if candidate.provider == "google":
         raise NotImplementedError("Gemini has no client here yet; list it with `skip`")
     if candidate.provider == "bedrock":
@@ -120,19 +148,52 @@ def default_generic_factory(candidate: Candidate) -> Baseline:
         return BedrockBaseline(boto3.client("bedrock-runtime", region_name=region), candidate.model)
     from openai import OpenAI
 
+    if system == "research":
+        return OpenAIBaseline(
+            OpenAI(),
+            candidate.model,
+            effort=candidate.effort,
+            tools=RESEARCH_TOOLS,
+            max_tool_calls=3,
+            max_output_tokens=2500,
+        )
     return OpenAIBaseline(OpenAI(), candidate.model, effort=candidate.effort)
 
 
+def _fees(records: Sequence[RunRecord], fees: ToolFees | None) -> float:
+    if fees is None:
+        return 0.0
+    searches = sum(r.web_searches for r in records)
+    sessions = sum(r.code_sessions for r in records)
+    return searches * fees.web_search_per_call + sessions * fees.code_session
+
+
 def _run_generic(
-    cases: list[Case], table: KpiTable, baseline: Baseline, log: Callable[[str], None]
-) -> list[Result]:
-    results = []
+    cases: list[Case],
+    table: KpiTable,
+    baseline: Baseline,
+    system: System,
+    candidate: Candidate,
+    fees: ToolFees | None,
+    max_cost: float | None,
+    log: Callable[[str], None],
+) -> tuple[list[Result], bool]:
+    """Score each case in turn; stop, and say so, once the row's cost reaches ``max_cost``."""
+    results: list[Result] = []
+    spent = 0.0
     for case in cases:
+        if max_cost is not None and spent >= max_cost:
+            log(f"stopped at the USD {max_cost:g} budget after {len(results)} cases")
+            return results, True
         record = baseline.answer(case.id, case.turns)
         result = score(case, case_truth(case, table), record)
         results.append(Result(case=case, record=record, score=result))
-        log(f"{case.id:<34} generic  {'pass' if result.passed else 'FAIL'}")
-    return results
+        spent += (
+            record.input_tokens * candidate.price_input
+            + record.output_tokens * candidate.price_output
+        ) / 1_000_000 + _fees([record], fees)
+        log(f"{case.id:<34} {system:<8} {'pass' if result.passed else 'FAIL'}")
+    return results, False
 
 
 def data_period(table: KpiTable) -> str:
@@ -146,28 +207,53 @@ def run_models(
     agent_factory: ModelAgentFactory = default_agent_factory,
     generic_factory: GenericFactory = default_generic_factory,
     log: Callable[[str], None] = lambda _: None,
+    max_cost: float | None = 1.0,
+    only: Sequence[str] = (),
+    max_total_cost: float | None = None,
 ) -> ModelsReport:
     cases = load_cases(golden)
-    out = []
-    for candidate in candidates.models:
+    if only:
+        cases = [c for c in cases if c.id in only]
+    out: list[ModelResult] = []
+    models = candidates.models
+    if max_total_cost is not None:  # cheapest first, so a shared budget completes the most rows
+        models = sorted(models, key=lambda c: (c.price_input + c.price_output, c.model))
+    for candidate in models:
         if candidate.skip:
             log(f"--- {candidate.model}: not run ({candidate.skip})")
             continue
         for system in candidate.systems:
             log(f"--- {candidate.model} ({system})")
+            stopped, budget = False, max_cost
             if system == "agent":
                 factory = partial(agent_factory, candidate.model, candidate.effort)
                 report = run_suite(cases, table, factory, None, candidate.model, log=log)
                 results, summary = report.results, report.summaries[0]
             else:
-                results = _run_generic(cases, table, generic_factory(candidate), log)
-                summary = summarise("generic", results)
+                budget = max_cost
+                if max_total_cost is not None:
+                    left = max_total_cost - sum(r.cost_usd for r in out)
+                    if left <= 0:
+                        log(f"--- {candidate.model} ({system}): not run, shared budget spent")
+                        continue
+                    budget = left if budget is None else min(budget, left)
+                baseline = generic_factory(candidate, system)
+                results, stopped = _run_generic(
+                    cases, table, baseline, system, candidate, candidates.tool_fees, budget, log
+                )
+                summary = summarise(system, results)
+            records = [r.record for r in results]
             out.append(
                 ModelResult(
                     candidate=candidate,
                     system=system,
                     summary=summary,
                     failed_cases=[r.case.id for r in results if not r.score.passed],
+                    web_searches=sum(r.web_searches for r in records),
+                    code_sessions=sum(r.code_sessions for r in records),
+                    tool_fees_usd=_fees(records, candidates.tool_fees),
+                    stopped_at_cost=budget if stopped and system != "agent" else None,
+                    results=results,
                 )
             )
     return ModelsReport(
@@ -190,11 +276,9 @@ def merge_reports(old: ModelsReport, new: ModelsReport) -> ModelsReport:
             f"new is {new.cases} cases on {new.data_period}; rerun every row instead"
         )
     rerun = {(r.candidate.model, r.system) for r in new.results}
-    run_now = {r.candidate.model for r in new.results}
     kept = [r for r in old.results if (r.candidate.model, r.system) not in rerun]
-    skipped = {c.model: c for c in old.skipped if c.model not in run_now}
-    skipped.update({c.model: c for c in new.skipped})
-    return new.model_copy(update={"results": kept + new.results, "skipped": list(skipped.values())})
+    # "Not run" rows come from the current models file (main sets them), never the old report.
+    return new.model_copy(update={"results": kept + new.results})
 
 
 def _benchlm(c: Candidate) -> str:
@@ -203,7 +287,19 @@ def _benchlm(c: Candidate) -> str:
     )
 
 
-SYSTEM_LABEL = {"agent": "Agent, with tools", "generic": "Generic, no tools"}
+SYSTEM_LABEL = {
+    "agent": "Agent, with tools",
+    "research": "Generic + web search + code",
+    "generic": "Generic, no tools",
+}
+SYSTEM_ORDER = {"agent": 0, "research": 1, "generic": 2}
+
+
+def ordered(results: list[ModelResult]) -> list[ModelResult]:
+    """Agent rows, then research, then generic; stronger models (by BenchLM) first in each."""
+    return sorted(
+        results, key=lambda r: (SYSTEM_ORDER[r.system], -(r.candidate.agentic_score or 0.0))
+    )
 
 
 def render_markdown(report: ModelsReport) -> str:
@@ -214,32 +310,41 @@ def render_markdown(report: ModelsReport) -> str:
         "`make eval-models` (`python -m airport_agent.evals.models`): the same "
         f"{report.cases} cases and deterministic checks as [eval-results.md](eval-results.md). "
         "*Agent* rows run our agent on that model; *generic* rows send the same questions to the "
-        "model alone, with a neutral analyst prompt and no tools. Benchmark columns are "
+        "model alone, with a neutral analyst prompt and no tools; *research* rows give that "
+        "model OpenAI's hosted web search and code interpreter (at most 3 tool calls per "
+        "answer), and a figure it found on the web counts as unsupported unless it matches "
+        "our data. Generic and research rows stop at a per-row budget, shown where it was "
+        "reached. Benchmark columns are "
         f"BenchLM's agentic surface as of {report.benchlm_as_of} ({report.benchlm_source}); cost "
         "is the run's tokens at the list price of the route the row ran on (OpenAI's API, or "
         "Bedrock on-demand in the row's region), an upper bound because cached input is billed "
-        "lower. One run per row: a difference of one case is within run-to-run variation.",
+        "lower; research rows add hosted-tool fees. One run per row: a difference of one case "
+        "is within run-to-run variation.",
         "",
         "| Model | System | Reasoning effort | BenchLM agentic (rank) | USD per 1M in / out | "
         "Cases passed | Key facts | Unsupported numbers per answer | Correct declines | "
         "Median latency | Cost of the run |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
-    order = sorted(
-        report.results,
-        key=lambda r: (r.system != "agent", -(r.candidate.agentic_score or 0.0)),
-    )
+    order = ordered(report.results)
     for r in order:
         c, s = r.candidate, r.summary
         facts = f"{s.facts_found}/{s.facts_expected}" if s.facts_expected else "n/a"
         declines = f"{s.declines_correct}/{s.declines_expected}" if s.declines_expected else "n/a"
         latency = f"{s.median_latency_ms / 1000:.1f} s" if s.median_latency_ms else "n/a"
         effort = c.effort or ("no extended thinking" if c.provider == "bedrock" else "default")
+        passed = f"{s.passed}/{s.cases}"
+        if r.stopped_at_cost is not None:
+            n = f"{s.cases} case" + ("s" if s.cases != 1 else "")
+            passed += f" (stopped at the ${r.stopped_at_cost:g} budget after {n})"
+        cost = f"${r.cost_usd:.2f}"
+        if r.system == "research":
+            cost += f" ({r.web_searches} searches, {r.code_sessions} code sessions)"
         lines.append(
             f"| [{c.name}]({c.url}) (`{c.model}`) | {SYSTEM_LABEL[r.system]} | {effort} | "
             f"{_benchlm(c)} | {c.price_input:g} / {c.price_output:g} | "
-            f"{s.passed}/{s.cases} | {facts} | {s.unsupported_per_answer:.1f} | {declines} | "
-            f"{latency} | ${r.cost_usd:.2f} |"
+            f"{passed} | {facts} | {s.unsupported_per_answer:.1f} | {declines} | "
+            f"{latency} | {cost} |"
         )
     for c in report.skipped:
         lines.append(
@@ -260,7 +365,21 @@ def build_parser() -> argparse.ArgumentParser:
         prog="python -m airport_agent.evals.models", description=__doc__.splitlines()[0]
     )
     parser.add_argument("--model", action="append", default=[], help="model id (repeatable)")
-    parser.add_argument("--system", choices=["agent", "generic"], help="run only this kind of row")
+    parser.add_argument("--only", action="append", default=[], help="case id (repeatable)")
+    parser.add_argument(
+        "--max-cost",
+        type=float,
+        default=1.0,
+        help="USD budget per generic or research row; the row stops when it is reached",
+    )
+    parser.add_argument(
+        "--max-total-cost",
+        type=float,
+        help="USD budget shared by every generic or research row of this run, cheapest first",
+    )
+    parser.add_argument(
+        "--system", choices=["agent", "generic", "research"], help="run only this kind of row"
+    )
     parser.add_argument("--models-file", type=Path, default=MODELS_PATH)
     parser.add_argument("--golden", type=Path, default=GOLDEN_PATH)
     parser.add_argument("--out-md", type=Path, default=DEFAULT_MD)
@@ -282,6 +401,7 @@ def main(
         print("OPENAI_API_KEY is not set; this calls the real OpenAI API.", file=sys.stderr)
         return 2
     candidates = load_candidates(args.models_file)
+    not_run = [c for c in candidates.models if c.skip]
     if args.model:
         unknown = sorted(set(args.model) - {c.model for c in candidates.models})
         if unknown:
@@ -299,7 +419,8 @@ def main(
     old = None
     if args.merge and args.out_json.exists():
         old = ModelsReport.model_validate_json(args.out_json.read_text(encoding="utf-8"))
-        here = (data_period(table), len(load_cases(args.golden)))
+        case_ids = [c.id for c in load_cases(args.golden)]
+        here = (data_period(table), len([i for i in case_ids if not args.only or i in args.only]))
         if (old.data_period, old.cases) != here:  # checked before spending on the run
             print(
                 f"Cannot merge: {args.out_json.name} is {old.cases} cases on {old.data_period}, "
@@ -314,7 +435,11 @@ def main(
         agent_factory,
         generic_factory,
         log=lambda line: print(line, file=sys.stderr),
+        max_cost=args.max_cost,
+        only=args.only,
+        max_total_cost=args.max_total_cost,
     )
+    report.skipped = not_run
     if old is not None:
         report = merge_reports(old, report)
     args.out_md.parent.mkdir(parents=True, exist_ok=True)

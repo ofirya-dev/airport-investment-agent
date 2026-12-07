@@ -18,13 +18,13 @@ from html import escape
 from pathlib import Path
 
 from airport_agent.evals.golden import REPO_ROOT
-from airport_agent.evals.models import ModelsReport
+from airport_agent.evals.models import ModelsReport, ordered
 from airport_agent.evals.run import Report
 
 RESULTS = REPO_ROOT / "evals" / "results"
 IMAGES = REPO_ROOT / "docs" / "images"
 
-# Two series, slots 1 and 2 of the validated categorical palette, stepped for each surface.
+# Up to three series: slots 1-3 of the validated categorical palette, stepped for each surface.
 STYLE = """
 <style>
   .bg { fill: #ffffff; }
@@ -34,6 +34,7 @@ STYLE = """
   .grid { stroke: rgb(0 0 0 / 0.12); stroke-width: 1; }
   .agent { fill: #257de0; }
   .generic { fill: #f47230; }
+  .research { fill: #00b894; }
   @media (prefers-color-scheme: dark) {
     .bg { fill: #191919; }
     text { fill: #efefef; }
@@ -42,6 +43,7 @@ STYLE = """
     .grid { stroke: rgb(255 255 255 / 0.16); }
     .agent { fill: #338ced; }
     .generic { fill: #e76624; }
+    .research { fill: #00a888; }
   }
 </style>
 """
@@ -133,13 +135,17 @@ def categories_chart(report: Report) -> str:
     return _svg(LABEL_W + PLOT_W + 60, y, title, body + notes)
 
 
-def models_chart(report: ModelsReport) -> str:
-    """Cases passed per model row, agent rows first, each with its BenchLM agentic score."""
-    rows = sorted(
-        report.results,
-        key=lambda r: (r.system != "agent", -(r.candidate.agentic_score or 0.0)),
-    )
-    body, y = _legend([("agent", "Our agent on this model"), ("generic", "Model alone, no tools")])
+def models_chart(report: ModelsReport, research: ModelsReport | None = None) -> str:
+    """Cases passed per model row, agent rows first, each with its BenchLM agentic score.
+    Research rows run on a subset of the cases, from their own report, and say so."""
+    rows = ordered(report.results + (research.results if research else []))
+    legend = [
+        ("agent", "Our agent on this model"),
+        ("research", "Model alone + web search and code"),
+        ("generic", "Model alone, no tools"),
+    ]
+    present = {r.system for r in rows}
+    body, y = _legend([item for item in legend if item[0] in present])
     score_x = LABEL_W + PLOT_W + 70
     body.append(
         f'<text class="muted" x="{score_x}" y="{y - 4}" font-size="11" text-anchor="end">'
@@ -148,7 +154,7 @@ def models_chart(report: ModelsReport) -> str:
     y += 6
     previous = None
     for r in rows:
-        if previous == "agent" and r.system == "generic":
+        if previous is not None and r.system != previous:
             body.append(f'<line class="grid" x1="12" x2="{score_x}" y1="{y - 5}" y2="{y - 5}"/>')
             y += 6
         previous = r.system
@@ -158,6 +164,11 @@ def models_chart(report: ModelsReport) -> str:
             f"{escape(c.name)}</text>"
         )
         body += _bar(y, r.system, r.summary.passed, r.summary.cases)
+        if r.stopped_at_cost is not None:
+            body.append(
+                f'<text class="muted" x="{LABEL_W + PLOT_W + 46}" y="{y + BAR - 1}" '
+                f'font-size="11">*</text>'
+            )
         score = f"{c.agentic_score:g}" if c.agentic_score is not None else "n/r"
         body.append(
             f'<text class="muted" x="{score_x}" y="{y + BAR - 1}" font-size="12" '
@@ -168,6 +179,13 @@ def models_chart(report: ModelsReport) -> str:
         f"{report.cases} golden cases, deterministic checks. BenchLM agentic score as of "
         f"{report.benchlm_as_of}; n/r: not ranked.",
     ]
+    if research is not None and research.results:
+        lines.append(
+            f"Web search + code rows ran {research.cases} of the cases under a shared USD budget "
+            "(docs/eval-research.md)."
+        )
+    if any(r.stopped_at_cost is not None for r in rows):
+        lines.append("* Stopped at its cost budget; passed out of the cases it ran.")
     if report.skipped:
         lines.append("Not run yet: " + ", ".join(c.name for c in report.skipped) + ".")
     notes, y = _notes(y + 8, lines)
@@ -185,10 +203,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     latest = Report.model_validate_json((args.results / "latest.json").read_text("utf-8"))
     (args.out / "eval-categories.svg").write_text(categories_chart(latest), encoding="utf-8")
-    models_json = args.results / "models.json"
+    models_json, research_json = args.results / "models.json", args.results / "research.json"
     if models_json.exists():
         models = ModelsReport.model_validate_json(models_json.read_text("utf-8"))
-        (args.out / "eval-models.svg").write_text(models_chart(models), encoding="utf-8")
+        research = None
+        if research_json.exists():
+            research = ModelsReport.model_validate_json(research_json.read_text("utf-8"))
+        chart = models_chart(models, research)
+        (args.out / "eval-models.svg").write_text(chart, encoding="utf-8")
     return 0
 
 

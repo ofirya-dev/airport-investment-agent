@@ -57,7 +57,7 @@ def test_agent_and_generic_rows_are_scored_priced_and_skips_listed(
         efforts.append(effort)
         return StubAgent(real_table)
 
-    def generic_factory(candidate: Candidate) -> StubBaseline:
+    def generic_factory(candidate: Candidate, system: str) -> StubBaseline:
         return Decliner() if candidate.model == "strong" else StubBaseline()
 
     code = main(
@@ -114,7 +114,7 @@ def _run_main(tmp_path: Path, golden: Path, models: Path, real_table: KpiTable, 
             *extra,
         ],
         agent_factory=lambda model, effort: StubAgent(real_table),
-        generic_factory=lambda candidate: StubBaseline(),
+        generic_factory=lambda candidate, system: StubBaseline(),
         table=real_table,
     )
 
@@ -153,7 +153,7 @@ def test_merge_is_refused_before_running_when_the_case_set_differs(
     stale["cases"] = 99
     (tmp_path / "m.json").write_text(json.dumps(stale), encoding="utf-8")
 
-    def must_not_run(candidate: Candidate) -> StubBaseline:
+    def must_not_run(candidate: Candidate, system: str) -> StubBaseline:
         raise AssertionError("ran before refusing the merge")
 
     code = main(
@@ -219,3 +219,88 @@ def test_system_filter_runs_only_that_kind_of_row(
     report = json.loads((tmp_path / "m.json").read_text(encoding="utf-8"))
     rows = [(r["candidate"]["model"], r["system"]) for r in report["results"]]
     assert rows == [("ours", "generic"), ("strong", "generic")]
+
+
+def test_a_row_stops_at_its_budget_and_research_fees_are_counted(
+    tmp_path: Path,
+    files: tuple[Path, Path],
+    real_table: KpiTable,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
+    golden, models = files
+    fees = """tool_fees: {web_search_per_call: 0.01, code_session: 0.03, source: https://x.example}
+"""
+    models.write_text(
+        MODELS.replace("models:\n", fees + "models:\n").replace(
+            "systems: [agent, generic], agentic_score: 80",
+            "systems: [research], agentic_score: 80",
+        ),
+        encoding="utf-8",
+    )
+
+    class Researcher(StubBaseline):
+        def answer(self, case_id: str, turns: list[str]) -> RunRecord:
+            record = super().answer(case_id, turns)
+            record.web_searches, record.code_sessions = 3, 1
+            return record
+
+    code = main(
+        [
+            *("--golden", str(golden), "--models-file", str(models), "--model", "ours"),
+            *("--out-md", str(tmp_path / "m.md"), "--out-json", str(tmp_path / "m.json")),
+            *("--max-cost", "0.05"),
+        ],
+        generic_factory=lambda candidate, system: Researcher(),
+        table=real_table,
+    )
+
+    assert code == 0
+    (row,) = json.loads((tmp_path / "m.json").read_text(encoding="utf-8"))["results"]
+    assert row["system"] == "research"
+    assert row["summary"]["cases"] == 1  # the first case cost 0.06 in fees, over 0.05
+    assert row["stopped_at_cost"] == 0.05
+    assert row["tool_fees_usd"] == pytest.approx(0.06)
+    markdown = (tmp_path / "m.md").read_text(encoding="utf-8")
+    assert "(stopped at the $0.05 budget after 1 case)" in markdown
+    assert "| Generic + web search + code |" in markdown
+    assert "(3 searches, 1 code sessions)" in markdown
+
+
+def test_a_shared_budget_runs_the_cheapest_rows_first_and_stops(
+    tmp_path: Path,
+    files: tuple[Path, Path],
+    real_table: KpiTable,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
+    golden, models = files
+    fees = """tool_fees: {web_search_per_call: 0.01, code_session: 0.03, source: https://x.example}
+"""
+    models.write_text(MODELS.replace("models:\n", fees + "models:\n"), encoding="utf-8")
+
+    class Researcher(StubBaseline):
+        def answer(self, case_id: str, turns: list[str]) -> RunRecord:
+            record = super().answer(case_id, turns)
+            record.web_searches = 4  # USD 0.04 a case in fees
+            return record
+
+    code = main(
+        [
+            *("--golden", str(golden), "--models-file", str(models), "--system", "generic"),
+            *("--model", "ours", "--model", "strong"),
+            *("--out-md", str(tmp_path / "m.md"), "--out-json", str(tmp_path / "m.json")),
+            *("--max-total-cost", "0.1"),
+        ],
+        generic_factory=lambda candidate, system: Researcher(),
+        table=real_table,
+    )
+
+    assert code == 0
+    rows = json.loads((tmp_path / "m.json").read_text(encoding="utf-8"))["results"]
+    # "ours" (2 + 10 per 1M) is cheaper than "strong" (8 + 40), so it runs first and uses
+    # 0.08 of the 0.10; "strong" gets the 0.02 left and stops after one case.
+    assert [r["candidate"]["model"] for r in rows] == ["ours", "strong"]
+    assert rows[0]["stopped_at_cost"] is None and rows[0]["summary"]["cases"] == 2
+    assert rows[1]["stopped_at_cost"] == pytest.approx(0.02, abs=1e-3)
+    assert rows[1]["summary"]["cases"] == 1
