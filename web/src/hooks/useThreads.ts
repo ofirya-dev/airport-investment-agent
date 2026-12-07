@@ -69,6 +69,8 @@ export interface Thread {
   busy: boolean;
   /** Messages are in memory (a listed thread is fetched on first open). */
   loaded: boolean;
+  /** A listed thread that could not be opened: the server no longer has it, or the request failed. */
+  unavailable?: "gone" | "error";
 }
 
 interface IndexEntry {
@@ -138,19 +140,23 @@ export function useThreads(onAnswer?: (text: string, messageId: string, threadKe
     else localStorage.removeItem(ACTIVE_KEY);
   }, [threads, active.serverId]);
 
-  // Fetch a listed thread's content the first time it is opened.
+  // Fetch a listed thread's content the first time it is opened. A thread the server no longer
+  // has (expired, or kept by an older demo that lost it on an update) stays listed and says so,
+  // rather than vanishing on click; asking in it again starts it afresh on the server.
   useEffect(() => {
-    if (active.loaded || !active.serverId) return;
+    if (active.loaded || !active.serverId || active.unavailable) return;
     const { key, serverId } = active;
     let cancelled = false;
     getThread(serverId)
       .then((stored) => {
         if (cancelled) return;
         if (stored) update(key, (t) => ({ ...t, title: stored.title, messages: restore(stored), loaded: true }));
-        else setThreads((all) => all.filter((t) => t.key !== key)); // deleted or expired on the server
+        else update(key, (t) => ({ ...t, loaded: true, unavailable: "gone" }));
       })
       .catch((error: unknown) => {
+        if (cancelled) return;
         if (error instanceof ApiError && error.status === 401) setNeedsAccessCode(true);
+        else update(key, (t) => ({ ...t, unavailable: "error" }));
       });
     return () => {
       cancelled = true;
@@ -171,6 +177,8 @@ export function useThreads(onAnswer?: (text: string, messageId: string, threadKe
         title: isNew ? text : t.title,
         updatedAt: Date.now(),
         busy: true,
+        loaded: true,
+        unavailable: undefined,
         messages: [
           ...t.messages,
           { id: userId, role: "user", text },
@@ -264,6 +272,9 @@ export function useThreads(onAnswer?: (text: string, messageId: string, threadKe
     [active.key],
   );
 
+  /** Try again to open a thread whose fetch failed. */
+  const retryLoad = useCallback((key: string) => update(key, (t) => ({ ...t, unavailable: undefined })), [update]);
+
   const retryWithCode = useCallback(() => {
     setNeedsAccessCode(false);
     setReload((n) => n + 1); // refetch a thread that hit 401
@@ -282,6 +293,7 @@ export function useThreads(onAnswer?: (text: string, messageId: string, threadKe
     send,
     stop,
     remove,
+    retryLoad,
     needsAccessCode,
     retryWithCode,
   };

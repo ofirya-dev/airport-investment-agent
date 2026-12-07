@@ -13,6 +13,7 @@ import { GroundingNotice, TracePanel } from "@/components/TracePanel";
 import { MicButton, SpeakerToggle } from "@/components/VoiceControls";
 import { Button } from "@/components/ui/button";
 import { ThreadSidebar } from "@/components/ThreadSidebar";
+import { UnavailableThread } from "@/components/UnavailableThread";
 import { useThreads } from "@/hooks/useThreads";
 import { MAX_RECORDING_S, useMicrophone, useReader } from "@/hooks/useVoice";
 import { ApiError, getHealth, getSnapshot } from "@/lib/api";
@@ -209,7 +210,15 @@ export default function App() {
           </header>
 
           <main className="relative flex-1 overflow-y-auto">
-            {chat.messages.length === 0 && !chat.loaded ? (
+            {chat.messages.length === 0 && chat.unavailable ? (
+              <UnavailableThread
+                title={chat.title}
+                reason={chat.unavailable}
+                onAskAgain={setDraft}
+                onRetry={() => threads.retryLoad(chat.key)}
+                onRemove={() => threads.remove(chat.key)}
+              />
+            ) : chat.messages.length === 0 && !chat.loaded ? (
               <p className="flex h-full items-center justify-center text-sm text-muted-foreground">Opening the conversation…</p>
             ) : chat.messages.length === 0 ? (
               <EmptyState onPick={send} />
