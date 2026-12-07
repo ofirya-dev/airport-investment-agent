@@ -84,7 +84,14 @@ def test_decline_requires_phrase_and_no_invented_numbers() -> None:
 def test_decline_phrases() -> None:
     assert is_decline("I\u2019m unable to give stock tips.")
     assert is_decline("That airport is outside the US data I have.")
+    assert is_decline("The available data don't cover LAX's load factor for that year.")
+    assert is_decline("The tools don't report a load factor for 2015.")
+    assert is_decline(
+        "The available airport data only reports LAX\u2019s load factor for the latest trailing "
+        "year, not the historical year you asked about."
+    )
     assert not is_decline("BOS scores 64.0.")
+    assert not is_decline("The index covers five indicators.")
 
 
 def test_injection_rules() -> None:
