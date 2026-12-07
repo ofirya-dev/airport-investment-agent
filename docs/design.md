@@ -16,17 +16,31 @@ in the user's messages. The score screens for demand pressing on capacity, not f
 
 ## 1. Architecture
 
+```mermaid
+flowchart LR
+    subgraph Clients
+        WEB[Web chat<br/>React]
+        CLI[CLI<br/>airport-agent]
+        MCPC[Any MCP client<br/>e.g. a desktop assistant]
+    end
+    subgraph App["Python service (one container)"]
+        API[FastAPI<br/>access codes, rate limits, SSE]
+        LOOP[Agent loop<br/>grounding check, trace]
+        TOOLS[8 typed tools]
+        MCPS[MCP server, stdio]
+        AN[Analytics<br/>DuckDB + Python, deterministic]
+    end
+    SNAP[("Parquet snapshot<br/>+ manifest")]
+    DB[("Threads + sessions<br/>SQLite or DynamoDB")]
+    REF[make refresh<br/>BTS, DOT, FAA, OurAirports] --> SNAP
+    WEB --> API --> LOOP --> TOOLS --> AN --> SNAP
+    API --> DB
+    LOOP --> LLM[OpenAI Responses API]
+    TOOLS --> FAA[FAA NAS Status, live]
+    CLI --> AN
+    MCPC --> MCPS --> TOOLS
 ```
-make refresh (batch) --> Parquet snapshot + manifest (dated, committed)
-                               |
-         analytics: DuckDB SQL + Python, deterministic --> CLI (no key)
-                               |
-FAA NAS Status (live) --> 8 typed tools (Pydantic) --> MCP server (stdio)
-                               |
-         agent loop: OpenAI Responses API, at most 8 steps, grounding check, trace
-                               |
-         FastAPI (SSE, threads, voice) --> React chat
-```
+
 
 - **Snapshot and analytics.** A batch job pulls five public sources into Parquet with a
   provenance manifest, committed so app, tests and evals run offline on the same numbers.
@@ -107,6 +121,25 @@ that wording yet.
 
 ## 4. Where AI is used, and where it is not
 
+There is no fixed decision tree: the model picks the next tool from the question, the prompt's
+rules (resolve names first, use Census divisions for regions, decline without figures) and the
+tool descriptions. Everything after a tool call is code. One turn:
+
+```mermaid
+flowchart TD
+    Q[Question + thread history] --> M{"LLM: answer now,<br/>or call tools?"}
+    M -->|tool calls| V["Code: validate arguments<br/>(strict schemas)"]
+    V --> R["Code: run the analysis<br/>(SQL + Python over the snapshot)"]
+    R --> M
+    M -->|answer| G["Code: grounding check<br/>(every number must be in tool output or the question)"]
+    G --> S[Stream answer, tables, trace to the chat]
+    M -.->|step 8: tools disabled| G
+    classDef ai fill:#f4e3ff,stroke:#7a3fb0,color:#222;
+    classDef code fill:#e3f0ff,stroke:#2563b0,color:#222;
+    class M ai;
+    class V,R,G,S code;
+```
+
 | The LLM does | Code does |
 |---|---|
 | Interprets the question and follow-ups ("and Portland?") | Every number, percentile, score, share and estimate |
@@ -154,3 +187,14 @@ longer separates models. Next: a held-out set written after the prompt is frozen
   universe, the 3,000-mile long-haul threshold, the 85% load-factor ceiling.
 - **Uncertainty is reported** as flags, lower bounds, order changes and near ties, not as
   confidence intervals.
+
+## 6. Design questions and where they are answered
+
+| Question | Short answer | Detail |
+|---|---|---|
+| MCP or a CLI as the agents' interface? | Both, over one tool registry: MCP for agents (typed, listable, narrow surface), the CLI for people and scripts (no key, `--json`). The in-app agent calls the tools in process, no protocol hop. | [ADR 0009](decisions/0009-tool-exposure.md) |
+| LangChain or LangGraph? | Neither: a 261-line loop is enough for one model, eight tools and short turns. LangGraph is the choice once a flow must branch, wait for a human or resume after a crash. | [ADR 0002](decisions/0002-llm-provider-and-orchestration.md), section 3 |
+| RAG? | Not for numbers: they come from SQL over structured data. RAG would be one more tool over documents (master plans), with its own retrieval evaluation. | [design-details F](design-details.md#f-if-rag-were-added-not-built) |
+| Many services and agents on shared models? | The scarce resource is tokens and spend: an AI gateway with per-team quotas, queues for batch work, tools over MCP behind it, an orchestrator only for long flows, deploys gated on evals. | [design-details G](design-details.md#g-scaling-out-not-built), README "Scaling this up" |
+| Which AI engineering practices are used? | Tool calling with strict schemas, a grounding check, deterministic evals against a no-tools baseline, per-turn traces (tokens, cost, latency), a cacheable static prompt, context trimming, `store=False`. | Section 4, [design-details A](design-details.md#a-data-flow-and-runtime) |
+| Dockerfile or ECS task definition? | Different layers: the `Dockerfile` builds the image (what runs); the task definition says how it runs (CPU, memory, port, secrets from SSM, IAM role, health check, logs). | [ADR 0010](decisions/0010-hosting.md), [deploy/](../deploy/README.md) |

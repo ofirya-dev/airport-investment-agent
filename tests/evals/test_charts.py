@@ -73,3 +73,7 @@ def test_charts_are_drawn_from_the_committed_report_shapes(
     models_svg = _texts(tmp_path / "img" / "eval-models.svg")
     assert {"Ours", "Strong", "80", "95"} <= set(models_svg)
     assert any(t.startswith("Not run yet: Later") for t in models_svg)
+    assert {"OpenAI", "AWS Bedrock"} <= set(models_svg)  # where each row ran
+    unsupported = _texts(tmp_path / "img" / "eval-unsupported.svg")
+    assert {"Ours", "Strong", "AWS Bedrock"} <= set(unsupported)
+    assert "Later" not in unsupported  # skipped rows have no numbers to draw

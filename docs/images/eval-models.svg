@@ -30,93 +30,111 @@
 <rect class="generic" x="250" y="47" width="10" height="10" rx="2"/>
 <text x="266" y="56" font-size="12">Model alone, no tools</text>
 <text class="muted" x="620" y="74" font-size="11" text-anchor="end">BenchLM agentic</text>
+<text class="muted" x="16" y="93" font-size="11">OpenAI</text>
 <text x="238" y="93" font-size="12" text-anchor="end">GPT-6.2 Astra</text>
 <rect class="track" x="250" y="84" width="300" height="10" rx="2"/>
 <rect class="agent" x="250" y="84" width="300.0" height="10" rx="2"/>
 <text x="558" y="93" font-size="12">24/24</text>
 <text class="muted" x="620" y="93" font-size="12" text-anchor="end">92.7</text>
+<text class="muted" x="16" y="117" font-size="11">OpenAI</text>
 <text x="238" y="117" font-size="12" text-anchor="end">GPT-6.2 Sol</text>
 <rect class="track" x="250" y="108" width="300" height="10" rx="2"/>
 <rect class="agent" x="250" y="108" width="300.0" height="10" rx="2"/>
 <text x="558" y="117" font-size="12">24/24</text>
 <text class="muted" x="620" y="117" font-size="12" text-anchor="end">86.6</text>
+<text class="muted" x="16" y="141" font-size="11">OpenAI</text>
 <text x="238" y="141" font-size="12" text-anchor="end">GPT-6.1 Terra</text>
 <rect class="track" x="250" y="132" width="300" height="10" rx="2"/>
 <rect class="agent" x="250" y="132" width="300.0" height="10" rx="2"/>
 <text x="558" y="141" font-size="12">24/24</text>
 <text class="muted" x="620" y="141" font-size="12" text-anchor="end">83</text>
+<text class="muted" x="16" y="165" font-size="11">OpenAI</text>
 <text x="238" y="165" font-size="12" text-anchor="end">GPT-6 Luna</text>
 <rect class="track" x="250" y="156" width="300" height="10" rx="2"/>
 <rect class="agent" x="250" y="156" width="300.0" height="10" rx="2"/>
 <text x="558" y="165" font-size="12">24/24</text>
 <text class="muted" x="620" y="165" font-size="12" text-anchor="end">63.5</text>
 <line class="grid" x1="12" x2="620" y1="175" y2="175"/>
+<text class="muted" x="16" y="195" font-size="11">OpenAI</text>
 <text x="238" y="195" font-size="12" text-anchor="end">GPT-6.2 Sol</text>
 <rect class="track" x="250" y="186" width="300" height="10" rx="2"/>
 <rect class="research" x="250" y="186" width="50.0" height="10" rx="2"/>
 <text x="558" y="195" font-size="12">1/6</text>
 <text class="muted" x="620" y="195" font-size="12" text-anchor="end">86.6</text>
+<text class="muted" x="16" y="219" font-size="11">OpenAI</text>
 <text x="238" y="219" font-size="12" text-anchor="end">GPT-6.1 Terra</text>
 <rect class="track" x="250" y="210" width="300" height="10" rx="2"/>
 <rect class="research" x="250" y="210" width="50.0" height="10" rx="2"/>
 <text x="558" y="219" font-size="12">1/6</text>
 <text class="muted" x="620" y="219" font-size="12" text-anchor="end">83</text>
+<text class="muted" x="16" y="243" font-size="11">OpenAI</text>
 <text x="238" y="243" font-size="12" text-anchor="end">GPT-6 Luna</text>
 <rect class="track" x="250" y="234" width="300" height="10" rx="2"/>
 <rect class="research" x="250" y="234" width="50.0" height="10" rx="2"/>
 <text x="558" y="243" font-size="12">1/6</text>
 <text class="muted" x="620" y="243" font-size="12" text-anchor="end">63.5</text>
 <line class="grid" x1="12" x2="620" y1="253" y2="253"/>
+<text class="muted" x="16" y="273" font-size="11">OpenAI</text>
 <text x="238" y="273" font-size="12" text-anchor="end">GPT-6.2 Astra</text>
 <rect class="track" x="250" y="264" width="300" height="10" rx="2"/>
 <rect class="generic" x="250" y="264" width="50.0" height="10" rx="2"/>
 <text x="558" y="273" font-size="12">4/24</text>
 <text class="muted" x="620" y="273" font-size="12" text-anchor="end">92.7</text>
+<text class="muted" x="16" y="297" font-size="11">OpenAI</text>
 <text x="238" y="297" font-size="12" text-anchor="end">GPT-6.2 Sol</text>
 <rect class="track" x="250" y="288" width="300" height="10" rx="2"/>
 <rect class="generic" x="250" y="288" width="37.5" height="10" rx="2"/>
 <text x="558" y="297" font-size="12">3/24</text>
 <text class="muted" x="620" y="297" font-size="12" text-anchor="end">86.6</text>
+<text class="muted" x="16" y="321" font-size="11">OpenAI</text>
 <text x="238" y="321" font-size="12" text-anchor="end">GPT-6.1 Terra</text>
 <rect class="track" x="250" y="312" width="300" height="10" rx="2"/>
 <rect class="generic" x="250" y="312" width="50.0" height="10" rx="2"/>
 <text x="558" y="321" font-size="12">4/24</text>
 <text class="muted" x="620" y="321" font-size="12" text-anchor="end">83</text>
+<text class="muted" x="16" y="345" font-size="11">OpenAI</text>
 <text x="238" y="345" font-size="12" text-anchor="end">GPT-6 Luna</text>
 <rect class="track" x="250" y="336" width="300" height="10" rx="2"/>
 <rect class="generic" x="250" y="336" width="25.0" height="10" rx="2"/>
 <text x="558" y="345" font-size="12">2/24</text>
 <text class="muted" x="620" y="345" font-size="12" text-anchor="end">63.5</text>
+<text class="muted" x="16" y="369" font-size="11">AWS Bedrock</text>
 <text x="238" y="369" font-size="12" text-anchor="end">GLM-5</text>
 <rect class="track" x="250" y="360" width="300" height="10" rx="2"/>
 <rect class="generic" x="250" y="360" width="25.0" height="10" rx="2"/>
 <text x="558" y="369" font-size="12">2/24</text>
 <text class="muted" x="620" y="369" font-size="12" text-anchor="end">42.4</text>
+<text class="muted" x="16" y="393" font-size="11">AWS Bedrock</text>
 <text x="238" y="393" font-size="12" text-anchor="end">Kimi K2.5</text>
 <rect class="track" x="250" y="384" width="300" height="10" rx="2"/>
 <rect class="generic" x="250" y="384" width="12.5" height="10" rx="2"/>
 <text x="558" y="393" font-size="12">1/24</text>
 <text class="muted" x="620" y="393" font-size="12" text-anchor="end">42.3</text>
+<text class="muted" x="16" y="417" font-size="11">AWS Bedrock</text>
 <text x="238" y="417" font-size="12" text-anchor="end">MiniMax M2.5</text>
 <rect class="track" x="250" y="408" width="300" height="10" rx="2"/>
 <rect class="generic" x="250" y="408" width="37.5" height="10" rx="2"/>
 <text x="558" y="417" font-size="12">3/24</text>
 <text class="muted" x="620" y="417" font-size="12" text-anchor="end">37.5</text>
+<text class="muted" x="16" y="441" font-size="11">AWS Bedrock</text>
 <text x="238" y="441" font-size="12" text-anchor="end">DeepSeek V3.2</text>
 <rect class="track" x="250" y="432" width="300" height="10" rx="2"/>
 <rect class="generic" x="250" y="432" width="12.5" height="10" rx="2"/>
 <text x="558" y="441" font-size="12">1/24</text>
 <text class="muted" x="620" y="441" font-size="12" text-anchor="end">36.2</text>
+<text class="muted" x="16" y="465" font-size="11">AWS Bedrock</text>
 <text x="238" y="465" font-size="12" text-anchor="end">Mistral Large 3</text>
 <rect class="track" x="250" y="456" width="300" height="10" rx="2"/>
 <rect class="generic" x="250" y="456" width="25.0" height="10" rx="2"/>
 <text x="558" y="465" font-size="12">2/24</text>
 <text class="muted" x="620" y="465" font-size="12" text-anchor="end">32.3</text>
+<text class="muted" x="16" y="489" font-size="11">AWS Bedrock</text>
 <text x="238" y="489" font-size="12" text-anchor="end">GPT-OSS 120B</text>
 <rect class="track" x="250" y="480" width="300" height="10" rx="2"/>
 <rect class="generic" x="250" y="480" width="37.5" height="10" rx="2"/>
 <text x="558" y="489" font-size="12">3/24</text>
 <text class="muted" x="620" y="489" font-size="12" text-anchor="end">30.4</text>
+<text class="muted" x="16" y="513" font-size="11">AWS Bedrock</text>
 <text x="238" y="513" font-size="12" text-anchor="end">Amazon Nova Pro</text>
 <rect class="track" x="250" y="504" width="300" height="10" rx="2"/>
 <rect class="generic" x="250" y="504" width="12.5" height="10" rx="2"/>

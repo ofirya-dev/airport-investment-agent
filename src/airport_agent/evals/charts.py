@@ -3,7 +3,8 @@
     uv run python -m airport_agent.evals.charts
 
 Reads evals/results/latest.json (`make eval`) and evals/results/models.json (`make eval-models`)
-and writes docs/images/eval-categories.svg and docs/images/eval-models.svg. No network, no API
+and writes docs/images/eval-categories.svg, docs/images/eval-models.svg and
+docs/images/eval-unsupported.svg. No network, no API
 key, no plotting library: the charts are regenerated from the committed results. Each SVG adapts
 to a light or dark page, and the tables in docs/eval-results.md and docs/eval-models.md hold the
 same numbers.
@@ -101,6 +102,19 @@ def _bar(y: int, cls: str, passed: int, total: int) -> list[str]:
     return out
 
 
+PROVIDERS = {"openai": "OpenAI", "bedrock": "AWS Bedrock", "google": "Google"}
+
+
+def _row_label(y: int, name: str, provider: str) -> list[str]:
+    """The model name, right-aligned to the bars, and where it ran, muted at the left edge."""
+    return [
+        f'<text class="muted" x="16" y="{y + BAR - 1}" font-size="11">'
+        f"{escape(PROVIDERS.get(provider, provider))}</text>",
+        f'<text x="{LABEL_W - 12}" y="{y + BAR - 1}" font-size="12" text-anchor="end">'
+        f"{escape(name)}</text>",
+    ]
+
+
 def categories_chart(report: Report) -> str:
     """Cases passed per golden-set category: the agent against the no-tools baseline."""
     counts: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
@@ -159,10 +173,7 @@ def models_chart(report: ModelsReport, research: ModelsReport | None = None) -> 
             y += 6
         previous = r.system
         c = r.candidate
-        body.append(
-            f'<text x="{LABEL_W - 12}" y="{y + BAR - 1}" font-size="12" text-anchor="end">'
-            f"{escape(c.name)}</text>"
-        )
+        body += _row_label(y, c.name, c.provider)
         body += _bar(y, r.system, r.summary.passed, r.summary.cases)
         if r.stopped_at_cost is not None:
             body.append(
@@ -193,6 +204,47 @@ def models_chart(report: ModelsReport, research: ModelsReport | None = None) -> 
     return _svg(score_x + 16, y, title, body + notes)
 
 
+def unsupported_chart(report: ModelsReport) -> str:
+    """Numbers per answer that appear neither in the data the tools return nor in the question:
+    the agent rows against each model alone. Lower is better."""
+    rows = [r for r in ordered(report.results) if r.system in ("agent", "generic")]
+    top = max((r.summary.unsupported_per_answer for r in rows), default=0.0) or 1.0
+    body, y = _legend([("agent", "Our agent on this model"), ("generic", "Model alone, no tools")])
+    previous = None
+    for r in rows:
+        if previous is not None and r.system != previous:
+            body.append(
+                f'<line class="grid" x1="12" x2="{LABEL_W + PLOT_W + 50}" y1="{y - 5}" y2="{y - 5}"/>'
+            )
+            y += 6
+        previous = r.system
+        value = r.summary.unsupported_per_answer
+        body += _row_label(y, r.candidate.name, r.candidate.provider)
+        body.append(
+            f'<rect class="track" x="{LABEL_W}" y="{y}" width="{PLOT_W}" height="{BAR}" rx="2"/>'
+        )
+        if value:
+            body.append(
+                f'<rect class="{r.system}" x="{LABEL_W}" y="{y}" '
+                f'width="{PLOT_W * value / top:.1f}" height="{BAR}" rx="2"/>'
+            )
+        body.append(
+            f'<text x="{LABEL_W + PLOT_W + 8}" y="{y + BAR - 1}" font-size="12">{value:.1f}</text>'
+        )
+        y += ROW
+    notes, y = _notes(
+        y + 8,
+        [
+            "Numbers per answer found neither in our data nor in the question (lower is better).",
+            "Method constants the agent quotes (e.g. the 100,000 cutoff) also count.",
+            "A model that answers less quotes fewer numbers: read it next to cases passed.",
+            f"{report.cases} golden cases, one run per row (docs/eval-models.md).",
+        ],
+    )
+    title = "Unsupported numbers per answer: our agent against models alone"
+    return _svg(LABEL_W + PLOT_W + 60, y, title, body + notes)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m airport_agent.evals.charts", description=__doc__.splitlines()[0]
@@ -211,6 +263,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             research = ModelsReport.model_validate_json(research_json.read_text("utf-8"))
         chart = models_chart(models, research)
         (args.out / "eval-models.svg").write_text(chart, encoding="utf-8")
+        unsupported = unsupported_chart(models)
+        (args.out / "eval-unsupported.svg").write_text(unsupported, encoding="utf-8")
     return 0
 
 
