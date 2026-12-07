@@ -213,9 +213,8 @@ def unsupported_chart(report: ModelsReport) -> str:
     previous = None
     for r in rows:
         if previous is not None and r.system != previous:
-            body.append(
-                f'<line class="grid" x1="12" x2="{LABEL_W + PLOT_W + 50}" y1="{y - 5}" y2="{y - 5}"/>'
-            )
+            right = LABEL_W + PLOT_W + 50
+            body.append(f'<line class="grid" x1="12" x2="{right}" y1="{y - 5}" y2="{y - 5}"/>')
             y += 6
         previous = r.system
         value = r.summary.unsupported_per_answer
