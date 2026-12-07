@@ -33,7 +33,8 @@ create table if not exists threads (
     title text not null,
     created_at real not null,
     updated_at real not null,
-    deleted_at real
+    deleted_at real,
+    owner text not null default 'owner'
 );
 create table if not exists turns (
     thread_id text not null references threads(id) on delete cascade,
@@ -46,18 +47,26 @@ create table if not exists turns (
 """
 
 
+OWNER = "owner"
+"""The access label of the main access code, and of threads stored before labels existed."""
+
+
 class Threads(Protocol):
-    """What the API needs from a thread store (SQLite here, DynamoDB in `airport_agent.dynamo`)."""
+    """What the API needs from a thread store (SQLite here, DynamoDB in `airport_agent.dynamo`).
 
-    def create(self, first_message: str) -> str: ...
+    Every thread belongs to the access label that created it. A thread of another label reads
+    as unknown: `is_open` and `get` see nothing and `delete` changes nothing. `add_turn` takes
+    no label because the API calls it only for a thread it has just created or checked."""
 
-    def is_open(self, thread_id: str) -> bool: ...
+    def create(self, first_message: str, *, owner: str = OWNER) -> str: ...
+
+    def is_open(self, thread_id: str, *, owner: str = OWNER) -> bool: ...
 
     def add_turn(self, thread_id: str, message: str, events: list[dict[str, Any]]) -> None: ...
 
-    def get(self, thread_id: str) -> dict[str, Any] | None: ...
+    def get(self, thread_id: str, *, owner: str = OWNER) -> dict[str, Any] | None: ...
 
-    def delete(self, thread_id: str) -> bool: ...
+    def delete(self, thread_id: str, *, owner: str = OWNER) -> bool: ...
 
 
 def _title(message: str) -> str:
@@ -90,19 +99,25 @@ class ThreadStore:
         self._db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self._db.execute("pragma foreign_keys = on")
         self._db.executescript(SCHEMA)
+        columns = {row[1] for row in self._db.execute("pragma table_info(threads)")}
+        if "owner" not in columns:  # a database from before access labels
+            self._db.execute(
+                f"alter table threads add column owner text not null default '{OWNER}'"
+            )
         self._lock = threading.Lock()
         self._clock = clock
         self._retention_s = retention_days * 86_400
         self._created = 0
         self.purge()
 
-    def create(self, first_message: str) -> str:
+    def create(self, first_message: str, *, owner: str = OWNER) -> str:
         thread_id = secrets.token_urlsafe(24)
         now = self._clock()
         with self._lock:
             self._db.execute(
-                "insert into threads (id, title, created_at, updated_at) values (?, ?, ?, ?)",
-                (thread_id, _title(first_message), now, now),
+                "insert into threads (id, title, created_at, updated_at, owner) "
+                "values (?, ?, ?, ?, ?)",
+                (thread_id, _title(first_message), now, now, owner),
             )
             self._created += 1
             due = self._created % _PURGE_EVERY == 0
@@ -110,11 +125,12 @@ class ThreadStore:
             self.purge()
         return thread_id
 
-    def is_open(self, thread_id: str) -> bool:
-        """True if the thread exists and was not deleted."""
+    def is_open(self, thread_id: str, *, owner: str = OWNER) -> bool:
+        """True if the thread exists, belongs to `owner` and was not deleted."""
         with self._lock:
             row = self._db.execute(
-                "select 1 from threads where id = ? and deleted_at is null", (thread_id,)
+                "select 1 from threads where id = ? and owner = ? and deleted_at is null",
+                (thread_id, owner),
             ).fetchone()
         return row is not None
 
@@ -138,13 +154,14 @@ class ThreadStore:
                 self._db.execute("rollback")
                 raise
 
-    def get(self, thread_id: str) -> dict[str, Any] | None:
-        """The thread and its turns, or None if it does not exist or was deleted."""
+    def get(self, thread_id: str, *, owner: str = OWNER) -> dict[str, Any] | None:
+        """The thread and its turns, or None if it does not exist, belongs to another owner
+        or was deleted."""
         with self._lock:
             row = self._db.execute(
                 "select title, created_at, updated_at from threads "
-                "where id = ? and deleted_at is null",
-                (thread_id,),
+                "where id = ? and owner = ? and deleted_at is null",
+                (thread_id, owner),
             ).fetchone()
             if row is None:
                 return None
@@ -160,12 +177,13 @@ class ThreadStore:
             "turns": [{"message": m, "events": json.loads(e)} for m, e in turns],
         }
 
-    def delete(self, thread_id: str) -> bool:
+    def delete(self, thread_id: str, *, owner: str = OWNER) -> bool:
         """Hide the thread. Its rows stay until the retention purge."""
         with self._lock:
             cursor = self._db.execute(
-                "update threads set deleted_at = ? where id = ? and deleted_at is null",
-                (self._clock(), thread_id),
+                "update threads set deleted_at = ? "
+                "where id = ? and owner = ? and deleted_at is null",
+                (self._clock(), thread_id, owner),
             )
         return cursor.rowcount > 0
 

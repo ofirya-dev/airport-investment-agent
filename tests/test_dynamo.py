@@ -158,3 +158,30 @@ def test_threads_table_setting_chooses_dynamodb_for_threads_and_sessions() -> No
     sessions = _sessions({"THREADS_TABLE": TABLE})
     assert sessions is not None and isinstance(sessions._backend, DynamoSessionBackend)
     assert _sessions({}) is None  # an explicit env with neither keeps sessions in memory
+
+
+def test_threads_are_kept_per_access_label() -> None:
+    store = DynamoThreadStore(TABLE)
+    mine = store.create("q", owner="reviewer")
+    assert store.is_open(mine, owner="reviewer") and store.get(mine, owner="reviewer")
+    assert not store.is_open(mine) and store.get(mine) is None
+    assert not store.delete(mine)
+    assert store.delete(mine, owner="reviewer")
+
+
+def test_threads_stored_without_a_label_belong_to_the_main_code() -> None:
+    store = DynamoThreadStore(TABLE)
+    boto3.resource("dynamodb").Table(TABLE).put_item(
+        Item={
+            "pk": "old",
+            "sk": "thread",
+            "title": "t",
+            "created_at": "1",
+            "updated_at": "1",
+            "turns": 0,
+            "expires_at": 9_999_999_999,
+        }
+    )
+    assert store.is_open("old") and not store.is_open("old", owner="reviewer")
+    assert not store.delete("old", owner="reviewer")
+    assert store.delete("old")

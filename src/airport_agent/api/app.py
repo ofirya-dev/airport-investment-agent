@@ -3,7 +3,8 @@
     uvicorn airport_agent.api.app:app          # or: make serve
 
 Routes (every /api route except health is rate limited per client and, when APP_ACCESS_CODE is
-set, needs the X-Access-Code header):
+set, needs the X-Access-Code header). An optional REVIEWER_ACCESS_CODE is a second user: each code
+sees only the threads it created; another code's thread answers as unknown (404).
     POST /api/chat       {session_id?, message} -> text/event-stream, one AgentEvent per
                          `data:` line. Omit session_id to start a conversation (a thread): the
                          server issues its id in the X-Session-Id response header. Ids it did not
@@ -62,6 +63,7 @@ from airport_agent.api.security import (
     RateLimiter,
     client_key,
     too_many,
+    user_of,
 )
 from airport_agent.api.settings import Settings
 from airport_agent.api.threads import Threads, ThreadStore
@@ -227,7 +229,9 @@ def create_app(
     settings = settings or Settings.from_env()
     holder = _AgentHolder(agent_factory)
     threads = open_threads(settings)
-    guard = Guard(settings.access_code, settings.rate_limit_per_minute)
+    guard = Guard(
+        settings.access_code, settings.rate_limit_per_minute, settings.reviewer_access_code
+    )
     voice_limit = RateLimiter(settings.voice_per_minute)
     speech_budget = DailyBudget(settings.speak_chars_per_day)
     transcription_budget = DailyBudget(settings.transcriptions_per_day)
@@ -255,7 +259,7 @@ def create_app(
         return {
             "status": "ok",
             "version": __version__,
-            "access_code_required": settings.access_code is not None,
+            "access_code_required": bool(guard.codes),
             "voice": {"transcribe": settings.can_transcribe, "speak": settings.can_speak},
         }
 
@@ -267,13 +271,14 @@ def create_app(
         return JSONResponse(json.loads(manifest.read_text(encoding="utf-8")))
 
     @api.post("/chat")
-    def chat(body: ChatRequest) -> StreamingResponse:
-        if body.session_id is not None and not threads.is_open(body.session_id):
+    def chat(body: ChatRequest, request: Request) -> StreamingResponse:
+        user = user_of(request)
+        if body.session_id is not None and not threads.is_open(body.session_id, owner=user):
             raise HTTPException(
                 status.HTTP_404_NOT_FOUND, "Unknown or deleted conversation; start a new one."
             )
         agent = holder.get()
-        session_id = body.session_id or threads.create(body.message)
+        session_id = body.session_id or threads.create(body.message, owner=user)
         if not holder.claim(session_id):
             raise HTTPException(status.HTTP_409_CONFLICT, "This conversation is still answering.")
 
@@ -325,16 +330,16 @@ def create_app(
         )
 
     @api.get("/threads/{thread_id}")
-    def get_thread(thread_id: ThreadId) -> dict[str, Any]:
-        thread = threads.get(thread_id)
+    def get_thread(thread_id: ThreadId, request: Request) -> dict[str, Any]:
+        thread = threads.get(thread_id, owner=user_of(request))
         if thread is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown or deleted conversation.")
         return thread
 
     @api.delete("/threads/{thread_id}", status_code=status.HTTP_204_NO_CONTENT)
-    def delete_thread(thread_id: ThreadId) -> None:
-        # Unknown ids are a silent no-op, so delete cannot be used to probe for threads.
-        threads.delete(thread_id)
+    def delete_thread(thread_id: ThreadId, request: Request) -> None:
+        # Unknown ids, and other users' threads, are a silent no-op: delete cannot probe.
+        threads.delete(thread_id, owner=user_of(request))
 
     @api.post("/voice/transcribe", dependencies=[Depends(voice_rate)])
     async def voice_transcribe(audio: UploadFile = File(...)) -> dict[str, str]:  # noqa: B008

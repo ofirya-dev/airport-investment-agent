@@ -145,3 +145,44 @@ def test_settings_read_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.access_code == "code"
     assert settings.rate_limit_per_minute == 5
     assert settings.elevenlabs_api_key is None
+
+
+REVIEWER_CODE = "reviewer-code-0123456789"
+
+
+def test_each_access_code_sees_only_its_own_threads(make_client: MakeClient) -> None:
+    client = make_client(access_code=CODE, reviewer_access_code=REVIEWER_CODE)
+    owner, reviewer = {"X-Access-Code": CODE}, {"X-Access-Code": REVIEWER_CODE}
+    chat = {"message": "Unmet demand at SFO?"}
+
+    started = client.post("/api/chat", json=chat, headers=reviewer)
+    assert started.status_code == 200
+    thread = started.headers["X-Session-Id"]
+    assert client.get(f"/api/threads/{thread}", headers=reviewer).status_code == 200
+
+    # The other code cannot read, continue or delete it: the thread looks unknown.
+    assert client.get(f"/api/threads/{thread}", headers=owner).status_code == 404
+    follow_up = {**chat, "session_id": thread}
+    assert client.post("/api/chat", json=follow_up, headers=owner).status_code == 404
+    assert client.delete(f"/api/threads/{thread}", headers=owner).status_code == 204
+    assert client.get(f"/api/threads/{thread}", headers=reviewer).status_code == 200
+    assert client.post("/api/chat", json=follow_up, headers=reviewer).status_code == 200
+
+
+def test_the_log_names_the_label_never_the_code(
+    make_client: MakeClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = make_client(access_code=CODE, reviewer_access_code=REVIEWER_CODE)
+    with caplog.at_level("INFO", logger="airport_agent.api.security"):
+        for _ in range(2):
+            client.get("/api/snapshot", headers={"X-Access-Code": REVIEWER_CODE})
+    lines = [r.getMessage() for r in caplog.records if r.name == "airport_agent.api.security"]
+    assert lines == ["first request with the reviewer access code"]
+    assert REVIEWER_CODE not in caplog.text
+
+
+def test_short_reviewer_codes_refuse_to_start() -> None:
+    with pytest.raises(ValueError, match="REVIEWER_ACCESS_CODE"):
+        create_app(
+            StubAgent, Settings(access_code=CODE, reviewer_access_code="short"), web_dist=None
+        )

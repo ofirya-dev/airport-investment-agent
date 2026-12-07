@@ -27,7 +27,7 @@ import boto3
 from botocore.exceptions import ClientError
 
 from airport_agent.agent.session import RETENTION_DAYS, Session
-from airport_agent.api.threads import _title
+from airport_agent.api.threads import OWNER, _title
 
 THREAD = "thread"
 SESSION = "session"
@@ -83,7 +83,7 @@ class _Base:
 class DynamoThreadStore(_Base):
     """Threads and their turns in DynamoDB. Thread-safe: every call is one or two requests."""
 
-    def create(self, first_message: str) -> str:
+    def create(self, first_message: str, *, owner: str = OWNER) -> str:
         thread_id = secrets.token_urlsafe(24)
         now = self._clock()
         self._table.put_item(
@@ -94,20 +94,24 @@ class DynamoThreadStore(_Base):
                 "created_at": str(now),
                 "updated_at": str(now),
                 "turns": 0,
+                "owner": owner,
                 "expires_at": self._expires(now),
             },
             ConditionExpression="attribute_not_exists(pk)",
         )
         return thread_id
 
-    def _meta(self, thread_id: str) -> dict[str, Any] | None:
+    def _meta(self, thread_id: str, owner: str) -> dict[str, Any] | None:
         item = self._table.get_item(Key={"pk": thread_id, "sk": THREAD}, ConsistentRead=True).get(
             "Item"
         )
-        return item if self._live(item) and "deleted_at" not in item else None
+        if item is None or not self._live(item) or "deleted_at" in item:
+            return None
+        # Threads stored before access labels have none and belong to the main code.
+        return item if item.get("owner", OWNER) == owner else None
 
-    def is_open(self, thread_id: str) -> bool:
-        return self._meta(thread_id) is not None
+    def is_open(self, thread_id: str, *, owner: str = OWNER) -> bool:
+        return self._meta(thread_id, owner) is not None
 
     def add_turn(self, thread_id: str, message: str, events: list[dict[str, Any]]) -> None:
         now = self._clock()
@@ -130,8 +134,8 @@ class DynamoThreadStore(_Base):
             }
         )
 
-    def get(self, thread_id: str) -> dict[str, Any] | None:
-        meta = self._meta(thread_id)
+    def get(self, thread_id: str, *, owner: str = OWNER) -> dict[str, Any] | None:
+        meta = self._meta(thread_id, owner)
         if meta is None:
             return None
         items: list[dict[str, Any]] = []
@@ -158,14 +162,20 @@ class DynamoThreadStore(_Base):
             ],
         }
 
-    def delete(self, thread_id: str) -> bool:
+    def delete(self, thread_id: str, *, owner: str = OWNER) -> bool:
         """Hide the thread. Its items stay until they expire."""
+        mine = "#owner = :owner"
+        if owner == OWNER:
+            mine = f"({mine} OR attribute_not_exists(#owner))"
         try:
             self._table.update_item(
                 Key={"pk": thread_id, "sk": THREAD},
                 UpdateExpression="SET deleted_at = :now",
-                ConditionExpression="attribute_exists(pk) AND attribute_not_exists(deleted_at)",
-                ExpressionAttributeValues={":now": str(self._clock())},
+                ConditionExpression=(
+                    f"attribute_exists(pk) AND attribute_not_exists(deleted_at) AND {mine}"
+                ),
+                ExpressionAttributeNames={"#owner": "owner"},  # OWNER is a reserved word
+                ExpressionAttributeValues={":now": str(self._clock()), ":owner": owner},
             )
         except ClientError as exc:
             if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":

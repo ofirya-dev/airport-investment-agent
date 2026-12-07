@@ -61,6 +61,8 @@ Use the git commit SHA as `<IMAGE_TAG>` so each running task maps to a commit.
 
 - **Access code.** With `APP_ACCESS_CODE` set, every `/api` route except `/api/health` requires the
   `X-Access-Code` header. Share the code only with the people who should use the demo, and change it afterwards.
+  An optional `REVIEWER_ACCESS_CODE` gives reviewers their own code: each code sees only the conversations it
+  started, and removing the variable ends the reviewers' access without changing the main code.
 - **Rate limiting.** The app limits requests per client in memory (`RATE_LIMIT_PER_MINUTE`, default 20). That
   limit is per task, so it holds while the service runs one task. For more tasks, or as a second layer, attach an
   AWS WAF web ACL to the ALB with a rate-based rule.

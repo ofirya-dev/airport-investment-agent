@@ -8,6 +8,7 @@ to the gateway.
 from __future__ import annotations
 
 import hmac
+import logging
 import threading
 import time
 from collections import deque
@@ -15,10 +16,20 @@ from collections.abc import Callable
 
 from fastapi import HTTPException, Request, status
 
+from airport_agent.api.threads import OWNER
+
+logger = logging.getLogger(__name__)
+
 ACCESS_CODE_HEADER = "X-Access-Code"
 MIN_ACCESS_CODE_CHARS = 12
 FAILED_CODES_PER_MINUTE = 5
 SESSION_ID_PATTERN = r"^[A-Za-z0-9_-]{32,64}$"
+REVIEWER = "reviewer"
+
+
+def user_of(request: Request) -> str:
+    """The access label the guard matched for this request; threads are kept per label."""
+    return str(getattr(request.state, "user", OWNER))
 
 
 def access_code_matches(request: Request, expected: str) -> bool:
@@ -79,12 +90,23 @@ class Guard:
     Each code attempt reserves a slot in a stricter per-client failure limit before the compare,
     atomically, and a correct code gives the slot back; concurrent guesses cannot slip past."""
 
-    def __init__(self, access_code: str | None, per_minute: int) -> None:
-        if access_code is not None and len(access_code) < MIN_ACCESS_CODE_CHARS:
-            raise ValueError(
-                f"APP_ACCESS_CODE must be at least {MIN_ACCESS_CODE_CHARS} characters long."
-            )
-        self.access_code = access_code
+    def __init__(
+        self, access_code: str | None, per_minute: int, reviewer_code: str | None = None
+    ) -> None:
+        # Each code has a label; the log records which label was used, never the code. A second
+        # code lets the people reviewing the demo be given, and later lose, their own access.
+        self.codes = {
+            label: code
+            for label, code in ((OWNER, access_code), (REVIEWER, reviewer_code))
+            if code is not None
+        }
+        for label, code in self.codes.items():
+            if len(code) < MIN_ACCESS_CODE_CHARS:
+                name = "APP_ACCESS_CODE" if label == OWNER else "REVIEWER_ACCESS_CODE"
+                raise ValueError(
+                    f"{name} must be at least {MIN_ACCESS_CODE_CHARS} characters long."
+                )
+        self.seen: set[str] = set()  # labels already logged once
         self.requests = RateLimiter(per_minute)
         self.failures = RateLimiter(FAILED_CODES_PER_MINUTE)
 
@@ -93,13 +115,22 @@ class Guard:
         wait = self.requests.check(key)
         if wait is not None:
             raise too_many(wait)
-        if self.access_code is None:
+        if not self.codes:
+            request.state.user = OWNER  # no codes: one user, as before
             return
         wait = self.failures.check(key)
         if wait is not None:
             raise too_many(wait)
-        if access_code_matches(request, self.access_code):
+        # Compare against every code (no early exit), so timing does not tell which one matched.
+        matched = [
+            label for label, code in self.codes.items() if access_code_matches(request, code)
+        ]
+        if matched:
             self.failures.refund(key)
+            request.state.user = matched[0]
+            if matched[0] not in self.seen:
+                self.seen.add(matched[0])
+                logger.info("first request with the %s access code", matched[0])
             return
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Access code required.")
 

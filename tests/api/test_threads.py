@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 from airport_agent.api.threads import MAX_TITLE_CHARS, MAX_TURN_CHARS, ThreadStore
@@ -61,3 +62,27 @@ def test_oversized_tool_results_are_dropped_from_storage() -> None:
     assert thread is not None
     events = thread["turns"][0]["events"]
     assert events[0]["result"] is None and events[1] == {"type": "final"}
+
+
+def test_threads_are_kept_per_access_label() -> None:
+    store = ThreadStore()
+    mine = store.create("q", owner="reviewer")
+    assert store.is_open(mine, owner="reviewer") and store.get(mine, owner="reviewer")
+    # The main code's label sees nothing of it, and cannot delete it.
+    assert not store.is_open(mine) and store.get(mine) is None
+    assert not store.delete(mine)
+    assert store.is_open(mine, owner="reviewer")
+    assert store.delete(mine, owner="reviewer")
+
+
+def test_a_database_from_before_labels_gains_the_column(tmp_path: Path) -> None:
+    path = tmp_path / "old.db"
+    db = sqlite3.connect(path)
+    db.executescript(
+        "create table threads (id text primary key, title text not null, "
+        "created_at real not null, updated_at real not null, deleted_at real);"
+        "insert into threads values ('old-thread', 't', 1e10, 1e10, null);"
+    )
+    db.close()
+    store = ThreadStore(path)
+    assert store.is_open("old-thread") and not store.is_open("old-thread", owner="reviewer")

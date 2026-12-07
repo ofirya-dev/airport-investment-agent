@@ -34,6 +34,7 @@ class Settings:
     elevenlabs_api_key: str | None = None
     elevenlabs_voice_id: str | None = None
     access_code: str | None = None
+    reviewer_access_code: str | None = None  # a second code for reviewers, revocable on its own
     rate_limit_per_minute: int = DEFAULT_RATE_LIMIT_PER_MINUTE
     voice_per_minute: int = DEFAULT_VOICE_PER_MINUTE
     speak_chars_per_day: int = DEFAULT_SPEAK_CHARS_PER_DAY
@@ -58,6 +59,7 @@ class Settings:
             elevenlabs_api_key=_env("ELEVENLABS_API_KEY"),
             elevenlabs_voice_id=_env("ELEVENLABS_VOICE_ID"),
             access_code=_env("APP_ACCESS_CODE"),
+            reviewer_access_code=_env("REVIEWER_ACCESS_CODE"),
             rate_limit_per_minute=_env_int("RATE_LIMIT_PER_MINUTE", DEFAULT_RATE_LIMIT_PER_MINUTE),
             voice_per_minute=_env_int("VOICE_RATE_LIMIT_PER_MINUTE", DEFAULT_VOICE_PER_MINUTE),
             speak_chars_per_day=_env_int("VOICE_DAILY_CHARS", DEFAULT_SPEAK_CHARS_PER_DAY),
