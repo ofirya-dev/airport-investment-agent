@@ -12,12 +12,18 @@ from datetime import date
 import duckdb
 
 from airport_agent.data.http import Fetcher
-from airport_agent.data.socrata import fetch_csv
+from airport_agent.data.socrata import dataset_info, fetch_csv
 from airport_agent.data.sources import SourceInfo
 
 RESOURCE_URL = "https://data.transportation.gov/resource/tfrh-tu9e.csv"
 PAGE_URL = "https://data.transportation.gov/d/tfrh-tu9e"
 QUARTERS = 4
+# The portal's own name and publisher, used if its metadata cannot be read at refresh time.
+NAME = "Consumer Airfare Report: Table 1a - All U.S. Airport Pair Markets"
+PUBLISHER = (
+    "Department of Transportation Office of the Assistant Secretary for Aviation and "
+    "International Affairs"
+)
 
 
 def load(con: duckdb.DuckDBPyConnection, fetcher: Fetcher, *, today: date) -> SourceInfo:
@@ -55,10 +61,13 @@ def load(con: duckdb.DuckDBPyConnection, fetcher: Fetcher, *, today: date) -> So
     first, last = con.execute(
         "SELECT min(year || '-Q' || quarter), max(year || '-Q' || quarter) FROM airfare_market"
     ).fetchone() or (None, None)
+    meta = dataset_info(fetcher, RESOURCE_URL)
     return SourceInfo(
         table="airfare_market",
-        title="DOT Consumer Airfare Report, Table 1a (airport-pair markets)",
+        title=(meta and meta.name) or NAME,
         url=PAGE_URL,
         kind="api",
         coverage=f"{first} to {last} (quarterly, domestic)",
+        publisher=(meta and meta.publisher) or PUBLISHER,
+        updated=meta.updated if meta else None,
     )

@@ -14,6 +14,14 @@ function coverageEnd(coverage: string): string | null {
   return `${MONTHS[Number(part) - 1] ?? part} ${year}`;
 }
 
+const day = (iso: string): string =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
 export function FreshnessBadge({ manifest }: { manifest: SnapshotManifest | null }) {
   if (!manifest) return null;
   const core = manifest.tables.find((t) => t.table === "t100_airport_month");
@@ -46,7 +54,8 @@ export function FreshnessBadge({ manifest }: { manifest: SnapshotManifest | null
           <div className="rounded-[10px] px-3 py-2.5">
             <p className="text-sm font-semibold">Data snapshot</p>
             <p className="text-xs text-muted-foreground">
-              Built {built}. Every number comes from these public sources.
+              Built {built}. Every number comes from these public sources, each up to its latest
+              published period.
             </p>
           </div>
           <ul className="space-y-1">
@@ -60,9 +69,12 @@ export function FreshnessBadge({ manifest }: { manifest: SnapshotManifest | null
                 >
                   {t.title}
                 </a>
+                {t.publisher && <p className="text-xs text-muted-foreground">{t.publisher}</p>}
                 <p className="text-xs text-muted-foreground">
-                  {t.coverage} · {t.kind === "api" ? "REST API" : "published file"}
+                  {t.updated ? `Updated by the source ${day(t.updated)}` : "Source update date not given"} ·{" "}
+                  {t.kind === "api" ? "REST API" : "published file"}
                 </p>
+                <p className="text-xs text-muted-foreground">Using {t.coverage}</p>
               </li>
             ))}
           </ul>

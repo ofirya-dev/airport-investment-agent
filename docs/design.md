@@ -1,6 +1,6 @@
 # Design: Airport Investment Intelligence Agent
 
-Date: 2026-12-06. Snapshot: built 2026-12-06 (T-100 to 2026-08, On-Time to 2026-09).
+Date: 2026-12-06. Snapshot: built 2026-12-07 (T-100 to 2026-08, On-Time to 2026-09).
 
 The agent helps an airport-modernisation investor find US airports where terminal or capacity
 investment is most likely to pay off. It answers in plain language, but every number in an answer

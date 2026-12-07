@@ -22,11 +22,19 @@ def test_airfare_keeps_only_the_latest_four_quarters(tmp_path: Path) -> None:
         ],
     ]
     respx.get(airfare.RESOURCE_URL).mock(return_value=httpx.Response(200, text="\n".join(rows)))
+    respx.get("https://data.transportation.gov/api/views/tfrh-tu9e.json").mock(
+        return_value=httpx.Response(200, json={"name": airfare.NAME, "rowsUpdatedAt": 1788457787})
+    )
     con = duckdb.connect()
 
     info = airfare.load(con, Fetcher(tmp_path), today=TODAY)
 
     assert info.coverage == "2025-Q2 to 2026-Q1 (quarterly, domestic)"
+    assert (info.title, info.publisher, info.updated) == (
+        airfare.NAME,
+        airfare.PUBLISHER,  # the portal gave none, so the known publisher stands
+        "2026-09-03",
+    )
     assert con.execute("SELECT count(*), min(distance_mi) FROM airfare_market").fetchone() == (
         4,
         2704.0,
@@ -92,11 +100,15 @@ def test_faa_boardings_reads_latest_year_and_maps_hub_class(tmp_path: Path) -> N
     respx.get(faa_boardings.URL_TEMPLATE.format(year=2025)).mock(
         return_value=httpx.Response(200, content=boardings_workbook(tmp_path / "b.xlsx"))
     )
+    respx.head(faa_boardings.URL_TEMPLATE.format(year=2025)).mock(
+        return_value=httpx.Response(200, headers={"Last-Modified": "Mon, 28 Sep 2026 19:19:55 GMT"})
+    )
     con = duckdb.connect()
 
     info = faa_boardings.load(con, Fetcher(tmp_path / "cache"), today=TODAY)
 
-    assert info.coverage == "CY2025 (annual)"
+    assert info.coverage == "CY2025 (annual, commercial service airports)"
+    assert info.updated == "2026-09-28"
     assert con.execute("SELECT * FROM faa_boardings ORDER BY airport").fetchall() == [
         ("BOS", "MA", "General Edward Lawrence Logan Intl", "large", 21_000_000, 20_500_000),
         ("PWM", "ME", "Portland International Jetport", "small", 1_150_000, None),
@@ -116,10 +128,14 @@ def test_faa_boardings_falls_back_to_the_previous_year(tmp_path: Path) -> None:
     respx.get(faa_boardings.URL_TEMPLATE.format(year=2024)).mock(
         return_value=httpx.Response(200, content=(tmp_path / "b24.xlsx").read_bytes())
     )
+    respx.head(faa_boardings.URL_TEMPLATE.format(year=2024)).mock(
+        return_value=httpx.Response(200)  # no Last-Modified: the update day stays unknown
+    )
 
     info = faa_boardings.load(con, Fetcher(tmp_path / "cache"), today=TODAY)
 
-    assert info.coverage == "CY2024 (annual)"
+    assert info.coverage == "CY2024 (annual, commercial service airports)"
+    assert info.updated is None
     assert con.execute("SELECT enplanements FROM faa_boardings").fetchone() == (20_500_000,)
 
 
@@ -146,11 +162,15 @@ def test_ourairports_keeps_us_airports_and_open_runways(tmp_path: Path) -> None:
     )
     respx.get(ourairports.AIRPORTS_URL).mock(return_value=httpx.Response(200, text=airports_csv))
     respx.get(ourairports.RUNWAYS_URL).mock(return_value=httpx.Response(200, text=runways_csv))
+    respx.head(url__startswith="https://davidmegginson.github.io/").mock(
+        return_value=httpx.Response(200, headers={"Last-Modified": "Sun, 06 Dec 2026 02:53:56 GMT"})
+    )
     con = duckdb.connect()
 
     infos = ourairports.load(con, Fetcher(tmp_path))
 
     assert [i.table for i in infos] == ["airports", "runways"]
+    assert {i.updated for i in infos} == {"2026-12-06"}
     assert con.execute("SELECT airport, state FROM airports").fetchall() == [
         ("LAX", "CA"),
         ("SNA", "CA"),

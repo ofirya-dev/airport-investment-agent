@@ -82,8 +82,10 @@ def load(con: duckdb.DuckDBPyConnection, fetcher: Fetcher, *, today: date) -> So
     con.executemany("INSERT INTO faa_boardings VALUES (?, ?, ?, ?, ?, ?)", records)
     return SourceInfo(
         table="faa_boardings",
-        title="FAA Passenger Boarding Data, commercial service airports",
+        title="Passenger Boarding (Enplanement) and All-Cargo Data for U.S. Airports",
         url=PAGE_URL,
         kind="file",
-        coverage=f"CY{year} (annual)",
+        coverage=f"CY{year} (annual, commercial service airports)",
+        publisher="Federal Aviation Administration",
+        updated=fetcher.last_modified(URL_TEMPLATE.format(year=year)),
     )

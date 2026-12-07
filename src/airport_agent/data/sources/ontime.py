@@ -92,10 +92,20 @@ def load(con: duckdb.DuckDBPyConnection, fetcher: Fetcher, *, today: date) -> So
     )
     for month in months:
         _load_month(con, fetcher.download(month_url(month), suffix=".zip"))
+    # GROUP BY returns rows in no set order: sort, so the same data always writes the same file.
+    con.execute(
+        "CREATE OR REPLACE TABLE ontime_route_month AS "
+        "SELECT * FROM ontime_route_month ORDER BY month, origin, dest"
+    )
     return SourceInfo(
         table="ontime_route_month",
-        title="BTS Reporting Carrier On-Time Performance (aggregated to route and month)",
+        title="Reporting Carrier On-Time Performance (1987-present)",
         url=PAGE_URL,
         kind="file",
-        coverage=f"{months[0]:%Y-%m} to {months[-1]:%Y-%m} (monthly, domestic, reporting carriers)",
+        coverage=(
+            f"{months[0]:%Y-%m} to {months[-1]:%Y-%m} "
+            "(monthly, domestic, reporting carriers; summed per route and month)"
+        ),
+        publisher="U.S. DOT/Bureau of Transportation Statistics",
+        updated=fetcher.last_modified(month_url(months[-1])),
     )

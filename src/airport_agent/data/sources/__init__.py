@@ -11,7 +11,9 @@ class SourceInfo:
     """Provenance recorded in the snapshot manifest for every table."""
 
     table: str
-    title: str
+    title: str  # the publisher's own name for the dataset, as on its page
     url: str
     kind: Literal["api", "file"]
-    coverage: str
+    coverage: str  # the periods this snapshot uses: the latest published, back to where we start
+    publisher: str = ""
+    updated: str | None = None  # YYYY-MM-DD the publisher last changed the data, when it says

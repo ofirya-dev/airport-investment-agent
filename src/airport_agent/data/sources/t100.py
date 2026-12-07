@@ -9,12 +9,15 @@ from __future__ import annotations
 import duckdb
 
 from airport_agent.data.http import Fetcher
-from airport_agent.data.socrata import fetch_csv
+from airport_agent.data.socrata import dataset_info, fetch_csv
 from airport_agent.data.sources import SourceInfo
 
 RESOURCE_URL = "https://data.bts.gov/resource/r495-tyji.csv"
 PAGE_URL = "https://data.bts.gov/d/r495-tyji"
 FIRST_MONTH = "2019-01-01"  # 2019 is the pre-pandemic baseline used for context
+# The portal's own name and publisher, used if its metadata cannot be read at refresh time.
+NAME = "AFF - T100 Segment Summary By Origin Airport"
+PUBLISHER = "U.S. DOT/Bureau of Transportation Statistics"
 
 # Socrata field -> snapshot column. Socrata truncates long names, hence outbound_international_N.
 COLUMNS = {
@@ -70,10 +73,13 @@ def load(con: duckdb.DuckDBPyConnection, fetcher: Fetcher) -> SourceInfo:
         "SELECT strftime(min(month), '%Y-%m'), strftime(max(month), '%Y-%m') "
         "FROM t100_airport_month"
     ).fetchone() or (None, None)
+    meta = dataset_info(fetcher, RESOURCE_URL)
     return SourceInfo(
         table="t100_airport_month",
-        title="BTS T-100 Segment Summary by Origin Airport",
+        title=(meta and meta.name) or NAME,
         url=PAGE_URL,
         kind="api",
         coverage=f"{first} to {last} (monthly)",
+        publisher=(meta and meta.publisher) or PUBLISHER,
+        updated=meta.updated if meta else None,
     )

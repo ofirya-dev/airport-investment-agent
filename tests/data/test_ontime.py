@@ -58,11 +58,15 @@ def test_load_aggregates_flights_per_route_and_month(
     respx.get(ontime.month_url(date(2026, 9, 1))).mock(
         return_value=httpx.Response(200, content=month_zip(tmp_path, rows))
     )
+    respx.head(ontime.month_url(date(2026, 9, 1))).mock(
+        return_value=httpx.Response(200, headers={"Last-Modified": "Thu, 19 Nov 2026 14:28:38 GMT"})
+    )
     con = duckdb.connect()
 
     info = ontime.load(con, Fetcher(tmp_path / "cache"), today=date(2026, 12, 6))
 
     assert info.coverage.startswith("2026-09 to 2026-09")
+    assert info.updated == "2026-11-19"  # the day the newest month's file was published
     sea = con.execute(
         "SELECT flights, cancelled, distance_mi, taxi_out_min_sum / taxi_out_n, "
         "dep_delay_min_sum / dep_delay_n, dep_delayed_15 "

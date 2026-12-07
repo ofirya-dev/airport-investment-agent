@@ -59,7 +59,7 @@ docker run --rm -p 8000:8000 --env-file .env airport-agent
 
 ## Example: the brief's four questions
 
-Condensed from `uv run airport-agent brief` on the 2026-12-06 snapshot (T-100 2025-09 to
+Condensed from `uv run airport-agent brief` on the 2026-12-07 snapshot (T-100 2025-09 to
 2026-08, On-Time 2025-10 to 2026-09). The chat agent calls the same functions and quotes these
 numbers.
 
@@ -138,16 +138,20 @@ unmet-demand estimate are defined in [docs/design.md](docs/design.md#2-scoring-m
 
 ## Data sources, freshness and limitations
 
-| Source | Access | Period in snapshot | Use |
-|---|---|---|---|
-| BTS T-100 Segment by origin airport | API (Socrata) | 2019-01 to 2026-08, monthly | Passengers, seats, departures, distance |
-| BTS On-Time Performance | Monthly files | 2025-10 to 2026-09 | Taxi-out, delays, flight distance |
-| DOT Consumer Airfare Report, Table 1a | API (Socrata) | 2025-Q2 to 2026-Q1 | Fare premium |
-| FAA Passenger Boarding Data | XLSX file | CY2025 | Hub class |
-| OurAirports | CSV files | current | Names, states, runways |
-| FAA NAS Status | API, live | at question time | Current delays, shown not scored |
+Names are the publishers' own. Each source is used up to its latest published period; the
+update date is what the publisher reports, recorded by `make refresh` in
+`data/snapshot/manifest.json` and shown in the app's data panel.
 
-No source needs a key. The snapshot was built on 2026-12-06; `make refresh` rebuilds it
+| Source (publisher) | Access | Period in snapshot | Updated by the source | Use |
+|---|---|---|---|---|
+| [AFF - T100 Segment Summary By Origin Airport](https://data.bts.gov/d/r495-tyji) (BTS) | API (Socrata) | 2019-01 to 2026-08, monthly | 2026-11-18 | Passengers, seats, departures, distance |
+| [Reporting Carrier On-Time Performance (1987-present)](https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FGJ) (BTS) | Monthly files | 2025-10 to 2026-09 | 2026-11-19 (newest month) | Taxi-out, delays, flight distance |
+| [Consumer Airfare Report: Table 1a - All U.S. Airport Pair Markets](https://data.transportation.gov/d/tfrh-tu9e) (DOT) | API (Socrata) | 2025-Q2 to 2026-Q1 | 2026-09-03 | Fare premium |
+| [Passenger Boarding (Enplanement) and All-Cargo Data for U.S. Airports](https://www.faa.gov/airports/planning_capacity/passenger_allcargo_stats/passenger) (FAA) | XLSX file | CY2025 | 2026-09-28 | Hub class |
+| [OurAirports open data](https://ourairports.com/data/) (community, public domain) | CSV files | current | 2026-12-06 | Names, states, runways |
+| FAA NAS Status | API, live | at question time | live | Current delays, shown not scored |
+
+No source needs a key. The snapshot was built on 2026-12-07; `make refresh` rebuilds it
 (downloads about 400 MB). Sources considered and rejected are in
 [ADR 0005](docs/decisions/0005-data-sources.md).
 

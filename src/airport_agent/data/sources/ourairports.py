@@ -55,7 +55,24 @@ def load(con: duckdb.DuckDBPyConnection, fetcher: Fetcher) -> list[SourceInfo]:
         """,
         [runways],
     )
+    publisher = "OurAirports (community-maintained, public domain)"
     return [
-        SourceInfo("airports", "OurAirports airports (US, IATA code)", PAGE_URL, "file", "current"),
-        SourceInfo("runways", "OurAirports runways (open only)", PAGE_URL, "file", "current"),
+        SourceInfo(
+            "airports",
+            "OurAirports open data: airports.csv",
+            PAGE_URL,
+            "file",
+            "current (US airports with an IATA code)",
+            publisher,
+            fetcher.last_modified(AIRPORTS_URL),
+        ),
+        SourceInfo(
+            "runways",
+            "OurAirports open data: runways.csv",
+            PAGE_URL,
+            "file",
+            "current (open runways only)",
+            publisher,
+            fetcher.last_modified(RUNWAYS_URL),
+        ),
     ]

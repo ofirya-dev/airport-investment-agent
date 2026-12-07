@@ -106,10 +106,15 @@ export type ChatMessage = UserMessage | AssistantMessage;
 
 export interface SnapshotTable {
   table: string;
+  /** The publisher's own name for the dataset. */
   title: string;
   url: string;
   kind: string;
+  /** The periods the snapshot uses. */
   coverage: string;
+  publisher?: string;
+  /** YYYY-MM-DD the publisher last updated the data, when it says. */
+  updated?: string | null;
   rows: number;
 }
 

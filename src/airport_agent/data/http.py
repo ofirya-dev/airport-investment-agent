@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections.abc import Mapping
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import httpx
@@ -110,6 +111,22 @@ class Fetcher:
         except httpx.TransportError:
             return False
         return response.is_success
+
+    def last_modified(self, url: str) -> str | None:
+        """The day a file last changed, from the server's Last-Modified header (YYYY-MM-DD).
+
+        None when the server does not say or cannot be reached: it is provenance, not data, so a
+        refresh never fails over it.
+        """
+        try:
+            response = self._client.head(url)
+        except httpx.HTTPError:
+            return None
+        stamp = response.headers.get("last-modified") if response.is_success else None
+        try:
+            return parsedate_to_datetime(stamp).date().isoformat() if stamp else None
+        except (TypeError, ValueError):
+            return None
 
     def close(self) -> None:
         self._client.close()
