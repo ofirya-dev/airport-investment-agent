@@ -29,22 +29,25 @@ The agent needs reliable tool calls and short answers, not long reasoning: the t
 analysis. Candidates from OpenAI, from BenchLM data as of 2026-12-06 (agentic ranking across
 labs, and list prices without caching or batch discounts):
 
-| Model | Agentic score (rank) | USD per 1M tokens in / out | The 13-case eval run at list price |
-|---|---|---|---|
-| GPT-6.2 Astra | 92.7 (2nd) | 8 / 40 | $1.20 |
-| **GPT-6.2 Sol** | 86.6 (7th) | 2 / 10 | **$0.30** |
-| GPT-6.1 Terra | 83.0 (9th) | 1 / 5 | $0.15 |
-| GPT-6 Luna | 63.5 (44th) | 0.10 / 0.50 | $0.01 |
+| Model | Agentic score (rank) | USD per 1M tokens in / out | Our 13 cases (2026-12-07) | Cost of that run |
+|---|---|---|---|---|
+| GPT-6.2 Astra | 92.7 (2nd) | 8 / 40 | 13/13 | $1.30 |
+| **GPT-6.2 Sol** | 86.6 (7th) | 2 / 10 | **13/13** | **$0.32** |
+| GPT-6.1 Terra | 83.0 (9th) | 1 / 5 | 13/13 | $0.15 |
+| GPT-6 Luna | 63.5 (44th) | 0.10 / 0.50 | 12/13 | $0.02 |
 
-The last column applies each price to the tokens the agent used in the recorded run (127,381 in,
-4,423 out for 13 questions; see [eval results](../eval-results.md)). Only Sol was run, so the
-other models' pass rates are not known.
+The case results come from `make eval-models`: the same golden set and deterministic checks as
+`make eval`, one run per model, cost at list price (an upper bound: cached input is billed lower).
+Full table: [eval-models.md](../eval-models.md). Sources: <https://benchlm.ai/agentic>, and the
+dated copy in `evals/models.yaml`.
 
-Sol was chosen: it scores within the top ten for agentic work at a quarter of Astra's price,
-about 2 cents per question. Terra is the next thing to try: run `make eval` with
-`OPENAI_MODEL` set to it and keep it if it passes the same cases. Luna's agentic score is too far
-behind for multi-step tool use. Sources: <https://benchlm.ai/models/gpt-6-2-sol>,
-<https://benchlm.ai/agentic>.
+Sol was chosen first: within the top ten for agentic work at a quarter of Astra's price, about 2
+cents per question. The measured run agrees with the public ranking at the ends: Astra and the
+two mid-priced models pass everything, and Luna, the one far down the agentic ranking, fails the
+case that matters most for trust (it answered about an airport with no data instead of
+declining). Terra passed every case at half Sol's cost, with similar latency. One run per model
+cannot separate Sol from Terra; switching the demo to Terra is a reasonable saving after repeat
+runs confirm it. Astra adds cost and latency (8.8 s median) without a measured gain here.
 
 ## Decision
 

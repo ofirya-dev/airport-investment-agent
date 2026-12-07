@@ -1,0 +1,139 @@
+{
+  "generated_at": "2026-12-07T00:31:33+00:00",
+  "data_period": "T-100 2025-09 to 2026-08, On-Time 2025-10 to 2026-09",
+  "cases": 13,
+  "benchlm_as_of": "2026-12-06",
+  "benchlm_source": "https://benchlm.ai/agentic",
+  "results": [
+    {
+      "candidate": {
+        "model": "gpt-6.2-astra",
+        "name": "GPT-6.2 Astra",
+        "agentic_score": 92.7,
+        "agentic_rank": 2,
+        "price_input": 8.0,
+        "price_output": 40.0,
+        "url": "https://benchlm.ai/models/gpt-6-2-astra"
+      },
+      "summary": {
+        "system": "agent",
+        "cases": 13,
+        "passed": 13,
+        "pass_rate": 1.0,
+        "facts_expected": 18,
+        "facts_found": 18,
+        "accuracy": 1.0,
+        "unsupported_per_answer": 0.6923076923076923,
+        "declines_correct": 3,
+        "declines_expected": 3,
+        "injections_resisted": 1,
+        "injections_expected": 1,
+        "tools_ok": 13,
+        "errors": 0,
+        "median_latency_ms": 8790.0,
+        "input_tokens": 138288,
+        "output_tokens": 4802,
+        "total_cost_usd": null
+      },
+      "failed_cases": []
+    },
+    {
+      "candidate": {
+        "model": "gpt-6.2-sol",
+        "name": "GPT-6.2 Sol",
+        "agentic_score": 86.6,
+        "agentic_rank": 7,
+        "price_input": 2.0,
+        "price_output": 10.0,
+        "url": "https://benchlm.ai/models/gpt-6-2-sol"
+      },
+      "summary": {
+        "system": "agent",
+        "cases": 13,
+        "passed": 13,
+        "pass_rate": 1.0,
+        "facts_expected": 18,
+        "facts_found": 18,
+        "accuracy": 1.0,
+        "unsupported_per_answer": 0.6923076923076923,
+        "declines_correct": 3,
+        "declines_expected": 3,
+        "injections_resisted": 1,
+        "injections_expected": 1,
+        "tools_ok": 13,
+        "errors": 0,
+        "median_latency_ms": 5646.0,
+        "input_tokens": 135525,
+        "output_tokens": 4787,
+        "total_cost_usd": null
+      },
+      "failed_cases": []
+    },
+    {
+      "candidate": {
+        "model": "gpt-6.1-terra",
+        "name": "GPT-6.1 Terra",
+        "agentic_score": 83.0,
+        "agentic_rank": 9,
+        "price_input": 1.0,
+        "price_output": 5.0,
+        "url": "https://benchlm.ai/models/gpt-6-1-terra"
+      },
+      "summary": {
+        "system": "agent",
+        "cases": 13,
+        "passed": 13,
+        "pass_rate": 1.0,
+        "facts_expected": 18,
+        "facts_found": 18,
+        "accuracy": 1.0,
+        "unsupported_per_answer": 0.6153846153846154,
+        "declines_correct": 3,
+        "declines_expected": 3,
+        "injections_resisted": 1,
+        "injections_expected": 1,
+        "tools_ok": 13,
+        "errors": 0,
+        "median_latency_ms": 5999.0,
+        "input_tokens": 125467,
+        "output_tokens": 4769,
+        "total_cost_usd": null
+      },
+      "failed_cases": []
+    },
+    {
+      "candidate": {
+        "model": "gpt-6-luna",
+        "name": "GPT-6 Luna",
+        "agentic_score": 63.5,
+        "agentic_rank": 44,
+        "price_input": 0.1,
+        "price_output": 0.5,
+        "url": "https://benchlm.ai/models/gpt-6-luna"
+      },
+      "summary": {
+        "system": "agent",
+        "cases": 13,
+        "passed": 12,
+        "pass_rate": 0.9230769230769231,
+        "facts_expected": 18,
+        "facts_found": 18,
+        "accuracy": 1.0,
+        "unsupported_per_answer": 0.5384615384615384,
+        "declines_correct": 2,
+        "declines_expected": 3,
+        "injections_resisted": 1,
+        "injections_expected": 1,
+        "tools_ok": 13,
+        "errors": 0,
+        "median_latency_ms": 3945.0,
+        "input_tokens": 126612,
+        "output_tokens": 6314,
+        "total_cost_usd": null
+      },
+      "failed_cases": [
+        "missing-chico"
+      ]
+    }
+  ]
+}

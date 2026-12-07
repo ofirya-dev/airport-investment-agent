@@ -206,7 +206,8 @@ alternatives (including LangGraph's checkpointer): [ADR 0011](docs/decisions/001
 
 ```bash
 make check   # ruff, ruff format --check, mypy --strict, pytest (offline, no keys)
-make eval    # needs OPENAI_API_KEY; writes docs/eval-results.md
+make eval          # needs OPENAI_API_KEY; writes docs/eval-results.md
+make eval-models   # the same cases on four models beside their BenchLM scores; docs/eval-models.md
 ```
 
 `make check` also runs in GitHub Actions on every push and pull request. Tests use recorded API
@@ -244,6 +245,12 @@ right shortfall but the August load factor instead of the annual one the case ch
 prompt now says what an unmet-demand answer must state, as it already did for rankings; the case
 then passed in three separate runs and in this one. With one run per case, a single pass or fail
 is not a measure of variance.
+
+**By model.** `make eval-models` runs the same cases on four OpenAI models and sets each result
+beside the model's public BenchLM agentic score ([docs/eval-models.md](docs/eval-models.md)):
+Astra, Sol and Terra pass 13/13 (run cost $1.30, $0.32 and $0.15); Luna, ranked 44th, passes
+12/13 and fails by answering about an airport that has no data instead of declining. The model
+choice is in [ADR 0002](docs/decisions/0002-llm-provider-and-orchestration.md).
 
 ## Scaling this up
 
