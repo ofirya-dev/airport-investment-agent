@@ -279,8 +279,8 @@ pending).
 
 ![Golden-set cases passed: our agent on four models against the same and other models alone, with and without web search](docs/images/eval-models.svg)
 
-The models alone also invent figures. Counting numbers in an answer that appear neither in our
-data nor in the question, the agent quotes 0.5 to 0.8 per answer (mostly method constants); the
+The models alone also quote figures with no source. Counting numbers in an answer that appear
+neither in our data nor in the question (lower is better), the agent quotes 0.5 to 0.8 per answer (mostly method constants); the
 open-weight models on Bedrock quote 2.8 to 23.8.
 
 ![Unsupported numbers per answer: our agent against each model alone, OpenAI and AWS Bedrock](docs/images/eval-unsupported.svg)

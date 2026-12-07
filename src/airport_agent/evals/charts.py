@@ -69,9 +69,9 @@ def _svg(width: int, height: int, title: str, body: list[str]) -> str:
     )
 
 
-def _legend(items: list[tuple[str, str]]) -> tuple[list[str], int]:
+def _legend(items: list[tuple[str, str]], y: int = 20) -> tuple[list[str], int]:
     """One legend item per line above the bars; returns the lines and the next free y."""
-    out, y = [], 20
+    out: list[str] = []
     for cls, label in items:
         out.append(f'<rect class="{cls}" x="{LABEL_W}" y="{y - 9}" width="10" height="10" rx="2"/>')
         out.append(f'<text x="{LABEL_W + 16}" y="{y}" font-size="12">{escape(label)}</text>')
@@ -209,11 +209,26 @@ def unsupported_chart(report: ModelsReport) -> str:
     the agent rows against each model alone. Lower is better."""
     rows = [r for r in ordered(report.results) if r.system in ("agent", "generic")]
     top = max((r.summary.unsupported_per_answer for r in rows), default=0.0) or 1.0
-    body, y = _legend([("agent", "Our agent on this model"), ("generic", "Model alone, no tools")])
+    heading = [
+        '<text x="16" y="24" font-size="14" font-weight="600">'
+        "Numbers with no source, per answer: lower is better</text>",
+        '<text class="muted" x="16" y="42" font-size="11">'
+        "Shorter bar = fewer figures that are in neither our data nor the question.</text>",
+    ]
+    legend, y = _legend(
+        [("agent", "Our agent on this model"), ("generic", "Model alone, no tools")], y=66
+    )
+    body = heading + legend
+    passed_x = LABEL_W + PLOT_W + 100
+    body.append(
+        f'<text class="muted" x="{passed_x}" y="{y - 4}" font-size="11" text-anchor="end">'
+        "Cases passed</text>"
+    )
+    y += 6
     previous = None
     for r in rows:
         if previous is not None and r.system != previous:
-            right = LABEL_W + PLOT_W + 50
+            right = passed_x
             body.append(f'<line class="grid" x1="12" x2="{right}" y1="{y - 5}" y2="{y - 5}"/>')
             y += 6
         previous = r.system
@@ -230,18 +245,22 @@ def unsupported_chart(report: ModelsReport) -> str:
         body.append(
             f'<text x="{LABEL_W + PLOT_W + 8}" y="{y + BAR - 1}" font-size="12">{value:.1f}</text>'
         )
+        body.append(
+            f'<text class="muted" x="{passed_x}" y="{y + BAR - 1}" font-size="12" '
+            f'text-anchor="end">{r.summary.passed}/{r.summary.cases}</text>'
+        )
         y += ROW
     notes, y = _notes(
         y + 8,
         [
-            "Numbers per answer found neither in our data nor in the question (lower is better).",
-            "Method constants the agent quotes (e.g. the 100,000 cutoff) also count.",
-            "A model that answers less quotes fewer numbers: read it next to cases passed.",
+            "The agent is not at zero because the check also counts method constants it quotes",
+            "(e.g. the 100,000 cutoff or the 85% load-factor target).",
+            "A model that declines quotes few numbers without being right: see cases passed.",
             f"{report.cases} golden cases, one run per row (docs/eval-models.md).",
         ],
     )
-    title = "Unsupported numbers per answer: our agent against models alone"
-    return _svg(LABEL_W + PLOT_W + 60, y, title, body + notes)
+    title = "Numbers with no source per answer, lower is better: our agent against models alone"
+    return _svg(passed_x + 16, y, title, body + notes)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
