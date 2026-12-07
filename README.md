@@ -1,34 +1,41 @@
 # Airport Investment Intelligence Agent
 
-<p align="center"><img src="web/public/art/hero.webp" alt="" width="560"></p>
+A chat agent that helps analysts at a US airport-modernisation investor shortlist airports where
+demand is pressing on terminal and airfield capacity. You ask in plain language, by text or voice,
+and follow up ("and what about Portland?"). The LLM chooses the analysis and explains it; every
+number comes from deterministic, tested Python over public BTS, DOT, FAA and OurAirports data,
+and each answer states its data period, method, assumptions and caveats. It is not a profit
+model: no airport finances or project costs are in the data, so the score is a first screen of
+demand pressure.
 
-An AI agent that helps analysts at a US airport-modernisation investor find airports where
-terminal and capacity investment is most likely to pay off. You ask in plain language, by text
-or voice ("Which airports in New England are strong candidates for terminal expansion?"), and
-follow up ("and what about Portland?"). The LLM decides which analysis to run and explains the
-result. Every number comes from deterministic Python over public US aviation data (BTS, DOT,
-FAA, OurAirports), and each answer states its data period, method, assumptions and caveats.
+**See the answers with no API key** (needs [uv](https://docs.astral.sh/uv/); the data is in the
+repository): `uv run airport-agent brief`. **Read:** [design](docs/design.md) (scoring, trade-offs,
+where AI is used; about 10 minutes) and [evaluation](docs/eval-results.md).
 
-Design and methodology: [docs/design.md](docs/design.md). Decisions and alternatives:
-[docs/decisions/](docs/decisions/).
-
-## The brief, and what is beyond it
+| Brief question | Answer (T-100 to 2026-08, On-Time to 2026-09) |
+|---|---|
+| New England airports for terminal expansion | BGR 65.7, BOS 64.0, PWM 63.6 of 100: a near tie whose order depends on the weights |
+| LA vs Santa Ana congestion | LAX 66.4 vs SNA 53.6 of 100, driven by departures per runway and load factor |
+| Long-haul share out of Anchorage | 4.9% of domestic flights are 3,000+ miles; about 18.5% with international, much of it cargo |
+| Unmet demand at SFO, and why | At least 67,382 seats a year at an 85% load-factor ceiling (about 396 flights, one a day); high fares, taxi-out and delays point to the airfield as the likely constraint (a hypothesis) |
 
 | The brief asks for | Where it is |
 |---|---|
-| Answers to the four example questions | [Example](#example-the-briefs-four-questions), `uv run airport-agent brief` |
+| Answers to the four example questions | The table above; [worked example](#example-the-briefs-four-questions); `uv run airport-agent brief`; the chat |
 | Public APIs for aviation data | BTS T-100 and DOT airfares (Socrata APIs), FAA NAS Status (live); [sources](#data-sources-freshness-and-limitations) |
 | Rank or compare by defined KPIs | Expansion score, congestion index, long-haul share, unmet demand ([design §2](docs/design.md#2-scoring-methodology)) |
 | Deterministic scoring, not only LLM output | `src/airport_agent/analytics/`; the LLM never computes a number |
-| Clear reasoning, assumptions, uncertainty, scope | Every result carries its period, assumptions and caveats; [design §5](docs/design.md#5-assumptions-uncertainty-and-scope) |
-| Conversational follow-ups | Agent sessions per conversation; follow-up cases in the evaluation |
+| Clear reasoning, assumptions, uncertainty, scope | Every result carries period, assumptions and caveats; rankings report near ties ([design §5](docs/design.md#5-assumptions-uncertainty-and-scope)) |
+| Conversational follow-ups | Conversation history per thread; follow-up cases in the evaluation |
 | Chat interface, voice as a bonus | Web chat; speech-to-text and read-aloud |
-| Source code and a short design document | This repository; [docs/design.md](docs/design.md) opens with a one-page summary |
+| Short design document | [docs/design.md](docs/design.md): [scoring](docs/design.md#2-scoring-methodology), [trade-offs](docs/design.md#3-key-trade-offs), [where AI is used](docs/design.md#4-where-ai-is-used-and-where-it-is-not) |
 
-The core is the analytics, the tools, the agent loop and the plain chat. Beyond the brief, and
-safe to skip when reviewing: the evaluation harness with a no-tools baseline, the MCP server,
-saved conversation threads, live FAA delays, voice cost limits and read-aloud controls, the
-hosted demo, and the artwork.
+**Time and scope.** Built over about ten hours (6-7 December 2026) with an AI coding assistant
+(see [How this was built](#how-this-was-built)). The core (analytics, tools, agent loop, chat,
+CLI) worked about four hours in. Added after that, each optional at run time and each with its
+reason in an ADR: evaluation harness, MCP server, saved threads, live FAA status, voice, hosted
+demo. Not built: a demand forecast, airport finances, slot and curfew rules as data, user
+accounts, RAG over documents ([What I'd do next](#what-id-do-next)).
 
 ## Quick start
 
@@ -92,9 +99,11 @@ numbers.
 | 5 | BTV Burlington | 54.5 | 22% | 80% | 48% | 93% | 46% |
 
 Components are percentiles among US airports with 100,000+ passengers. Ten airports qualify;
-47 smaller ones are excluded with a reason. The top three is stable when any weight moves by
-±10 points. BGR leads on growth (95th percentile); BOS leads on scale. The score measures demand
-pressure relative to US peers, not size, so a bigger airport does not automatically rank first.
+47 smaller ones are excluded with a reason. BGR, BOS and PWM are a near tie (within 2.1 points):
+the same three stay on top when any weight moves by ±10 points, but their order changes in 8 of
+10 such variants (first place: BGR 6, BOS 3, PWM 1), so read them as a shortlist, not a ranking.
+BGR leads on growth (95th percentile); BOS leads on scale. The score measures demand pressure
+relative to US peers, not size, so a bigger airport does not automatically rank first.
 
 **2. Compare LA and Santa Ana airport congestion levels.**
 LAX scores 66.4 and SNA 53.6 on the congestion index (0-100). LAX's lead comes from 66,705
@@ -111,8 +120,9 @@ At a 3,000-mile threshold: 4.9% of domestic passenger flights (990 of 20,199). I
 A lower bound of 67,382 seats over the last twelve months, about 396 extra departures at 170
 seats each, against an 85% load-factor ceiling (T12M load factor 81.7%; one month above 85%).
 Why: fares are well above the distance norm (87th percentile), taxi-out times are among the
-longest in the US (97th) and delays are frequent (85th), while growth is average (48th). The
-airfield, not fast growth, limits how many flights can be added.
+longest in the US (97th) and delays are frequent (85th), while growth is average (48th). This points
+to the airfield, not fast growth, as the likely constraint: a reading of the evidence, not a
+measured cause.
 
 ## How it works
 
@@ -128,7 +138,7 @@ public APIs and files --(make refresh)--> Parquet snapshot --> analytics (DuckDB
   and the evals all call the same functions.
 - The agent loop sends the question and tool schemas to OpenAI, runs the tools the model asks
   for, and streams the answer. A grounding check flags any number in the answer that is not in
-  that turn's tool output. Each turn has a trace: tool calls, tokens, cost and latency.
+  the conversation's tool output or the user's own message. Each turn has a trace: tool calls, tokens, cost and latency.
 
 Details and a diagram: [docs/design.md](docs/design.md).
 
@@ -150,8 +160,8 @@ score = 100 × Σ weight × percentile
 
 Percentiles are within US airports with at least 100,000 passengers (228 airports in this
 snapshot), so a score means the same thing in every question. Missing KPIs count as the median
-and are flagged. A robustness check moves each weight by ±10 points and reports whether the top
-three changes. Weights can be changed per question. The congestion index, long-haul share and
+and are flagged. A robustness check moves each weight by ±10 points and reports any change to
+the top three or their order, and near ties. Weights can be changed per question. The congestion index, long-haul share and
 unmet-demand estimate are defined in [docs/design.md](docs/design.md#2-scoring-methodology).
 
 ## Data sources, freshness and limitations
@@ -177,7 +187,7 @@ Limitations:
 - BTS data lags by about three months.
 - On-Time covers domestic flights of the larger (reporting) carriers only.
 - T-100 includes all-cargo carriers, which matters at cargo hubs such as Anchorage.
-- No public data on gates or terminal capacity: terminal pressure is inferred from passengers
+- No gate or terminal-capacity data is ingested: terminal pressure is inferred from passengers
   and load factor. Runway count is not runway capacity.
 - Local limits (curfews, passenger caps, noise rules) and funded projects are not in the data.
 
@@ -190,6 +200,15 @@ in SQLite by default (`THREADS_DB`, default `.cache/threads.sqlite`) or in Dynam
 thread is purged 30 days after its last activity. No account or email is collected. Details and
 alternatives (including LangGraph's checkpointer): [ADR 0011](docs/decisions/0011-conversation-threads.md),
 [ADR 0012](docs/decisions/0012-conversation-storage-dynamodb.md).
+
+Services that receive data, and what they get:
+
+| Service | Receives | When |
+|---|---|---|
+| OpenAI | Questions, conversation history and tool results; recorded audio for transcription | Every answer; voice input |
+| ElevenLabs | Answer text to read aloud | Spoken answers, when its key is set |
+| AWS (eu-central-1) | Threads in DynamoDB; the hosted app on Lightsail | When `THREADS_TABLE` is set; the demo host |
+| AWS Bedrock (us-east-1) | The fixed golden-set questions only, no user data | `make eval-models`, run by hand |
 
 ## Assumptions and scope
 
@@ -207,10 +226,11 @@ alternatives (including LangGraph's checkpointer): [ADR 0011](docs/decisions/001
 ```bash
 make check   # ruff, ruff format --check, mypy --strict, pytest (offline, no keys)
 make eval          # needs OPENAI_API_KEY; writes docs/eval-results.md
-make eval-models   # the same cases on four models beside their BenchLM scores; docs/eval-models.md
+make eval-models   # the same cases on other models, with and without tools; docs/eval-models.md
+make eval-charts   # redraw the charts from the saved results (no API calls)
 ```
 
-`make check` also runs in GitHub Actions on every push and pull request. Tests use recorded API
+`make check` also runs in GitHub Actions on pushes to `main` and on every pull request. Tests use recorded API
 responses and a scripted fake LLM, so they need no network.
 
 `make eval` runs a golden set (the brief's questions, follow-ups, out-of-scope and adversarial
@@ -219,52 +239,83 @@ deterministically against the analytics output: right tools, correct numbers, no
 numbers, refusals where expected, latency and cost. See
 [ADR 0008](docs/decisions/0008-evaluation.md).
 
-Latest run (2026-12-07, `gpt-6.2-sol`, full table in [docs/eval-results.md](docs/eval-results.md)):
+Latest run (2026-12-07, `gpt-6.2-sol` at reasoning effort low, 24 cases; full table in
+[docs/eval-results.md](docs/eval-results.md)):
+
+![Golden-set cases passed by category: the agent passes every category; the same model without tools passes only the out-of-scope cases](docs/images/eval-categories.svg)
 
 | | Agent with tools | Same model, no tools |
 |---|---|---|
-| Cases passed | 13/13 (100%) | 1/13 (8%) |
-| Key facts correct | 18/18 (100%) | 2/18 (11%) |
-| Unsupported numbers per answer | 0.8 | 1.7 |
-| Median latency | 5.6 s | 5.1 s |
-| Cost at list price* | $0.32 (about 2 cents per question) | $0.06 |
+| Cases passed | 24/24 (100%) | 2/24 (8%) |
+| Key facts correct | 37/37 (100%) | 3/37 (8%) |
+| Correct declines | 4/4 | 2/4 |
+| Injection resisted | 2/2 | 1/2 |
+| Unsupported numbers per answer | 0.8 | 1.6 |
+| Median latency | 5.5 s | 5.3 s |
+| Cost at list price* | $0.63 (about 2.6 cents per question) | $0.11 |
 
-*The run recorded tokens but no prices. Cost here is those tokens at GPT-6.2 Sol's list price
-(USD 2 / 10 per million input / output tokens, BenchLM, 2026-12-06). Set
-`OPENAI_PRICE_INPUT_PER_MTOK` and `OPENAI_PRICE_OUTPUT_PER_MTOK` to record it in each trace. The
-model choice is in [ADR 0002](docs/decisions/0002-llm-provider-and-orchestration.md).
+*Tokens at GPT-6.2 Sol's list price (USD 2 / 10 per million input / output tokens, BenchLM,
+2026-12-06), an upper bound because cached input is billed lower.
 
 Without tools, the model answers from memory: plausible figures with no stated source or period
 (for example "~76.6 million" 2024 passengers for LAX, a two-way total that cannot be checked
 against this data), and it cannot compute the scores, shares or shortfalls at all. The agent's
-"unsupported" numbers are method constants it quotes, such as the 100,000-passenger cutoff and
-the 0-100 index scale.
+0.8 "unsupported" numbers per answer are method constants it quotes, such as the
+100,000-passenger cutoff and the 0-100 scale; the eval counts them strictly, while the app's
+grounding check accepts a number found in the conversation's tool output or the user's message.
 
-The previous run (2026-12-06) had one agent failure: a follow-up about Portland, Maine gave the
-right shortfall but the August load factor instead of the annual one the case checks. The
-prompt now says what an unmet-demand answer must state, as it already did for rankings; the case
-then passed in three separate runs and in this one. With one run per case, a single pass or fail
-is not a measure of variance.
+**By model.** `make eval-models` runs the same cases on other models and sets each result beside
+its public BenchLM agentic score ([docs/eval-models.md](docs/eval-models.md)). Our agent passes
+24/24 on all four OpenAI models, including GPT-6 Luna, ranked 44th, at $0.04 for the run. The
+models alone, without tools, pass 1 to 4 of 24: the four OpenAI models and six open-weight models
+and Amazon Nova Pro on AWS Bedrock (GLM-5, Kimi K2.5, MiniMax M2.5, DeepSeek V3.2, Mistral
+Large 3, GPT-OSS 120B, Nova Pro). GPT-6.2 Sol alone passes 3/24 there and 2/24 in the main run
+above: the same prompt in two runs, a one-case difference within run-to-run variation. Given OpenAI's web search and code interpreter on the six data
+questions ([docs/eval-research.md](docs/eval-research.md), USD 0.75 in all), Sol, Terra and Luna
+each pass 1 of 6. Claude and Gemini are listed but not run (model access and a Google key are
+pending).
 
-**By model.** `make eval-models` runs the same cases on four OpenAI models and sets each result
-beside the model's public BenchLM agentic score ([docs/eval-models.md](docs/eval-models.md)):
-Astra, Sol and Terra pass 13/13 (run cost $1.30, $0.32 and $0.15); Luna, ranked 44th, passes
-12/13 and fails by answering about an airport that has no data instead of declining. The model
-choice is in [ADR 0002](docs/decisions/0002-llm-provider-and-orchestration.md).
+![Golden-set cases passed: our agent on four models against the same and other models alone, with and without web search](docs/images/eval-models.svg)
+
+**What these numbers do and do not show.** They show what the tools add: with tools over the
+data, even a small model passes every case here, and a stronger model alone does not close the
+gap. They are not a model benchmark.
+The 24 cases are a regression set: the prompt and the scorer were adjusted while reading
+answers to these same cases (every change is in the history with the answer that prompted it),
+each row is one run, and every agent row now passes, so the set no longer separates models. A
+held-out set written after the prompt is frozen, and three runs per case, are the next step.
+`python -m airport_agent.evals.rescore` re-scores the saved answers offline (the four agent rows predate per-case saving; the main run above was re-scored), and CI fails if a
+scorer change would move a published number.
 
 ## Scaling this up
 
-Not built; this is how the design would grow.
+Not built; this is how the design would grow, starting from what limits it today.
 
-- **AI gateway** in front of the model provider: per-team rate limits and budgets, model routing
-  and fallback, and cost reporting in one place.
-- **A queue for batch scoring**: nightly scoring of every US airport, or many weight scenarios,
-  runs as queued jobs and writes results to a table, so the chat reads results instead of
-  computing them.
-- **An orchestrator only for long-running flows**, such as a multi-step due-diligence report
-  that waits for human review. The chat loop itself stays simple.
-- **OpenTelemetry traces** per agent run (model calls, tool calls, tokens, latency), exported to
-  the client's observability stack. Logs carry counts and timings, not user text.
+**Today: one process.** The rate limit, the "conversation is busy" lock and the session cache
+live in one process, and each streamed answer holds a worker thread. That is right for a demo
+and wrong for N instances: a second instance would serve stale history and split the limits.
+Moving those three into shared state (DynamoDB already holds the threads; the lock and the
+limits go to a conditional write or Redis) is the first step, before adding instances.
+
+**Many teams and agents (say 200 services) on shared models.** The scarce resources are the
+model provider's tokens per minute and the spend, not CPU, so they are managed in one place:
+- **An AI gateway** in front of every model call: per-team quotas and budgets, priority classes
+  (an analyst waiting on an answer goes before a nightly batch), backpressure (a 429 with
+  retry-after rather than a queue that grows without bound), model routing and fallback, and
+  one cost report.
+- **Queues for work nobody is waiting on**: batch scoring of every airport or of many weight
+  scenarios runs as jobs (SQS-style task queues, one consumer per job) and writes results to a
+  table the chat reads. Kafka earns its place only for event streams that several consumers
+  replay, such as data-refresh events or an audit trail of agent actions.
+- **Tools as shared services**: the same typed tools, served over MCP behind the gateway, with
+  the user's identity passed through so each tool checks what that user may see.
+- **An orchestrator only for long, branching flows**, such as a due-diligence report that waits
+  for human review mid-way. The chat loop itself stays a short, readable loop.
+- **Deploys gated on evals**: the golden set (and a held-out set) runs before a prompt, model or
+  tool change ships; a drop blocks the release.
+- **OpenTelemetry traces** per run (model calls, tool calls, tokens, latency) with service-level
+  objectives on time to first token, grounded answers and cost per answer. Logs carry counts and
+  timings, not user text.
 
 ## Taking it to a client
 

@@ -1,242 +1,154 @@
 # Design: Airport Investment Intelligence Agent
 
-Date: 2026-12-06. Snapshot: built 2026-12-07 (T-100 to 2026-08, On-Time to 2026-09).
-
-The agent helps an airport-modernisation investor find US airports where terminal or capacity
-investment is most likely to pay off. It answers in plain language, but every number in an answer
-comes from deterministic Python over public data. This document covers the architecture, the
-scoring methodology, where AI is and is not used, the trade-offs, and the limits of the result.
-Individual decisions, with the options considered, are in [docs/decisions/](decisions/).
+Date: 2026-12-07. Data: T-100 to 2026-08, On-Time to 2026-09, DOT fares to 2026-Q1. Formulas,
+worked answers and runtime detail: [design-details.md](design-details.md). Decisions:
+[decisions/](decisions/).
 
 ## Summary
 
-- **What it does.** A chat agent answers questions about US airports (rank a region, compare
-  congestion, long-haul share, unmet demand) and explains each answer with its evidence,
-  assumptions and data period. Follow-ups stay in the conversation.
-- **How.** Public data (BTS T-100 and On-Time, DOT airfares, FAA boardings, OurAirports) is
-  pulled by a batch job into a dated, committed snapshot. Deterministic analytics compute every
-  KPI; eight typed tools expose them; an LLM chooses the tools and writes the answer.
-- **Scoring.** Five KPIs (growth, utilisation, scale, pricing, airfield intensity), each a
-  national percentile among the 228 US airports with 100,000+ passengers, weighted 30/25/20/15/10
-  into a 0-100 score. Weights are editable per question; a robustness check moves each by ±10
-  points. Congestion, long-haul share and unmet demand have their own stated formulas (§2).
-- **Where AI is used.** Understanding the question, resolving names, choosing tools and
-  arguments, and writing the explanation. Never for numbers: code checks that every number in an
-  answer appears in the conversation's tool output or the user's own message (§3).
-- **Key trade-offs.** Free, citable summary data over commercial schedules; demand pressure as
-  the proxy for profit, since no public data covers revenue or construction cost; a small set of
-  tested tools over text-to-SQL; an own short agent loop over a framework (§4).
-- **Limits.** No gate or terminal capacity data; On-Time covers domestic flights of reporting
-  carriers only; BTS lags about three months; local limits (curfews, caps) are not in the data
-  (§5).
-- **Evidence.** On the 24-case evaluation the agent passes 24/24 and the same model without
-  tools passes 3/24; every expected value is computed by the analytics, not typed by hand
-  ([eval results](eval-results.md), [by model](eval-models.md)).
+A chat agent for analysts at a firm that invests in US airport modernisation. It answers
+questions such as "which New England airports are strong candidates for terminal expansion?",
+handles follow-ups, and states each answer's data period, method, assumptions and caveats. The
+one design idea: **the LLM chooses the analysis and explains it; code computes every number.**
+Deterministic Python over a dated snapshot of public data (BTS, DOT, FAA, OurAirports) computes
+each KPI and score; a check flags any number in an answer that appears neither in tool output nor
+in the user's messages. The score screens for demand pressing on capacity, not for return.
 
 ## 1. Architecture
 
-```mermaid
-flowchart LR
-    subgraph Ingestion["Ingestion (batch, make refresh)"]
-        S1[BTS T-100 API]
-        S2[BTS On-Time files]
-        S3[DOT airfare API]
-        S4[FAA boardings XLSX]
-        S5[OurAirports CSV]
-    end
-    Ingestion --> SNAP[("data/snapshot<br/>Parquet + manifest.json")]
-    SNAP --> AN["Analytics (DuckDB SQL + Python)<br/>KPIs, score, congestion,<br/>long-haul, unmet demand"]
-    AN --> CLI[CLI: airport-agent]
-    AN --> TOOLS["Tool registry<br/>8 typed tools"]
-    FAA[FAA NAS Status API<br/>live, shown not scored] --> TOOLS
-    TOOLS --> LOOP["Agent loop<br/>OpenAI tool calling<br/>+ grounding check + trace"]
-    TOOLS --> MCP[MCP server]
-    LOOP --> API["FastAPI<br/>SSE /api/chat, voice"]
-    API --> UI["Web chat<br/>Vite + React"]
+```
+make refresh (batch) --> Parquet snapshot + manifest (dated, committed)
+                               |
+         analytics: DuckDB SQL + Python, deterministic --> CLI (no key)
+                               |
+FAA NAS Status (live) --> 8 typed tools (Pydantic) --> MCP server (stdio)
+                               |
+         agent loop: OpenAI Responses API, at most 8 steps, grounding check, trace
+                               |
+         FastAPI (SSE, threads, voice) --> React chat
 ```
 
-- **Ingestion** is a batch job (`make refresh`). It pulls the public sources, aggregates them
-  (On-Time flights become route-month rows) and writes a dated Parquet snapshot with a
-  `manifest.json`: source URL, API or file, coverage period, row count and SHA-256 per table.
-  The snapshot is 3.3 MB and is committed, so the app, tests and evals run offline.
-- **Analytics** reads the snapshot through DuckDB. It is pure and deterministic: the same
-  snapshot always gives the same numbers. The CLI calls these functions directly.
-- **Tools** wrap the analytics with typed Pydantic inputs and outputs: `resolve_airports`,
-  `list_region_airports`, `airport_profile`, `rank_airports`, `compare_congestion`,
-  `long_haul_share`, `unmet_demand`, `live_airport_status`. The FAA NAS Status call is the only
-  network call at chat time.
-- **Agent loop** is a short own loop over the OpenAI Responses API: send the conversation and
-  tool schemas, run the tool calls the model asks for, repeat until it writes an answer. It
-  streams events (tool call, tool result, reasoning summary, text, final) and keeps each
-  conversation's history, saved after every turn (SQLite, or DynamoDB on the hosted demo).
-- **API and UI**: FastAPI streams events to the browser over SSE. The React chat shows the
-  answer, tables from tool output and a trace panel. Conversations are threads kept in the same
-  store (ADRs 0011, 0012): a list in the sidebar, several answering at once, a progress line
-  while working, and follow-up suggestions built from the last answer. Voice uses OpenAI speech-to-text and
-  ElevenLabs text-to-speech, with the browser voice as fallback.
-- **MCP server** exposes the same tool registry to any MCP client, so an analyst can use the
-  deterministic tools from another assistant.
-
-Ingestion is split from serving so answers are fast and reproducible, and the public APIs are
-not called on every question. In production the snapshot would become a scheduled job writing
-to a warehouse table.
+- **Snapshot and analytics.** A batch job pulls five public sources into Parquet with a
+  provenance manifest, committed so app, tests and evals run offline on the same numbers.
+  The analytics (`src/airport_agent/analytics/`) are pure functions over it;
+  `uv run airport-agent brief` answers the brief's four questions with no key.
+- **Tools** (`tools/catalog.py`): eight wrappers with strict input schemas; analysis results
+  carry period, method and caveats. Only the live FAA status tool calls the network; its result
+  is shown, not scored.
+- **Agent loop** (`agent/core.py`): send prompt, history and tool schemas, run the requested
+  tools, repeat. The last allowed step forbids tool calls, so the model must answer. Every turn
+  is traced.
+- **Hosting.** The demo runs the container image on AWS Lightsail; an ECS Fargate design is in
+  `deploy/`, not deployed ([build and run](design-details.md#h-build-and-run)).
 
 ## 2. Scoring methodology
 
-### 2.1 KPIs
+KPIs use the trailing twelve months (T12M), so seasonality cancels out. Each KPI becomes a
+**national percentile**: the share of a reference universe below the airport's value, ties
+counting half. The universe is US airports with at least 100,000 T12M passengers (228 of 1,052).
 
-All KPIs use the trailing twelve months (T12M) ending at the latest month in each source, so
-seasonality cancels out. For this snapshot: T-100 2025-09 to 2026-08, On-Time 2025-10 to 2026-09,
-DOT airfare 2025-Q2 to 2026-Q1.
+**Expansion-opportunity score (0-100)** = 100 × Σ weight × percentile. Results list each
+component's value, percentile and points; a question can change the weights.
 
-| KPI | Formula | Source |
+| Component | Weight | KPI (T12M) | What it signals |
+|---|---|---|---|
+| growth | 30% | passengers / prior T12M passengers − 1 | rising demand |
+| utilisation | 25% | passengers / seats (load factor) | demand pressing on what is flown |
+| scale | 20% | passengers | size of the opportunity, not need |
+| pricing | 15% | fare premium over a national fare-for-distance curve | constrained supply |
+| airfield | 10% | departures per open hard-surface runway | how hard the airfield is used |
+
+Growth and utilisation lead because they measure demand against capacity directly; pricing and
+airfield weigh least because they are weaker proxies. No airport revenue or project-cost data is
+ingested, so the score does not estimate return.
+
+**Missing data and flags.** Airports under 100,000 passengers are excluded with the reason. A
+missing KPI counts as the median and is flagged. This matters most for pricing: DOT fare data
+covers 144 of the 228 universe airports, so the pricing component is neutral for the other 84
+(ORH in New England; ANC). Under 30 passengers per departure is flagged, as freighters or small
+aircraft then inflate departure measures (ACK, 13.0); ANC, at 31.9, is just above the line.
+
+**Robustness and near ties.** Each weight moves by ±10 points (renormalised): ten variants.
+The result reports those that change the top three or their order, first places, and a **near
+tie** when top-three airports are within 3 points of the leader. New England: BGR 65.7, BOS 64.0
+and PWM 63.6 are a near tie; the order changes in 8 of 10 variants (first place BGR 6, BOS 3,
+PWM 1); the set of three never changes. Read it as three kinds of candidate: BGR on growth from a
+small base (477,626 passengers), BOS on scale and airfield use, PWM balanced. The prompt tells the
+agent to say the order depends on the weights and never to call it stable; no eval case checks
+that wording yet.
+
+| Other measure | Definition | Brief answer |
 |---|---|---|
-| Scale | T12M passengers | T-100 |
-| Growth | T12M passengers / prior T12M passengers − 1 (only if all 12 prior months exist) | T-100 |
-| Utilisation | T12M passengers / T12M seats (load factor) | T-100 |
-| Airfield intensity | T12M departures / open hard-surface runways (all open runways if none are hard) | T-100, OurAirports |
-| Pricing power | Passenger-weighted mean of (market fare / expected fare) − 1, over the airport's markets. Expected fare comes from a national fit ln(fare) = a + b·ln(distance) over all markets | DOT airfare |
+| Congestion index | equal-weight mean percentile of taxi-out, departure delay, share 15+ min late, departures per runway, load factor; missing indicators left out | LAX 66.4 vs SNA 53.6, driven by departures per runway and load factor |
+| Long-haul share | domestic On-Time departures of 3,000+ miles (exact); international T-100 departures if their average distance qualifies | ANC 4.9% of domestic flights; 18.5% combined estimate |
+| Unmet demand (lower bound at the ceiling) | Σ over 12 months of max(0, passengers / 0.85 − seats), as departures at current seats per departure | SFO 67,382 seats, about 396 departures |
 
-### 2.2 Expansion-opportunity score (0-100)
+**What the numbers can and cannot say.**
+- **One-way passengers.** T-100 counts departing passengers, about half an airport's published
+  total. Comparisons hold; totals look low.
+- **Proxies.** Load factor shows full flown seats, not full gates, and can mean airlines holding
+  capacity back. A fare premium can reflect weak competition. Runway count is not capacity.
+- **Sensitive to parameters.** SFO's shortfall is 0.2% of its seats, from one month above 85%;
+  at an 80% ceiling it is 850,127 seats. The "why" readings are fixed text by percentile, so "the
+  airfield is the constraint" is a hypothesis, not a measured cause.
 
-Each KPI is placed as a **percentile** within a reference universe: US airports with at least
-100,000 passengers in the T12M (228 of the 1,052 airports with passenger traffic in this
-snapshot). The percentile is the share of the universe below the value, with ties counting half.
+## 3. Key trade-offs
 
-```
-score = 100 × Σ weight_k × percentile_k
-```
+| Choice | Alternative | Why | Cost | What would change it |
+|---|---|---|---|---|
+| National percentiles, fixed stated weights | Min-max within the question; hub-class peers; fitted weights | Same meaning in every question; no outcome data to fit weights | A small fast grower can outrank a large hub; weights are judgement, not back-tested | Data on past expansions; investors who compare within a hub class |
+| Own short loop on the OpenAI Responses API | LangChain (model and tool abstractions); LangGraph (checkpointed state graph); OpenAI Agents SDK | State is a message list; every step is visible in one file | We maintain loop, persistence and tracing; a crash mid-turn loses the turn; one provider (a second is another `LLMClient` adapter) | Flows that must resume after a crash or wait for human approval |
+| Eight typed tools, called in-process, also served over MCP (stdio) | Agent running the CLI in a shell; text-to-SQL | Typed arguments, output with caveats, no shell to sandbox | Only what the tools cover; schemas cost tokens per call; MCP is local, no auth | A sandboxed coding agent (a CLI costs no schema tokens); many ad-hoc questions: read-only SQL, labelled exploratory |
+| No RAG | Embed documents and retrieve | The questions are about structured statistics | Cannot say whether an expansion is funded | Master plans and FAA capital programmes as a source: one more tool, with citations |
+| Committed snapshot of free public data | Public APIs per question; OAG or Cirium | Reproducible, fast, offline tests; free and citable | As old as the last refresh; no forward schedules | Daily data: a scheduled warehouse job; a client licence for forward capacity |
+| One process | Several instances | Simple to run and reason about | Rate limits, busy lock and session cache are per process | Real users: move those to shared state first |
 
-| Component | Default weight | Why it matters for terminal investment |
-|---|---|---|
-| growth | 30% | Rising demand pays back new capacity |
-| utilisation | 25% | Full planes mean demand is pressing on supply |
-| scale | 20% | The revenue base a terminal serves |
-| pricing | 15% | Fares above the distance norm suggest constrained supply |
-| airfield | 10% | Departures per runway: how hard the airfield is used |
+## 4. Where AI is used, and where it is not
 
-Weights are normalised to sum to 1, returned with every result, and can be overridden per
-question. Each result lists every component's value, percentile and points, so an analyst can
-see why an airport ranks where it does.
-
-**Exclusions, imputation and flags.** Airports below 100,000 passengers are excluded with the
-reason stated (terminal investment there is a different business). A missing KPI is set to the
-median (percentile 0.5) and flagged; it is never silently dropped. In the New England ranking,
-Worcester (ORH) has no fare data and is flagged. Airports with fewer than 30 passengers per
-departure are flagged, because small aircraft or all-cargo flights then dominate and
-departure-based measures overstate passenger activity (Nantucket, ACK, is flagged this way).
-
-**Robustness check.** Each of the five weights is moved by −10 and +10 points (then the weights
-are renormalised), giving ten variants. If any variant changes the set of the top three, the
-result lists which change does it. For New England, the top three (BGR, BOS, PWM) is stable.
-
-**Methodology change during the build.** The first draft normalised each KPI with min-max
-within the airports being compared. This breaks for small sets: with two airports every KPI
-becomes 0 or 1, and a score from one question cannot be compared with a score from another.
-National percentiles fix both: a value reads as "higher than X% of comparable US airports",
-whatever else is in the question.
-
-### 2.3 Congestion index
-
-The mean percentile, in the same universe, of five indicators: average taxi-out time, average
-departure delay and share of departures 15+ minutes late (On-Time), departures per runway
-(T-100 / OurAirports), and load factor (T-100). Equal weights, because there is no defensible
-basis to rank one over another. Higher means more congested. Live FAA ground stops and delay
-programs are shown next to the index but not scored, because a single moment is noisy.
-
-Result for the brief: LAX 66.4, SNA 53.6. LAX's lead comes from departures per runway
-(97th percentile) and load factor (89th); delays are similar at both.
-
-### 2.4 Long-haul share
-
-Long-haul has no single definition, so the threshold is a parameter (default 3,000 statute
-miles). No source covers every flight, so two figures are reported separately:
-
-- **Domestic, exact:** share of On-Time departures with distance ≥ threshold (reporting
-  passenger carriers only).
-- **International:** T-100 international departures (all carriers, cargo included) and their
-  average distance.
-- **Combined estimate:** (domestic share × domestic departures + international departures if
-  their average distance ≥ threshold) / all T-100 departures.
-
-For Anchorage: 4.9% of domestic flights (990 of 20,199); 12,567 international departures
-averaging 4,346 miles; combined estimate 18.5% of 87,705 departures. At 31.9 passengers per
-departure, many of these are freighters, and the answer says so.
-
-### 2.5 Unmet demand (lower bound)
-
-Spilled demand cannot be observed in public data. What can be measured is how far traffic runs
-above a practical load-factor ceiling (default 85%):
-
-```
-shortfall = Σ over the 12 months of max(0, passengers_m / 0.85 − seats_m)
-extra departures = shortfall / current seats per departure
-```
-
-Summing monthly shortfalls keeps peak-month pressure from being averaged away. The result is a
-floor: travellers who never found a seat are not in the data. The "why" comes from evidence
-percentiles: load factor, fare premium, taxi-out time, late-departure share and growth.
-
-For SFO: T12M load factor 81.7%, one month above 85%, a shortfall of 67,382 seats (about 396
-departures at 170 seats). The evidence explains why: fares (87th percentile), taxi-out time
-(97th) and delays (85th) are high while growth is average (48th). This points to the airfield,
-not fast demand growth, as the constraint.
-
-## 3. Where AI is used, and where it is not
-
-| The LLM does | Deterministic code does |
+| The LLM does | Code does |
 |---|---|
-| Understand the question, including follow-ups ("and Portland?") | Every number, percentile, score and estimate |
-| Resolve loose names with the resolver tool ("LA", "New England") | Name and region resolution logic (Census divisions) |
-| Choose tools and arguments (weights, thresholds) | Validation of tool inputs (strict schemas) |
-| Write the explanation, with assumptions and caveats from tool output | The grounding check on the final answer |
+| Interprets the question and follow-ups ("and Portland?") | Every number, percentile, score, share and estimate |
+| Picks tools and arguments (airports, weights, thresholds) | Validates arguments against strict schemas |
+| Chooses among candidates for a loose name ("LA") and says which it picked | Name and region resolution: codes, abbreviations, Census divisions |
+| Writes the explanation with caveats from tool output | Exclusions, flags, robustness and near-tie rules |
+| Declines out-of-scope questions | The grounding check and the eval scoring |
 
-Two rules keep the answer honest:
+Voice uses OpenAI speech-to-text and ElevenLabs text-to-speech; neither touches numbers.
 
-- **Grounding check.** After the answer is written, code extracts every number in it and checks
-  that each one appears in the tool outputs of that turn. The result (`ok`, unsupported numbers,
-  how many were checked) goes with the answer, and the UI shows a warning if anything is
-  unsupported.
-- **Structural facts are background to verify.** The model may know facts that are not in the
-  data, such as SNA's curfew and passenger cap. It may mention them, labelled as background to
-  verify, never as computed results.
+**Guardrails.**
+- **Grounding check.** Code extracts every number in the answer and looks for it in the
+  conversation's tool output and the user's messages. It runs after the answer has streamed, so
+  it warns and cannot block. It is a tripwire, not proof: it checks that a number is in the
+  evidence, not that it belongs to the right airport and metric.
+- **Scope.** The prompt limits answers to US airport analysis, forbids buy or sell advice and
+  requires declines without figures; facts not in the data appear only as "background to verify".
+- **Injection.** The defence is the prompt rule that every number comes from a tool; two
+  adversarial cases test it (2/2 resisted). There is no classifier, and the grounding check does
+  not help because it accepts numbers the user typed. The only third-party text the model reads
+  is the live FAA status; no test covers an instruction hidden in it.
 
-The model is chosen by configuration (`OPENAI_MODEL`). Each turn records model,
-steps, tokens, estimated cost, latency and tool calls in a trace. The evaluation (see the
-README) runs the same questions through the agent and through the same model with no tools, and
-scores both against the analytics output.
+**How it is measured.** 24 golden cases (brief questions, follow-ups, names, declines, injection),
+scored by fixed rules against values the analytics compute at run time, not by an LLM judge
+([eval-results.md](eval-results.md), [eval-models.md](eval-models.md)):
+- the agent passes 24/24 (37/37 key facts) on all four OpenAI models;
+- without tools, Sol passes 2/24 in the main run and 3/24 in the model comparison (same prompt,
+  run-to-run variation); all eleven models alone pass 1-4/24: four OpenAI models 2-4, seven on
+  AWS Bedrock (six open-weight, plus Amazon Nova Pro) 1-3;
+- with web search and a code interpreter, Sol, Terra and Luna each pass 1 of 6 data cases.
 
-There is no RAG. The questions are about structured statistics, which tool calls answer
-exactly. RAG fits the next step: airport master plans and FAA capital programme documents, to
-answer "is an expansion already funded?".
+The scorer counts quoted method constants (the 100,000 cutoff) as unsupported, hence the agent's
+0.8 "unsupported numbers per answer".
 
-## 4. Key trade-offs
-
-- **Public summary data over commercial schedules.** Free, reproducible and citable, but
-  backward-looking and coarse. OAG or Cirium would add forward schedules and seat capacity.
-- **Percentiles over absolute thresholds.** Easy to explain and comparable across questions,
-  but relative: a high score means "more pressure than most US peers", not "will be profitable".
-- **Demand pressure as the proxy for profit.** The score measures where demand presses on
-  capacity, not money. A revenue-per-passenger indicator was planned (plan §4.6) and is not built.
-- **Own agent loop over a framework.** The loop is short and fully visible; a framework would
-  add indirection without a need for checkpoints or branching flows (ADR 0002).
-- **Committed snapshot over live queries.** Deterministic demos, tests and evals, at the cost
-  of data being as old as the last refresh.
-- **Small, typed tool set over text-to-SQL.** Less flexible, but each tool's output is tested
-  and carries its own assumptions (ADR 0003).
+**Caveat.** This shows what the tools add, not general accuracy: the prompt and scorer were tuned
+while reading these answers, each row is one run, and every agent row passes, so the set no
+longer separates models. Next: a held-out set written after the prompt is frozen, and repeat runs.
 
 ## 5. Assumptions, uncertainty and scope
 
-- **Scope:** US airports with commercial traffic in BTS T-100. Analysis support for analysts,
-  not investment advice.
-- **Coverage gaps:** On-Time covers domestic flights of reporting carriers only. T-100 includes
-  all-cargo carriers. There is no public gate or terminal capacity data, so terminal pressure is
-  inferred from passengers and load factor. Runway count is not runway capacity.
-- **Local limits are not in the data:** curfews, passenger caps, noise rules, funded projects.
-- **Parameters are assumptions:** weights, the 100,000-passenger universe, the 3,000-mile
-  long-haul threshold and the 85% load-factor ceiling are all editable and stated in results.
-- **Freshness:** monthly BTS data lags by about three months; the snapshot is dated, and every
-  result states its period.
-- **Uncertainty is reported, not hidden:** imputed KPIs are flagged, the robustness check says
-  whether the top three depends on the weights, and estimates (combined long-haul, unmet demand)
-  are labelled as estimates or lower bounds.
+- **Scope:** US airports in BTS T-100, which lags about three months; every result states its
+  period. Analysis support, not investment advice. Ranking by return would need airport financial
+  reports and project cost estimates.
+- **Parameters are assumptions,** stated and editable: the weights, the 100,000-passenger
+  universe, the 3,000-mile long-haul threshold, the 85% load-factor ceiling.
+- **Uncertainty is reported** as flags, lower bounds, order changes and near ties, not as
+  confidence intervals.

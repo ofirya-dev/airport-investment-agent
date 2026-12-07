@@ -4,7 +4,7 @@ Date: 2026-12-06. Status: accepted.
 
 ## Context
 
-The data is small after aggregation (six tables, 3.3 MB of Parquet), read-only at query time and
+The data is small after aggregation (six tables, 3.2 MB of Parquet), read-only at query time and
 refreshed in batch. The analytics need windowed sums, joins across sources, a regression for the
 fare curve and percentiles. Tests and evals must run offline on the same data.
 
