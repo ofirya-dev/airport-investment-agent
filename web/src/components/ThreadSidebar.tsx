@@ -54,7 +54,7 @@ function ThreadItem({
           role="group"
           aria-label="Confirm removing the conversation"
         >
-          <span className="flex-1 leading-4">Remove from your list? A copy is kept for 30 days for quality review.</span>
+          <span className="flex-1 leading-4">Remove from your list?</span>
           <Button size="sm" variant="destructive" className="h-6 px-2 text-[0.6875rem]" onClick={onRemove}>
             Remove
           </Button>

@@ -1,7 +1,9 @@
 # 0012. Conversation storage on the hosted demo: DynamoDB
 
-Date: 2026-12-07. Status: accepted; the AWS resources are created only with the owner's recorded
-approval (see Rollout).
+Date: 2026-12-07. Status: accepted and deployed on the demo, 2026-12-07.
+
+Approved-by: owner, 2026-12-07: "מאשר (מומלץ)" (approve, recommended), answering the request to
+create the stack (table and IAM user), create the user's access key and pass it to Lightsail.
 
 ## Context
 

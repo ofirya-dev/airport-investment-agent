@@ -62,8 +62,8 @@ Example task definition (condensed; the full file is in `deploy/`):
 - The same image runs on a laptop and in AWS, so the demo matches what reviewers can run.
 - The in-memory rate limit is per task; with more than one task it would move to the ALB/WAF or
   a shared store.
-- Conversations are in a SQLite file on the task's disk (ADR 0011), so one task until they move
-  to a shared store.
+- Conversations are in a SQLite file on the task's disk (ADR 0011) unless `THREADS_TABLE` points
+  to DynamoDB (ADR 0012), which also allows more than one task.
 
 ## The demo deployment (2026-12-06)
 
@@ -77,9 +77,13 @@ for cost (no ALB or NAT gateway, about USD 25-30 a month for ECS Express Mode) a
 - The access code, rate limits and voice budget above are on. The OpenAI and ElevenLabs keys are
   separate demo keys with spend limits, because Lightsail keeps environment variables in the
   deployment rather than in a secret store.
-- Conversations live on the container's disk and are lost on each new deployment.
+- Conversations are in DynamoDB (ADR 0012, from 2026-12-07; before that they were on the
+  container's disk and lost on each new deployment). The container reaches the table with the
+  access key of an IAM user limited to that table, passed like the other keys.
 - Teardown, which stops all billing: `aws lightsail delete-container-service --service-name
-  airport-agent --region eu-central-1`, then delete the ECR repository and revoke the demo keys.
+  airport-agent --region eu-central-1`; delete the IAM user's access key, then `aws
+  cloudformation delete-stack --stack-name airport-agent-threads --region eu-central-1` (the
+  table and the user); then delete the ECR repository and revoke the demo keys.
 
 ## What would change it
 
