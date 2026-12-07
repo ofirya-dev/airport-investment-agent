@@ -22,16 +22,16 @@ Individual decisions, with the options considered, are in [docs/decisions/](deci
   points. Congestion, long-haul share and unmet demand have their own stated formulas (§2).
 - **Where AI is used.** Understanding the question, resolving names, choosing tools and
   arguments, and writing the explanation. Never for numbers: code checks that every number in an
-  answer appears in that turn's tool output (§3).
+  answer appears in the conversation's tool output or the user's own message (§3).
 - **Key trade-offs.** Free, citable summary data over commercial schedules; demand pressure as
   the proxy for profit, since no public data covers revenue or construction cost; a small set of
   tested tools over text-to-SQL; an own short agent loop over a framework (§4).
 - **Limits.** No gate or terminal capacity data; On-Time covers domestic flights of reporting
   carriers only; BTS lags about three months; local limits (curfews, caps) are not in the data
   (§5).
-- **Evidence.** On the 13-case evaluation the agent passes 13/13 and the same model without
-  tools passes 1/13; every expected value is computed by the analytics, not typed by hand
-  ([eval results](eval-results.md)).
+- **Evidence.** On the 24-case evaluation the agent passes 24/24 and the same model without
+  tools passes 3/24; every expected value is computed by the analytics, not typed by hand
+  ([eval results](eval-results.md), [by model](eval-models.md)).
 
 ## 1. Architecture
 

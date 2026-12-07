@@ -26,7 +26,8 @@
       ],
       "environment": [
         { "name": "OPENAI_MODEL", "value": "<OPENAI_MODEL from .env.example>" },
-        { "name": "RATE_LIMIT_PER_MINUTE", "value": "20" }
+        { "name": "RATE_LIMIT_PER_MINUTE", "value": "20" },
+        { "name": "THREADS_TABLE", "value": "airport-agent-threads" }
       ],
       "secrets": [
         {

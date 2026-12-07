@@ -1,16 +1,20 @@
 # Deployment example: AWS ECS Fargate
 
-**This has not been deployed.** The files here show how the container image would run on AWS.
-No AWS resources were created for this project, and the commands below have not been run.
+**This ECS design has not been deployed**, and the commands below have not been run. The live demo
+runs the same image on a Lightsail container service, with conversations in DynamoDB
+([ADR 0010](../docs/decisions/0010-hosting.md), [ADR 0012](../docs/decisions/0012-conversation-storage-dynamodb.md)).
 Replace `<ACCOUNT_ID>`, `<REGION>` and `<IMAGE_TAG>` before using anything.
 
 | File | What it is |
 |---|---|
 | `ecs-task-definition.json` | Fargate task: 0.5 vCPU, 1 GB, port 8000, health check on `/api/health`, `awslogs` logging, secrets from SSM Parameter Store, read-only root filesystem with a writable `/tmp` |
 | `iam-execution-role-policy.json` | Policy for the execution role: read the three parameters, pull the image, write logs. Nothing else |
+| `iam-task-role-policy.json` | Policy for the task role: read and write the conversations table. Nothing else |
+| `dynamodb-threads.yaml` | CloudFormation for the conversations table (the stack the demo uses) |
 
-The **task role** (`airport-agent-task`) has no policies attached: the app calls OpenAI, ElevenLabs and the
-FAA status API over the internet and needs no AWS permissions at run time. The **execution role** is used only
+The **task role** (`airport-agent-task`) has one policy: `GetItem`, `PutItem`, `UpdateItem` and `Query` on the
+conversations table named in `THREADS_TABLE`, so conversations survive deployments. No scan, no delete. Everything
+else the app calls (OpenAI, ElevenLabs, the FAA status API) is over the internet with keys from SSM. The **execution role** is used only
 by ECS to start the task. If the parameters are encrypted with a customer-managed KMS key rather than the
 default `aws/ssm` key, add `kms:Decrypt` on that one key.
 
@@ -41,15 +45,17 @@ Use the git commit SHA as `<IMAGE_TAG>` so each running task maps to a commit.
 ## 3. Run on Fargate behind an ALB with HTTPS
 
 1. Log group `/ecs/airport-agent` with a retention period (for example 30 days).
-2. IAM roles `airport-agent-execution` (policy above, trust `ecs-tasks.amazonaws.com`) and `airport-agent-task`
-   (same trust, no policies).
-3. `aws ecs register-task-definition --cli-input-json file://deploy/ecs-task-definition.json`
-4. An Application Load Balancer in public subnets with an HTTPS listener (ACM certificate for the demo
+2. The conversations table: `aws cloudformation deploy --template-file deploy/dynamodb-threads.yaml
+   --stack-name airport-agent-threads` (its IAM user is for Lightsail, which cannot assume a role; on ECS the task role below replaces it).
+3. IAM roles `airport-agent-execution` (policy above, trust `ecs-tasks.amazonaws.com`) and `airport-agent-task`
+   (same trust, `iam-task-role-policy.json`).
+4. `aws ecs register-task-definition --cli-input-json file://deploy/ecs-task-definition.json`
+5. An Application Load Balancer in public subnets with an HTTPS listener (ACM certificate for the demo
    domain) and an HTTP listener that only redirects to HTTPS. The target group uses target type `ip`,
    port 8000, health check path `/api/health`.
-5. An ECS service with desired count 1, tasks in private subnets (outbound through a NAT gateway), and a
+6. An ECS service with desired count 1, tasks in private subnets (outbound through a NAT gateway), and a
    security group that accepts port 8000 only from the ALB's security group.
-6. Raise the ALB idle timeout (for example to 120 seconds) so streamed chat answers are not cut off.
+7. Raise the ALB idle timeout (for example to 120 seconds) so streamed chat answers are not cut off.
 
 ## Protecting a public demo
 
@@ -71,9 +77,9 @@ Use the git commit SHA as `<IMAGE_TAG>` so each running task maps to a commit.
 
 Delete in this order, so nothing keeps billing:
 
-1. Scale the ECS service to 0 and delete it; delete the cluster if it was created for this.
-2. Delete the ALB, its listeners and target group, and the ACM certificate if it was only for this.
-3. Delete the NAT gateway and release its Elastic IP (they bill by the hour).
-4. Deregister the task definition revisions, delete the ECR repository and its images.
-5. Delete the three SSM parameters, the log group and the two IAM roles.
-6. Revoke the demo's OpenAI and ElevenLabs keys.
+2. Scale the ECS service to 0 and delete it; delete the cluster if it was created for this.
+3. Delete the ALB, its listeners and target group, and the ACM certificate if it was only for this.
+4. Delete the NAT gateway and release its Elastic IP (they bill by the hour).
+5. Deregister the task definition revisions, delete the ECR repository and its images.
+6. Delete the three SSM parameters, the log group and the two IAM roles.
+7. Revoke the demo's OpenAI and ElevenLabs keys.

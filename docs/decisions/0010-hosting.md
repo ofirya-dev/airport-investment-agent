@@ -21,7 +21,8 @@ and a public URL that calls paid APIs needs protection against abuse and runaway
 ## Decision
 
 Ship a multi-stage `Dockerfile` (non-root, frontend built in, snapshot baked in) and an example
-task definition in `deploy/`. If a demo is approved, run it on ECS Fargate with:
+task definition in `deploy/` for production on ECS Fargate (not deployed; the demo runs on
+Lightsail, below). Both apply the same app-level controls:
 
 - an access code (`APP_ACCESS_CODE`, sent as `X-Access-Code`) on every route except health;
 - a per-client rate limit (`RATE_LIMIT_PER_MINUTE`, default 20) that runs before the access-code
@@ -50,7 +51,7 @@ Example task definition (condensed; the full file is in `deploy/`):
       { "name": "OPENAI_API_KEY", "valueFrom": "<ssm-parameter-arn>" },
       { "name": "APP_ACCESS_CODE", "valueFrom": "<ssm-parameter-arn>" }
     ],
-    "healthCheck": { "command": ["CMD-SHELL", "curl -f http://localhost:8000/api/health || exit 1"] },
+    "healthCheck": { "command": ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"] },
     "logConfiguration": { "logDriver": "awslogs", "options": {
       "awslogs-group": "/ecs/airport-agent", "awslogs-region": "<region>", "awslogs-stream-prefix": "app" } }
   }]
