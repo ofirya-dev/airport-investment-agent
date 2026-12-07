@@ -4,7 +4,8 @@ Each component is the airport's percentile within the reference universe (US air
 least 100k passengers a year), so 0.8 means "higher than 80% of comparable airports". The score
 is the weighted sum, scaled to 0..100. Weights are explicit, returned with every result, and
 tested for robustness: if moving any single weight by +/-10 points changes the top of the
-ranking, the result says so.
+ranking, its membership or its order, the result says so, with how often each airport comes first;
+scores within NEAR_TIE_POINTS of the leader are reported as a near tie.
 """
 
 from __future__ import annotations
@@ -74,10 +75,16 @@ class Excluded(BaseModel):
     reason: str
 
 
+NEAR_TIE_POINTS = 3.0  # score points: closer than this to the leader is effectively a tie
+
+
 class Robustness(BaseModel):
-    stable: bool
+    stable: bool  # the same top-N airports in the same order under every weight variant
     top_n: int
-    changes: list[str]  # perturbations that change the top-N set
+    changes: list[str]  # weight variants that change the top-N airports or their order
+    variants: int = 0  # weight variants tried (each weight +/-10 points)
+    leaders: dict[str, int] = {}  # airport -> variants (of `variants`) that rank it first
+    near_tie: list[str] = []  # the leader and every airport within NEAR_TIE_POINTS of it
 
 
 class Ranking(BaseModel):
@@ -130,19 +137,34 @@ def _order(candidates: list[AirportKpis], table: KpiTable, weights: dict[str, fl
 
 def _robustness(candidates: list[AirportKpis], table: KpiTable, base: Weights) -> Robustness:
     top_n = min(3, len(candidates))
-    baseline = set(_order(candidates, table, base.normalised())[:top_n])
-    changes = []
+    normalised = base.normalised()
+    baseline = _order(candidates, table, normalised)[:top_n]
+    scores = {k.airport: _score(k, table, normalised)[0] for k in candidates}
+    leader_score = scores[baseline[0]]
+    near_tie = [a for a in baseline if leader_score - scores[a] < NEAR_TIE_POINTS]
+    changes: list[str] = []
+    leaders: dict[str, int] = {}
+    variants = 0
     for name in COMPONENTS:
         for delta in (-SENSITIVITY_STEP, SENSITIVITY_STEP):
             raw = base.as_dict()
             raw[name] = max(0.0, raw[name] + delta)
             if sum(raw.values()) <= 0:
                 continue
-            perturbed = Weights(**raw).normalised()
-            top = set(_order(candidates, table, perturbed)[:top_n])
+            variants += 1
+            top = _order(candidates, table, Weights(**raw).normalised())[:top_n]
+            leaders[top[0]] = leaders.get(top[0], 0) + 1
             if top != baseline:
-                changes.append(f"{name} {delta:+.0%}: top {top_n} becomes {', '.join(sorted(top))}")
-    return Robustness(stable=not changes, top_n=top_n, changes=changes)
+                what = "becomes" if set(top) != set(baseline) else "reorders to"
+                changes.append(f"{name} {delta:+.0%}: top {top_n} {what} {', '.join(top)}")
+    return Robustness(
+        stable=not changes,
+        top_n=top_n,
+        changes=changes,
+        variants=variants,
+        leaders=dict(sorted(leaders.items(), key=lambda item: (-item[1], item[0]))),
+        near_tie=near_tie if len(near_tie) > 1 else [],
+    )
 
 
 def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None = None) -> Ranking:

@@ -71,9 +71,21 @@ def render_ranking(r: Ranking) -> str:
         lines.append(f"Excluded {len(r.excluded)}: {shown}{more}")
     robust = r.robustness
     lines.append(
-        f"Robustness: top {robust.top_n} is "
-        + ("stable under +/-10 point weight changes" if robust.stable else "sensitive to weights")
+        f"Robustness: top {robust.top_n} "
+        + (
+            "keeps its airports and order under +/-10 point weight changes"
+            if robust.stable
+            else f"changes in {len(robust.changes)} of {robust.variants} weight variants"
+        )
     )
+    if robust.leaders:
+        firsts = ", ".join(f"{a} {n}" for a, n in robust.leaders.items())
+        lines.append(f"  First place across the {robust.variants} variants: {firsts}")
+    if robust.near_tie:
+        lines.append(
+            f"  Near tie: {', '.join(robust.near_tie)} are within 3 points of the leader; "
+            "their order depends on the weights"
+        )
     lines += [f"  - {c}" for c in robust.changes]
     return "\n".join(lines)
 

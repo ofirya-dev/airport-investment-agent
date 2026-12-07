@@ -30,6 +30,10 @@ export function RankingCard({ data }: { data: Ranking }) {
   const excludedSample = data.excluded_sample ?? [];
   const excludedCount = data.excluded_count ?? excludedSample.length;
   const anyImputed = data.scores.some((s) => s.components.some((c) => c.imputed));
+  const nearTie = data.robustness.near_tie ?? [];
+  const leaders = Object.entries(data.robustness.leaders ?? {})
+    .map(([airport, n]) => `${airport} ${n}`)
+    .join(", ");
   return (
     <Card>
       <CardHeader>
@@ -40,12 +44,12 @@ export function RankingCard({ data }: { data: Ranking }) {
         {data.robustness.stable ? (
           <Badge variant="success">
             <ShieldCheck strokeWidth={STROKE.semibold} aria-hidden="true" />
-            Top {data.robustness.top_n} stable to ±10 pt weights
+            Top {data.robustness.top_n} order holds at ±10 pt weights
           </Badge>
         ) : (
           <Badge variant="warning">
             <TriangleAlert strokeWidth={STROKE.semibold} aria-hidden="true" />
-            Sensitive to weights
+            {nearTie.length > 1 ? `Near tie: ${nearTie.join(", ")}` : "Order depends on weights"}
           </Badge>
         )}
       </CardHeader>
@@ -111,9 +115,14 @@ export function RankingCard({ data }: { data: Ranking }) {
           </tbody>
         </table>
       </CardInner>
-      {(anyImputed || excludedCount > 0 || data.robustness.changes.length > 0) && (
+      {(anyImputed || excludedCount > 0 || leaders || data.robustness.changes.length > 0) && (
         <ul className="space-y-0.5 px-3 pt-2 text-xs text-muted-foreground">
           {anyImputed && <li>* unavailable, treated as the median.</li>}
+          {leaders && (
+            <li>
+              First place across {data.robustness.variants} weight variants: {leaders}
+            </li>
+          )}
           {data.robustness.changes.map((c) => (
             <li key={c}>{c}</li>
           ))}

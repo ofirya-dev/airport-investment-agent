@@ -68,3 +68,19 @@ def test_robustness_reports_weight_sensitivity(table: KpiTable) -> None:
     ranking = rank_airports(["BOS", "PVD", "PWM", "LAX", "SNA", "LGB", "ANC", "SFO"], table)
     assert ranking.robustness.top_n == 3
     assert ranking.robustness.stable == (not ranking.robustness.changes)
+
+
+def test_robustness_reports_order_changes_first_places_and_a_near_tie(table: KpiTable) -> None:
+    from airport_agent.analytics.geography import airports_in_states, region_states
+
+    states = region_states("new-england") or []
+    ranking = rank_airports(airports_in_states(states, table), table)
+    robust = ranking.robustness
+    top = [s.airport for s in ranking.scores[:3]]
+    assert not robust.stable  # the set holds, but the order moves with the weights
+    assert robust.variants == 10
+    assert sum(robust.leaders.values()) == robust.variants
+    scores = {x.airport: x.score for x in ranking.scores}
+    assert len(robust.near_tie) >= 2 and robust.near_tie == top[: len(robust.near_tie)]
+    assert all(scores[top[0]] - scores[a] < 3.0 for a in robust.near_tie)
+    assert any("reorders to" in change for change in robust.changes)

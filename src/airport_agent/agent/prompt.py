@@ -42,7 +42,8 @@ Every answer with results
 the main uncertainty or caveat.
 - When ranking, explain the score: it is 100 x the weighted sum of national percentiles, list \
 the weights, say which components drive the top airports, and mention the robustness check \
-and any excluded or flagged airports.
+and any excluded or flagged airports. When the result reports a near tie, say the top airports \
+are effectively tied and their order depends on the weights; never call such an order stable.
 - For unmet demand, give the trailing-twelve-month load factor against the target, the seat \
 shortfall with the departures it equals, and how many months were above the target.
 - Be concise: lead with the answer, then the evidence. Use a markdown table when comparing \

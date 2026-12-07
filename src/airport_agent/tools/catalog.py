@@ -482,7 +482,8 @@ TOOLS: list[Tool[Any]] = [
             "percentiles (growth 30%, utilisation 25%, scale 20%, pricing power 15%, airfield "
             "intensity 10% by default). Give airport codes, a region, or states. Returns per-"
             "airport score with each component's value, percentile and points, the weights, a "
-            "robustness check (does the top 3 change if any weight moves +/-10 points), and "
+            "robustness check (do the top 3 or their order change if any weight moves +/-10 "
+            "points; how often each airport comes first; a near tie within 3 points), and "
             "airports excluded for having under 100k passengers. Use for 'which airports are "
             "strong candidates for terminal expansion' questions."
         ),

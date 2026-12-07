@@ -38,7 +38,14 @@ export interface Ranking extends Notes {
   excluded_count: number;
   excluded_sample: { airport: string; reason: string }[];
   weights: Record<string, number>;
-  robustness: { stable: boolean; top_n: number; changes: string[] };
+  robustness: {
+    stable: boolean;
+    top_n: number;
+    changes: string[];
+    variants?: number;
+    leaders?: Record<string, number>;
+    near_tie?: string[];
+  };
 }
 
 export interface Indicator {
