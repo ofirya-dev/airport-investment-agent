@@ -43,6 +43,8 @@ class Settings:
     threads_db: str = ":memory:"
     # DynamoDB table for threads instead, on hosts with no persistent disk (THREADS_TABLE).
     threads_table: str | None = None
+    # Behind a load balancer: rate-limit by the X-Forwarded-For address it adds (TRUST_PROXY).
+    trust_proxy: bool = False
 
     @property
     def can_transcribe(self) -> bool:
@@ -68,4 +70,5 @@ class Settings:
             ),
             threads_db=str(threads_db()),
             threads_table=_env("THREADS_TABLE"),
+            trust_proxy=(_env("TRUST_PROXY") or "").lower() in ("1", "true", "yes"),
         )

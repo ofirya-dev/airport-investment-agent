@@ -186,3 +186,31 @@ def test_short_reviewer_codes_refuse_to_start() -> None:
         create_app(
             StubAgent, Settings(access_code=CODE, reviewer_access_code="short"), web_dist=None
         )
+
+
+def test_rate_limits_use_the_balancer_address_only_when_trusted(make_client: MakeClient) -> None:
+    trusted = make_client(rate_limit_per_minute=1, trust_proxy=True)
+    first = {"X-Forwarded-For": "1.1.1.1, 10.0.0.1"}
+    second = {"X-Forwarded-For": "1.1.1.1, 10.0.0.2"}
+    assert trusted.get("/api/snapshot", headers=first).status_code != 429
+    # Same forged first entry, different balancer-added last entry: a different client.
+    assert trusted.get("/api/snapshot", headers=second).status_code != 429
+    assert trusted.get("/api/snapshot", headers=first).status_code == 429
+
+    untrusted = make_client(rate_limit_per_minute=1)
+    assert untrusted.get("/api/snapshot", headers=first).status_code != 429
+    assert untrusted.get("/api/snapshot", headers=second).status_code == 429  # header ignored
+
+
+def test_security_headers_on_every_response(client: TestClient) -> None:
+    response = client.get("/api/health")
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+
+
+def test_api_docs_only_without_an_access_code(make_client: MakeClient) -> None:
+    assert make_client().get("/openapi.json").status_code == 200
+    protected = make_client(access_code=CODE)
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert protected.get(path).status_code == 404

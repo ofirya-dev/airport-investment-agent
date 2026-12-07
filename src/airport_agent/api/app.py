@@ -53,7 +53,7 @@ from fastapi import (
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from airport_agent import __version__
 from airport_agent.api.agent_port import AgentFactory, ChatAgent, default_agent_factory
@@ -101,6 +101,44 @@ class ChatRequest(_Strict):
 
 class SpeakRequest(_Strict):
     text: str = Field(min_length=1, max_length=MAX_SPEAK_CHARS)
+
+
+SECURITY_HEADERS = [
+    (b"x-content-type-options", b"nosniff"),
+    (b"x-frame-options", b"DENY"),
+    (b"referrer-policy", b"no-referrer"),
+    (b"permissions-policy", b"microphone=(self), camera=(), geolocation=()"),
+    (b"strict-transport-security", b"max-age=31536000"),
+    (
+        b"content-security-policy",
+        b"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        b"img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; "
+        b"object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    ),
+]
+
+
+class _SecurityHeaders:
+    """Adds browser security headers to every HTTP response. Pure ASGI, so streamed (SSE)
+    answers pass through unbuffered. Inline styles are allowed because React sets style
+    attributes; scripts load only from this origin."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                names = {name for name, _ in message.get("headers", [])}
+                extra = [(n, v) for n, v in SECURITY_HEADERS if n not in names]
+                message["headers"] = [*message.get("headers", []), *extra]
+            await send(message)
+
+        await self.app(scope, receive, with_headers)
 
 
 class _UploadLimit:
@@ -230,7 +268,10 @@ def create_app(
     holder = _AgentHolder(agent_factory)
     threads = open_threads(settings)
     guard = Guard(
-        settings.access_code, settings.rate_limit_per_minute, settings.reviewer_access_code
+        settings.access_code,
+        settings.rate_limit_per_minute,
+        settings.reviewer_access_code,
+        trust_proxy=settings.trust_proxy,
     )
     voice_limit = RateLimiter(settings.voice_per_minute)
     speech_budget = DailyBudget(settings.speak_chars_per_day)
@@ -238,7 +279,7 @@ def create_app(
     speech_cache = SpeechCache()
 
     def voice_rate(request: Request) -> None:
-        wait = voice_limit.check(client_key(request))
+        wait = voice_limit.check(client_key(request, settings.trust_proxy))
         if wait is not None:
             raise too_many(wait)
 
@@ -250,7 +291,16 @@ def create_app(
             headers={"Retry-After": str(budget.seconds_to_reset())},
         )
 
-    app = FastAPI(title="Airport investment agent", version=__version__)
+    # The interactive API docs describe every route; they are served only when no access code
+    # is set (local development), so a deployed instance does not publish its API map.
+    docs = not (settings.access_code or settings.reviewer_access_code)
+    app = FastAPI(
+        title="Airport investment agent",
+        version=__version__,
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
+    )
     public = APIRouter(prefix="/api")
     api = APIRouter(prefix="/api", dependencies=[Depends(guard)])
 
@@ -385,6 +435,7 @@ def create_app(
     app.add_middleware(
         _UploadLimit, path="/api/voice/transcribe", max_bytes=MAX_AUDIO_BYTES + 64 * 1024
     )
+    app.add_middleware(_SecurityHeaders)
     app.include_router(public)
     app.include_router(api)
     if web_dist is not None and (web_dist / "index.html").is_file():

@@ -91,7 +91,11 @@ class Guard:
     atomically, and a correct code gives the slot back; concurrent guesses cannot slip past."""
 
     def __init__(
-        self, access_code: str | None, per_minute: int, reviewer_code: str | None = None
+        self,
+        access_code: str | None,
+        per_minute: int,
+        reviewer_code: str | None = None,
+        trust_proxy: bool = False,
     ) -> None:
         # Each code has a label; the log records which label was used, never the code. A second
         # code lets the people reviewing the demo be given, and later lose, their own access.
@@ -107,11 +111,12 @@ class Guard:
                     f"{name} must be at least {MIN_ACCESS_CODE_CHARS} characters long."
                 )
         self.seen: set[str] = set()  # labels already logged once
+        self.trust_proxy = trust_proxy
         self.requests = RateLimiter(per_minute)
         self.failures = RateLimiter(FAILED_CODES_PER_MINUTE)
 
     def __call__(self, request: Request) -> None:
-        key = client_key(request)
+        key = client_key(request, self.trust_proxy)
         wait = self.requests.check(key)
         if wait is not None:
             raise too_many(wait)
@@ -135,6 +140,16 @@ class Guard:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Access code required.")
 
 
-def client_key(request: Request) -> str:
-    """The direct peer address. Proxy headers are not trusted, since clients can forge them."""
+def client_key(request: Request, trust_proxy: bool = False) -> str:
+    """The client's address, for rate limits.
+
+    By default the direct peer. Behind a load balancer the peer is the balancer itself, so every
+    user would share one limit: with `trust_proxy` the last X-Forwarded-For entry is used, the
+    one the balancer appended. Earlier entries are ignored because a client can forge them. Only
+    enable it when a proxy you control always sets the header (TRUST_PROXY).
+    """
+    if trust_proxy:
+        forwarded = [h.strip() for h in request.headers.get("x-forwarded-for", "").split(",")]
+        if forwarded and forwarded[-1]:
+            return forwarded[-1]
     return request.client.host if request.client else "unknown"

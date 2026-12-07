@@ -63,6 +63,9 @@ Use the git commit SHA as `<IMAGE_TAG>` so each running task maps to a commit.
   `X-Access-Code` header. Share the code only with the people who should use the demo, and change it afterwards.
   An optional `REVIEWER_ACCESS_CODE` gives reviewers their own code: each code sees only the conversations it
   started, and removing the variable ends the reviewers' access without changing the main code.
+- **Behind a load balancer** set `TRUST_PROXY=1`, so limits key on the address the balancer appends to
+  `X-Forwarded-For` (otherwise every user shares the balancer's address). Responses carry security headers
+  (CSP, frame denial, nosniff, HSTS), and the API docs are not served while an access code is set.
 - **Rate limiting.** The app limits requests per client in memory (`RATE_LIMIT_PER_MINUTE`, default 20). That
   limit is per task, so it holds while the service runs one task. For more tasks, or as a second layer, attach an
   AWS WAF web ACL to the ALB with a rate-based rule.

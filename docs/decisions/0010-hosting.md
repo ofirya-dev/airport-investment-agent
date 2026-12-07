@@ -25,6 +25,8 @@ task definition in `deploy/` for production on ECS Fargate (not deployed; the de
 Lightsail, below). Both apply the same app-level controls:
 
 - an access code (`APP_ACCESS_CODE`, sent as `X-Access-Code`) on every route except health;
+- per-client limits keyed on the load balancer's `X-Forwarded-For` entry (`TRUST_PROXY`), security
+  headers on every response, and no public API docs while an access code is set;
 - an optional second code (`REVIEWER_ACCESS_CODE`) for reviewers: each code sees only the
   conversations it started, and removing it ends their access without changing the main code;
 - a per-client rate limit (`RATE_LIMIT_PER_MINUTE`, default 20) that runs before the access-code
