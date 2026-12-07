@@ -8,7 +8,18 @@ import { STROKE, cn } from "@/lib/utils";
  * Listen controls under an answer: play or pause, restart, stop and 1x / 1.5x speed. Restart and
  * stop appear only while this answer is being read, so an idle answer shows one small button.
  */
-export function ReadAloudBar({ reader, messageId, text }: { reader: Reader; messageId: string; text: string }) {
+export function ReadAloudBar({
+  reader,
+  messageId,
+  text,
+  blocked,
+}: {
+  reader: Reader;
+  messageId: string;
+  text: string;
+  /** Why listening is unavailable right now (the microphone is in use), or undefined. */
+  blocked?: string;
+}) {
   const { state, rate } = reader;
   const mine = state.messageId === messageId;
   const status = mine ? state.status : "idle";
@@ -30,8 +41,9 @@ export function ReadAloudBar({ reader, messageId, text }: { reader: Reader; mess
         size="sm"
         className="h-7 gap-1.5 rounded-full px-2.5 text-xs"
         onClick={() => reader.toggle(messageId, text)}
-        disabled={status === "loading"}
-        aria-label={`${label} this answer`}
+        disabled={status === "loading" || (blocked !== undefined && !active)}
+        title={blocked && !active ? blocked : undefined}
+        aria-label={blocked && !active ? `${label} this answer (${blocked.toLowerCase()})` : `${label} this answer`}
       >
         {status === "loading" ? (
           <Loader2 className="size-3.5 animate-spin" strokeWidth={STROKE.medium} aria-hidden="true" />

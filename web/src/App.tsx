@@ -29,8 +29,12 @@ export default function App() {
   const readerRef = useRef(reader);
   readerRef.current = reader;
   const activeKeyRef = useRef("");
+  // One audio activity at a time: while the microphone is in use nothing is read aloud, so the
+  // recording never picks up the speaker.
+  const micBusyRef = useRef(false);
   const onAnswer = useCallback((text: string, messageId: string, threadKey: string) => {
     // Auto-read only the conversation on screen; answers in other threads wait for a click.
+    if (micBusyRef.current) return;
     if (readerRef.current.auto && threadKey === activeKeyRef.current) void readerRef.current.play(messageId, text);
   }, []);
   const threads = useThreads(onAnswer);
@@ -78,6 +82,14 @@ export default function App() {
 
   /** Ask in the open conversation (a follow-up, or the first question of a new one). */
   const send = (text: string, key?: string) => {
+    if (micBusyRef.current) {
+      setNotice(
+        mic.state === "transcribing"
+          ? "Wait for the recording to become text, check it, then send."
+          : "Finish the recording first: tap the microphone to stop, check the text, then send.",
+      );
+      return;
+    }
     if (answering && key === undefined) {
       setNotice("Wait for the answer to finish, or press stop to show it all now.");
       return;
@@ -94,6 +106,7 @@ export default function App() {
 
   const open = (key: string) => {
     reader.stop();
+    if (mic.state === "recording") mic.toggle(); // its text still lands in the composer
     setNotice(null);
     setSidebarOpen(false);
     threads.select(key);
@@ -101,6 +114,7 @@ export default function App() {
 
   const startNew = () => {
     reader.stop();
+    if (mic.state === "recording") mic.toggle();
     setNotice(null);
     setSidebarOpen(false);
     threads.startNew();
@@ -137,6 +151,8 @@ export default function App() {
     useCallback((message: string) => setNotice(message), []),
   );
   const micAvailable = mic.supported && (health?.voice.transcribe ?? false);
+  const micBusy = mic.state !== "idle";
+  micBusyRef.current = micBusy;
 
   return (
     <TooltipProvider>
@@ -242,7 +258,12 @@ export default function App() {
                     <>
                       {m.status === "done" && m.text && (
                         <div className="flex items-center gap-2">
-                          <ReadAloudBar reader={reader} messageId={m.id} text={m.text} />
+                          <ReadAloudBar
+                            reader={reader}
+                            messageId={m.id}
+                            text={m.text}
+                            blocked={micBusy ? "Finish the recording first" : undefined}
+                          />
                           <CopyButton text={m.text} />
                         </div>
                       )}
@@ -318,7 +339,10 @@ export default function App() {
                     <MicButton
                       state={mic.state}
                       onToggle={() => {
-                        if (mic.state === "idle") setNotice(null); // a new try clears the last error
+                        if (mic.state === "idle") {
+                          setNotice(null); // a new try clears the last error
+                          reader.stop(); // the microphone must not record the answer being read
+                        }
                         mic.toggle();
                       }}
                     />
