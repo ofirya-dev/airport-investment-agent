@@ -25,6 +25,7 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel
 
+from airport_agent.agent.grounding import evidence_numbers as text_numbers
 from airport_agent.analytics.kpis import KpiTable
 from airport_agent.analytics.store import Store
 from airport_agent.evals.baseline import Baseline, Prices, build_baseline
@@ -71,7 +72,11 @@ def run_agent_case(agent: AgentLike, case: Case) -> RunRecord:
                 if kind == "tool_call" and last:
                     record.tool_calls.append(str(event.name))
                 elif kind == "tool_result":
-                    record.tool_values.extend(numbers_in(getattr(event, "result", None)))
+                    result = getattr(event, "result", None)
+                    # Numbers inside the tools' text count too ("at least 100,000 passengers"),
+                    # as they do for the agent's own grounding check. Older saved runs lack them.
+                    record.tool_values.extend(numbers_in(result))
+                    record.tool_values.extend(sorted(text_numbers([result])))
                 elif kind == "final":
                     record.answer = str(event.text)
                     trace = event.trace
@@ -99,6 +104,8 @@ class Summary(BaseModel):
     cases: int
     passed: int
     pass_rate: float
+    # Stricter verdict: passed plus targeted checks and no unsupported numbers (scorer docstring).
+    strict_passed: int | None = None
     facts_expected: int
     facts_found: int
     accuracy: float | None
@@ -139,6 +146,7 @@ def summarise(system: str, results: list[Result]) -> Summary:
         cases=n,
         passed=sum(s.passed for s in scores),
         pass_rate=sum(s.passed for s in scores) / n if n else 0.0,
+        strict_passed=sum(bool(s.strict_passed) for s in scores),
         facts_expected=expected,
         facts_found=found,
         accuracy=found / expected if expected else None,

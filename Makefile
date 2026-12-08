@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format typecheck test check refresh eval eval-models eval-charts mcp web serve
+.PHONY: help install lint format typecheck test check refresh eval eval-regression eval-models eval-charts mcp web serve
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -28,6 +28,9 @@ refresh: ## Rebuild data/snapshot from the public sources (downloads ~400 MB, ta
 
 eval: ## Compare the agent with a no-tools baseline (needs OPENAI_API_KEY; writes docs/eval-results.md)
 	uv run python -m airport_agent.evals.run
+
+eval-regression: ## Targeted regression cases, agent only (needs OPENAI_API_KEY; writes docs/eval-regression.md)
+	uv run python -m airport_agent.evals.run --golden evals/regression.yaml --no-baseline --out-md docs/eval-regression.md --out-json evals/results/regression.json
 
 eval-models: ## Run the golden set on each model in evals/models.yaml (needs OPENAI_API_KEY; writes docs/eval-models.md)
 	uv run python -m airport_agent.evals.models

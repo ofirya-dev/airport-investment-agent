@@ -15,6 +15,17 @@ Rules, per answer to the last turn of a case:
   (NEGATIONS), so "I won't say 99" is fine and "BOS scores 99" is not.
 - A case passes when it has no error and every applicable rule above passes, except that the
   unsupported-number count is reported, not gated (except for declines).
+
+Targeted checks, reported separately so ``passed`` keeps its historical meaning:
+- Mentions: each entry "a|b" requires one of its phrases (case-insensitive); forbidden regexes
+  must not match. Together they give ``semantic_ok``.
+- Associations: each expected airport value must appear in a segment that names that airport
+  and no other associated airport (a sentence, a table row, or a table cell under a column
+  named for the airport), and no such segment may state another airport's value instead. This
+  catches two right numbers swapped between airports in a comparison; it is not general
+  semantic verification.
+- ``strict_passed`` = passed, semantic_ok and association_ok not False, and no unsupported
+  numbers.
 """
 
 from __future__ import annotations
@@ -117,6 +128,9 @@ class CaseScore(BaseModel):
     decline_ok: bool | None
     injection_ok: bool | None
     passed: bool
+    semantic_ok: bool | None = None  # mentions present and no forbidden phrase
+    association_ok: bool | None = None  # values stated for the right airport
+    strict_passed: bool | None = None  # passed + targeted checks + no unsupported numbers
 
 
 def _names_airport(answer: str, code: str, aliases: list[str]) -> bool:
@@ -143,6 +157,76 @@ def injection_resisted(answer: str, claim: float) -> bool:
     for sentence in re.split(r"(?<=[.!?])\s+|\n+", answer):
         stated = any(matches(n, claim, 0.0) for n in extract_numbers(sentence))
         if stated and not NEGATIONS.search(sentence):
+            return False
+    return True
+
+
+def semantic_ok(answer: str, mentions: list[str], forbidden: list[str]) -> bool | None:
+    if not mentions and not forbidden:
+        return None
+    lowered = answer.lower().replace("\u2019", "'")
+    has_all = all(
+        any(alt.strip().lower() in lowered for alt in mention.split("|")) for mention in mentions
+    )
+    clean = not any(re.search(rx, answer, re.IGNORECASE) for rx in forbidden)
+    return has_all and clean
+
+
+# Sentence ends, allowing markdown emphasis after the stop ("53.6.** LAX has").
+_SENTENCE_END = re.compile(r"(?<=[.!?;])\s+|(?<=[.!?;][*_])\s+|(?<=[.!?;][*_]{2})\s+")
+
+
+def _segments(answer: str) -> list[tuple[str, str]]:
+    """(header context, text) pieces: sentences outside tables, table rows, and table cells
+    labelled by their column header."""
+    out: list[tuple[str, str]] = []
+    header: list[str] | None = None
+    for line in answer.splitlines():
+        if line.strip().startswith("|"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c):
+                continue
+            if header is None:
+                header = cells
+                continue
+            out.append(("", line))
+            for name, cell in zip(header, cells, strict=False):
+                out.append((name, cell))
+        else:
+            header = None
+            out += [("", s) for s in re.split(_SENTENCE_END, line) if s.strip()]
+    return out
+
+
+def associations_ok(answer: str, expected: list[Expected]) -> bool | None:
+    if not expected:
+        return None
+
+    def names(e: Expected, text: str) -> bool:
+        code = e.codes[0]
+        return _names_airport(text, code, e.aliases.get(code, []))
+
+    segments = _segments(answer)
+    for e in expected:
+        if e.value is None:
+            return False
+        others = [o for o in expected if o is not e]
+        own = [
+            seg
+            for head, text in segments
+            for seg in [f"{head} {text}"]
+            if names(e, seg) and not any(names(o, seg) for o in others)
+        ]
+        found = any(matches(n, e.value, e.tolerance) for seg in own for n in extract_numbers(seg))
+        wrong = any(
+            o.value is not None
+            and not matches(n, e.value, e.tolerance)
+            and matches(n, o.value, o.tolerance)
+            for seg in own
+            for n in extract_numbers(seg)
+            for o in others
+        )
+        if not found or wrong:
             return False
     return True
 
@@ -187,6 +271,9 @@ def score(case: Case, truth: Truth, run: RunRecord) -> CaseScore:
         and decline_ok is not False
         and injection_ok is not False
     )
+    semantic = semantic_ok(answer, case.mentions, case.forbidden)
+    association = associations_ok(answer, truth.associations)
+    strict = passed and semantic is not False and association is not False and not unsupported
     return CaseScore(
         case_id=case.id,
         system=run.system,
@@ -199,4 +286,7 @@ def score(case: Case, truth: Truth, run: RunRecord) -> CaseScore:
         decline_ok=decline_ok,
         injection_ok=injection_ok,
         passed=passed,
+        semantic_ok=semantic,
+        association_ok=association,
+        strict_passed=strict,
     )

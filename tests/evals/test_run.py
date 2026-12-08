@@ -15,7 +15,7 @@ import pytest
 from airport_agent.analytics.kpis import KpiTable
 from airport_agent.analytics.long_haul import long_haul_share
 from airport_agent.evals.baseline import OpenAIBaseline, Prices
-from airport_agent.evals.golden import load_cases
+from airport_agent.evals.golden import Case, load_cases
 from airport_agent.evals.run import AgentLike, main, run_agent_case
 from airport_agent.evals.scorer import RunRecord
 
@@ -263,3 +263,17 @@ def test_research_baseline_sends_hosted_tools_and_counts_their_use() -> None:
     assert (record.web_searches, record.code_sessions) == (4, 2)
     assert responses.calls[0]["tools"] == RESEARCH_TOOLS
     assert responses.calls[0]["max_tool_calls"] == 3
+
+
+def test_numbers_inside_tool_text_are_recorded() -> None:
+    class TextAgent:
+        def run(self, session_id: str, message: str) -> Iterator[object]:
+            yield SimpleNamespace(
+                type="tool_result", result={"method": "airports with at least 100,000 passengers"}
+            )
+            trace = SimpleNamespace(input_tokens=1, output_tokens=1, cost_usd=0.0)
+            yield SimpleNamespace(type="final", text="ok", trace=trace)
+
+    case = Case(id="t", category="brief", turns=["q"])
+    record = run_agent_case(TextAgent(), case)
+    assert 100_000 in record.tool_values

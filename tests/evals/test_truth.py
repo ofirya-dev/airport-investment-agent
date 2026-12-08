@@ -12,7 +12,7 @@ from airport_agent.analytics.kpis import KpiTable
 from airport_agent.analytics.long_haul import long_haul_share
 from airport_agent.analytics.scoring import rank_airports
 from airport_agent.analytics.unmet_demand import unmet_demand
-from airport_agent.evals.golden import Case, Check, load_cases
+from airport_agent.evals.golden import REGRESSION_PATH, Case, Check, load_cases
 from airport_agent.evals.truth import GroundTruthError, case_truth, numbers_in, resolve_check
 
 
@@ -40,6 +40,16 @@ def test_every_golden_check_resolves(real_table: KpiTable) -> None:
     for case in load_cases():
         truth = case_truth(case, real_table)
         assert len(truth.expected) == len(case.checks), case.id
+
+
+def test_every_regression_case_resolves(real_table: KpiTable) -> None:
+    cases = load_cases(REGRESSION_PATH)
+    assert len(cases) == 10
+    for case in cases:
+        truth = case_truth(case, real_table)
+        assert len(truth.expected) == len(case.checks), case.id
+        assert len(truth.associations) == len(case.associations), case.id
+        assert all(a.value is not None for a in truth.associations), case.id
 
 
 def test_brief_values_match_the_analytics(real_table: KpiTable) -> None:

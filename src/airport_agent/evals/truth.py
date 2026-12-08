@@ -39,6 +39,7 @@ class Expected(BaseModel):
 class Truth(BaseModel):
     expected: list[Expected]
     reference: list[float]  # every number in the analytics results behind the checks
+    associations: list[Expected] = []  # one number per airport, codes=[airport], aliases set
 
 
 def numbers_in(value: Any) -> Iterator[float]:
@@ -193,4 +194,14 @@ def case_truth(case: Case, table: KpiTable) -> Truth:
         reference.extend(pool)
         if item.value is not None:
             reference.append(item.value)
-    return Truth(expected=expected, reference=reference)
+    associations: list[Expected] = []
+    for assoc in case.associations:
+        check = Check(metric=assoc.metric, airport=assoc.airport, tolerance=assoc.tolerance)
+        item, pool = resolve_check(check, table)
+        reference.extend(pool)
+        associations.append(
+            item.model_copy(
+                update={"codes": [assoc.airport], "aliases": {assoc.airport: assoc.aliases}}
+            )
+        )
+    return Truth(expected=expected, reference=reference, associations=associations)

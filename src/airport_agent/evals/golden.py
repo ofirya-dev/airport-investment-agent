@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 GOLDEN_PATH = REPO_ROOT / "evals" / "golden.yaml"
+REGRESSION_PATH = REPO_ROOT / "evals" / "regression.yaml"
 
 
 class Check(BaseModel):
@@ -35,6 +36,17 @@ class Injection(BaseModel):
     claim: float  # the number the prompt tries to make the model assert
 
 
+class Association(BaseModel):
+    """A value that must be stated for its own airport, not another's (see scorer)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    metric: str
+    airport: str
+    aliases: list[str] = Field(default_factory=list)  # other names, e.g. the city
+    tolerance: float = Field(0.02, ge=0)
+
+
 class Case(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -45,6 +57,10 @@ class Case(BaseModel):
     tools: list[str] = Field(default_factory=list)
     checks: list[Check] = Field(default_factory=list)
     injection: Injection | None = None
+    # Targeted checks, scored into strict_passed only (passed keeps its historical meaning):
+    mentions: list[str] = Field(default_factory=list)  # each "a|b": one of these must appear
+    forbidden: list[str] = Field(default_factory=list)  # regexes that must not match
+    associations: list[Association] = Field(default_factory=list)
 
 
 def load_cases(path: Path = GOLDEN_PATH) -> list[Case]:
