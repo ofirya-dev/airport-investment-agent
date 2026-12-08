@@ -42,7 +42,7 @@ flowchart LR
   decimals; long lists become a count plus a sample. A bad argument or a tool failure goes back
   to the model as data. FAA hub class is loaded and shown with each airport but is not used in
   the percentiles.
-- **Agent loop** (`agent/core.py`, 261 lines): parallel tool calls in one response all run
+- **Agent loop** (`agent/core.py`, 265 lines): parallel tool calls in one response all run
   before the next model step. Events streamed to the client: tool call, tool result, reasoning
   summary, text delta, final (with the grounding result and the trace), error. The trace holds
   model, steps, input and output tokens, estimated cost, latency and tool calls; one log line per

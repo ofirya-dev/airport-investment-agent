@@ -45,7 +45,7 @@ flowchart LR
   provenance manifest, committed so the app, tests and evals run offline on the same numbers.
   The analytics are pure functions over it; `uv run airport-agent brief` needs no key.
 - **Tools:** nine wrappers with strict input schemas; results carry period, method and caveats.
-- **Agent loop** (`agent/core.py`, 261 lines): send prompt, history and tool schemas, run the
+- **Agent loop** (`agent/core.py`, 265 lines): send prompt, history and tool schemas, run the
   requested tools, repeat; the last step forbids tools so the model must answer. Every turn is
   traced.
 - **Hosting:** the image runs on AWS Lightsail; an ECS Fargate design is in `deploy/`, not
@@ -193,7 +193,7 @@ Detail: [evaluation.md](evaluation.md).
 | Question | Short answer | Detail |
 |---|---|---|
 | MCP or a CLI as the agents' interface? | Both, over one tool registry: MCP for agents, the CLI for people and scripts; the in-app agent calls the tools in process. | [ADR 0009](decisions/0009-tool-exposure.md) |
-| LangChain or LangGraph? | Neither: a 261-line loop is enough for one model, nine tools and short turns. LangGraph once a flow must branch, wait for a human or resume after a crash; LangChain's main gain here, a second provider, is one adapter. | [ADR 0002](decisions/0002-llm-provider-and-orchestration.md), section 3 |
+| LangChain or LangGraph? | Neither: a 265-line loop is enough for one model, nine tools and short turns. LangGraph once a flow must branch, wait for a human or resume after a crash; LangChain's main gain here, a second provider, is one adapter. | [ADR 0002](decisions/0002-llm-provider-and-orchestration.md), section 3 |
 | RAG? | Not for numbers, which come from SQL. RAG would be one more tool over documents (master plans). | [design-details F](design-details.md#f-if-rag-were-added-not-built) |
 | Many services and agents on shared models? | Tokens and spend are scarce: an AI gateway with per-team quotas, queues for batch work, deploys gated on evals. | [design-details G](design-details.md#g-scaling-out-not-built) |
 | Which AI engineering practices are used? | Strict tool schemas, a grounding check, deterministic evals against a no-tools baseline, per-turn traces, a cacheable prompt, context trimming. | Section 4, [design-details A](design-details.md#a-data-flow-and-runtime) |
