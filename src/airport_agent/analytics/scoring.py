@@ -10,6 +10,8 @@ scores within NEAR_TIE_POINTS of the leader are reported as a near tie.
 
 from __future__ import annotations
 
+import math
+
 from pydantic import BaseModel, Field, model_validator
 
 from airport_agent.analytics.feasibility import (
@@ -33,6 +35,9 @@ COMPONENTS: dict[str, tuple[str, str]] = {
 }
 NEUTRAL_PERCENTILE = 0.5  # used, and flagged, when a KPI is unavailable for an airport
 SENSITIVITY_STEP = 0.10
+# Below this share of (normalised) weight backed by data, a score is provisional. A heuristic,
+# not a validated confidence level.
+PROVISIONAL_COVERAGE = 0.8
 
 
 class Weights(BaseModel):
@@ -76,6 +81,12 @@ class AirportScore(BaseModel):
     score: float
     components: list[Component]
     flags: list[str]
+    # Missing-data score bounds: the score if every imputed component were at the bottom (lower)
+    # or top (upper) of the universe. Not a statistical confidence interval.
+    weighted_coverage: float = 1.0  # share of normalised weight backed by data, 0..1
+    score_lower_bound: float | None = None
+    score_upper_bound: float | None = None
+    provisional: bool = False  # weighted_coverage below PROVISIONAL_COVERAGE
     # Feasibility screen beside the score (it does not change the score or the order).
     feasibility_status: FeasibilityStatus | None = None
     constraint_signals: list[str] = []  # e.g. 'airfield taxi_out_min p91 elevated'
@@ -108,6 +119,15 @@ class Ranking(BaseModel):
     period: str
     method: str
     assumptions: list[str]
+    # Top airports whose missing-data bounds overlap another top airport's, so their order is
+    # not settled by the data alone.
+    missing_data_overlap: list[str] = []
+    bounds_method: str = (
+        "Missing-data score bounds: an unavailable component is scored at the median for the "
+        "point score, and at 0 (lower) or 100 (upper) percentile for the bounds. Weighted "
+        f"coverage below {PROVISIONAL_COVERAGE:.0%} marks a score provisional. Not a "
+        "statistical confidence interval."
+    )
     feasibility_method: str = FEASIBILITY_METHOD
     profitability_note: str = PROFITABILITY_NOTE
 
@@ -133,6 +153,40 @@ def _score(
             )
         )
     return round(sum(c.points for c in components), 1), components
+
+
+def _bounds(
+    score: float, components: list[Component], weights: dict[str, float]
+) -> tuple[float, float, float]:
+    """(weighted coverage, lower bound, upper bound), rounded so the bounds contain ``score``."""
+    missing = sum(weights[c.name] for c in components if c.imputed)
+    if missing <= 0:
+        return 1.0, score, score
+    observed = sum(100 * weights[c.name] * c.percentile for c in components if not c.imputed)
+    lower = min(score, math.floor(observed * 10) / 10)
+    upper = max(score, min(100.0, math.ceil((observed + 100 * missing) * 10) / 10))
+    return round(1 - missing, 4), lower, upper
+
+
+def _overlaps(scores: list[AirportScore], top_n: int) -> list[str]:
+    top = scores[:top_n]
+    out = []
+    for s in top:
+        if s.score_lower_bound is None or s.score_upper_bound is None:
+            continue
+        for other in top:
+            if other is s or not (s.provisional or other.provisional):
+                continue
+            lo, hi = other.score_lower_bound, other.score_upper_bound
+            if (
+                lo is not None
+                and hi is not None
+                and s.score_lower_bound <= hi
+                and lo <= (s.score_upper_bound)
+            ):
+                out.append(s.airport)
+                break
+    return out
 
 
 def _flags(kpis: AirportKpis, components: list[Component]) -> list[str]:
@@ -214,8 +268,10 @@ def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None 
         scored.append((score, kpis, components))
     scored.sort(key=lambda s: (-s[0], s[1].airport))
 
-    return Ranking(
-        scores=[
+    scores = []
+    for i, (score, kpis, components) in enumerate(scored, start=1):
+        coverage, lower, upper = _bounds(score, components, normalised)
+        scores.append(
             AirportScore(
                 rank=i,
                 airport=kpis.airport,
@@ -229,10 +285,17 @@ def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None 
                 constraint_signals=[x.summary() for x in feasibility[kpis.airport].signals],
                 investment_implication=feasibility[kpis.airport].implication,
                 required_due_diligence=feasibility[kpis.airport].due_diligence,
+                weighted_coverage=coverage,
+                score_lower_bound=lower,
+                score_upper_bound=upper,
+                provisional=coverage < PROVISIONAL_COVERAGE,
             )
-            for i, (score, kpis, components) in enumerate(scored, start=1)
-        ],
+        )
+
+    return Ranking(
+        scores=scores,
         excluded=excluded,
+        missing_data_overlap=_overlaps(scores, min(3, len(scores))),
         weights={k: round(v, 4) for k, v in normalised.items()},
         robustness=_robustness(candidates, table, weights)
         if candidates

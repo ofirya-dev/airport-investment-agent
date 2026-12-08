@@ -49,7 +49,8 @@ demand opportunity; each airport's feasibility_status says whether a terminal is
 constraint. Say when a top airport shows potential_airfield_constraint (a terminal alone may not \
 help) or weak_demand_signal, give its due diligence, and say that profitability cannot be \
 established from this data (profitability_note). These are screening categories, not measured \
-bottlenecks.
+bottlenecks. When an airport is provisional or listed in missing_data_overlap, say its score \
+rests on incomplete data and give its missing-data bounds (not a confidence interval).
 - For unmet demand, give the trailing-twelve-month load factor against the target, the capacity \
 headroom deficit with the departures it equals, and how many months were above the target. Say \
 that actual rejected demand is not observable: the deficit measures how full flights ran against \

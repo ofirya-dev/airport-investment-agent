@@ -65,6 +65,17 @@ def render_ranking(r: Ranking) -> str:
     for s in r.scores:
         for flag in s.flags:
             lines.append(f"Note {s.airport}: {flag}")
+    for s in r.scores:
+        if s.weighted_coverage < 1:
+            lines.append(
+                f"Bounds {s.airport}: {s.score_lower_bound:.1f}-{s.score_upper_bound:.1f} "
+                f"(weighted coverage {s.weighted_coverage:.0%}"
+                + (", provisional)" if s.provisional else ")")
+            )
+    if r.missing_data_overlap:
+        lines.append(
+            f"Missing data leaves the order of {', '.join(r.missing_data_overlap)} unsettled"
+        )
     lines.append("Feasibility screen (beside the score, not part of it):")
     for s in r.scores:
         if s.feasibility_status is not None:
