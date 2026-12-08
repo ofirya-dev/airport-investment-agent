@@ -64,3 +64,58 @@ def test_unmet_demand_is_zero_when_planes_have_room(table: KpiTable) -> None:
     assert result is not None
     assert result.seat_shortfall_t12m == 0
     assert result.extra_departures_t12m == 0
+
+
+def test_headroom_deficit_is_not_rejected_demand(table: KpiTable) -> None:
+    # Every observed passenger flew, yet the deficit is positive: it measures how full flights
+    # ran against the target, so the result must not present it as travellers turned away.
+    result = unmet_demand("SFO", table)
+    assert result is not None
+    assert result.seat_shortfall_t12m > 0
+    assert all(m.passengers <= m.seats for m in result.months)
+    assert "not rejected demand" in result.measure
+    text = " ".join(result.caveats + result.assumptions).lower()
+    assert "rejected demand is unknown" in text
+    assert "not a lower bound of rejected demand" in text
+    assert "is a lower bound" not in text.replace("not a lower bound", "")
+
+
+def test_no_deficit_when_the_target_equals_the_fullest_month(table: KpiTable) -> None:
+    fullest = max(2_300_000 / 2_400_000, 2_000_000 / 2_400_000)
+    result = unmet_demand("SFO", table, target_load_factor=fullest)
+    assert result is not None
+    assert result.months_above_target == 0
+    assert result.seat_shortfall_t12m == 0
+
+
+def test_a_lower_target_raises_the_deficit(table: KpiTable) -> None:
+    deficits = [unmet_demand("SFO", table, t) for t in (0.95, 0.85, 0.80)]
+    values = [d.seat_shortfall_t12m for d in deficits if d is not None]
+    assert values == sorted(values) and values[0] < values[-1]
+    # At 80% every month (83% normal, 96% peak) is above the target.
+    assert deficits[-1] is not None and deficits[-1].months_above_target == 12
+
+
+def test_deficit_sums_months_rather_than_averaging_the_year(table: KpiTable) -> None:
+    result = unmet_demand("SFO", table, 0.85)
+    assert result is not None
+    passengers = sum(m.passengers for m in result.months)
+    seats = sum(m.seats for m in result.months)
+    annual = max(0, round(passengers / 0.85 - seats))
+    assert result.seat_shortfall_t12m > annual  # quiet months do not offset the peak
+
+
+def test_missing_months_are_reported_not_counted_as_zero(
+    table: KpiTable, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    query = table.store.query
+
+    def first_nine(sql: str, params: list[object] | None = None) -> list[dict[str, object]]:
+        rows = query(sql, params)
+        return rows[:9] if "t100_airport_month" in sql else rows
+
+    monkeypatch.setattr(table.store, "query", first_nine)
+    result = unmet_demand("SFO", table)
+    assert result is not None
+    assert result.months_covered == 9
+    assert any("9 of 12 months" in c and "unknown, not zero" in c for c in result.caveats)

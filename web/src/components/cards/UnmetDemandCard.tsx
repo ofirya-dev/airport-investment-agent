@@ -29,13 +29,13 @@ export function UnmetDemandCard({ data }: { data: UnmetDemand }) {
           <CardTitle>
             Unmet demand at {data.airport} <span className="font-normal text-muted-foreground">{data.name}</span>
           </CardTitle>
-          <CardDescription>Monthly load factor against a {pct(data.target_load_factor, 0)} practical ceiling</CardDescription>
+          <CardDescription>Monthly load factor against an assumed {pct(data.target_load_factor, 0)} target. Rejected demand is not observable</CardDescription>
         </div>
       </CardHeader>
       <div className="grid grid-cols-3 gap-1.5 pb-1.5">
         {[
-          ["Seat shortfall (lower bound)", num(data.seat_shortfall_t12m), "seats, trailing 12 months"],
-          ["Extra departures", num(data.extra_departures_t12m), `at ${num(data.seats_per_departure)} seats each`],
+          ["Headroom deficit", num(data.seat_shortfall_t12m), "seats above target, trailing 12 months"],
+          ["Equivalent departures", num(data.extra_departures_t12m), `at ${num(data.seats_per_departure)} seats each`],
           ["Load factor T12M", pct(data.load_factor_t12m), `${data.months_above_target} of ${data.months.length} months above target`],
         ].map(([k, v, hint]) => (
           <div key={k} className="rounded-[14px] border border-border bg-card px-3.5 py-2.5">

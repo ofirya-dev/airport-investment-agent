@@ -1,11 +1,16 @@
-"""Unmet demand: a lower-bound estimate of the capacity an airport is short of, with evidence.
+"""Unmet demand question: a capacity-headroom proxy, with the evidence around it.
 
-Spilled demand (travellers who wanted a seat and did not get one) cannot be observed in public
-data. What can be measured is how far traffic runs above a practical load-factor ceiling. For each
-month, seats needed to carry that month's passengers at the target load factor are compared with
-seats flown; the shortfalls are summed over the trailing twelve months, so peak-season pressure
-is not averaged away by quiet months. The result is a floor: real unmet demand also includes
-travellers who never appear in the data because there was no seat to book.
+Rejected demand (travellers who wanted a seat and did not get one) cannot be observed in public
+data, so it is not estimated here. What can be measured is capacity headroom: for each month, the
+seats needed to carry that month's passengers at an assumed target load factor are compared with
+seats flown, and the positive deficits are summed over the trailing twelve months, so
+peak-season pressure is not averaged away by quiet months.
+
+A positive headroom deficit says flights ran fuller than the target; it does not say anyone was
+turned away. Every passenger who wanted a seat may have got one. It is neither an estimate nor a
+lower bound of rejected demand. ``seat_shortfall_t12m`` and ``extra_departures_t12m`` keep their
+names for compatibility; read them as the headroom deficit and the departures that would restore
+the target load factor at current seats per departure.
 """
 
 from __future__ import annotations
@@ -33,6 +38,12 @@ class Evidence(BaseModel):
     reading: str
 
 
+MEASURE = (
+    "capacity headroom deficit: seats needed to carry observed passengers at the target load "
+    "factor, minus seats flown, summed over months above the target; not rejected demand"
+)
+
+
 class UnmetDemand(BaseModel):
     airport: str
     name: str
@@ -43,6 +54,8 @@ class UnmetDemand(BaseModel):
     extra_departures_t12m: int | None
     seats_per_departure: float | None
     months: list[MonthLoad]
+    months_covered: int = 12  # months with seat data in the window; missing months are unknown
+    measure: str = MEASURE
     evidence: list[Evidence]
     period: str
     assumptions: list[str]
@@ -118,8 +131,9 @@ def unmet_demand(
             percentile=table.percentile("taxi_out_min", kpis.taxi_out_min),
             reading=_reading(
                 table.percentile("taxi_out_min", kpis.taxi_out_min),
-                "long runway queues: the airfield limits how many flights can be added",
-                "short runway queues: airfield has headroom",
+                "long taxi-out times: a possible airfield constraint, "
+                "not proof of runway saturation",
+                "short taxi-out times: no sign of an airfield constraint in this measure",
             ),
         ),
         Evidence(
@@ -129,7 +143,8 @@ def unmet_demand(
             percentile=table.percentile("delayed_15_share", kpis.delayed_15_share),
             reading=_reading(
                 table.percentile("delayed_15_share", kpis.delayed_15_share),
-                "frequent delays: schedule is operating close to its limits",
+                "frequent delays: consistent with a schedule near its limits; "
+                "causes are not identified",
                 "few delays",
             ),
         ),
@@ -157,14 +172,27 @@ def unmet_demand(
         months=months,
         evidence=evidence,
         period=f"T-100 {table.t12m_label}; On-Time {table.ontime_label}",
+        months_covered=len(months),
         assumptions=[
-            f"A load factor of {target_load_factor:.0%} is treated as the practical ceiling; "
-            "above it, travellers start being turned away or priced out.",
-            "Extra departures use the airport's current average seats per departure.",
+            f"A load factor of {target_load_factor:.0%} is an assumed target, not a measured "
+            "ceiling: flights above it are counted as capacity pressure.",
+            "Equivalent departures use the airport's current average seats per departure.",
         ],
         caveats=[
-            "This is a lower bound, not a forecast: demand that never found a seat is invisible.",
+            "Actual rejected demand is unknown: the headroom deficit measures how full flights ran "
+            "against the target, not travellers turned away. It is not a lower bound of rejected "
+            "demand, and adding the equivalent departures would not necessarily add passengers.",
+            "High fares, long taxi-out times and delays are consistent with constrained supply but "
+            "do not establish which constraint (gates, runways, airline choices) binds.",
             "All-cargo flights carry no seats, so they do not distort the load factor, but they "
             "do inflate departure counts.",
+            *(
+                [
+                    f"Only {len(months)} of 12 months have seat data; missing months are unknown, "
+                    "not zero, so the deficit covers the reported months only."
+                ]
+                if len(months) < 12
+                else []
+            ),
         ],
     )

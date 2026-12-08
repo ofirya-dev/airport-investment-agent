@@ -367,9 +367,7 @@ class UnmetDemandInput(BaseModel):
         None,
         ge=0.5,
         le=1.0,
-        description=(
-            f"Practical load-factor ceiling, 0.5-1.0; null = {DEFAULT_TARGET_LOAD_FACTOR}."
-        ),
+        description=(f"Assumed target load factor, 0.5-1.0; null = {DEFAULT_TARGET_LOAD_FACTOR}."),
     )
 
 
@@ -515,10 +513,12 @@ TOOLS: list[Tool[Any]] = [
     Tool(
         name="unmet_demand",
         description=(
-            "Lower-bound unmet demand at one airport: monthly seat shortfall against a target "
-            "load factor (default 85%), summed over twelve months and converted to extra "
-            "departures, plus evidence for why (load factor, fare premium, taxi-out, delays, "
-            "growth as national percentiles). Use for 'unmet demand at X and why'."
+            "Capacity pressure at one airport, the measurable proxy for 'unmet demand': the "
+            "capacity headroom deficit (seats needed to carry observed passengers at a target "
+            "load factor, default 85%, minus seats flown, summed over twelve months) and the "
+            "equivalent departures, plus evidence (load factor, fare premium, taxi-out, delays, "
+            "growth as national percentiles). Rejected demand itself is not observable. Use for "
+            "'unmet demand at X and why'."
         ),
         input_model=UnmetDemandInput,
         handler=_unmet,

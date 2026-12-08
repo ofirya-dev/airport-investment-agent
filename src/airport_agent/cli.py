@@ -124,11 +124,11 @@ def render_long_haul(r: LongHaulShare) -> str:
 
 def render_unmet(r: UnmetDemand) -> str:
     lines = [
-        f"Unmet demand at {r.airport} {r.name} ({r.period})",
+        f"Capacity pressure (unmet-demand proxy) at {r.airport} {r.name} ({r.period})",
         f"  T12M load factor {_pct(r.load_factor_t12m)} vs target {_pct(r.target_load_factor, 0)}; "
         f"{r.months_above_target} of {len(r.months)} months above target",
-        f"  Seat shortfall (lower bound): {r.seat_shortfall_t12m:,} seats "
-        f"= about {r.extra_departures_t12m or 0:,} departures at "
+        f"  Capacity headroom deficit: {r.seat_shortfall_t12m:,} seats "
+        f"= about {r.extra_departures_t12m or 0:,} equivalent departures at "
         f"{_num(r.seats_per_departure, 0)} seats each",
         "  Evidence:",
     ]
@@ -186,7 +186,9 @@ def build_parser() -> argparse.ArgumentParser:
     long_haul.add_argument("airport")
     long_haul.add_argument("--threshold", type=int, default=DEFAULT_THRESHOLD_MI)
 
-    unmet = sub.add_parser("unmet-demand", help="lower-bound unmet demand with evidence")
+    unmet = sub.add_parser(
+        "unmet-demand", help="capacity headroom deficit (unmet-demand proxy) with evidence"
+    )
     unmet.add_argument("airport")
     unmet.add_argument("--target-load-factor", type=float, default=DEFAULT_TARGET_LOAD_FACTOR)
 

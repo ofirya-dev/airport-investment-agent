@@ -72,8 +72,9 @@ const TERMS = {
   ),
   unmet: (
     <InfoTip term="Unmet demand">
-      A lower bound: the extra seats needed in months when flights ran fuller than an 85% load
-      factor. Travellers who never found a seat are not in public data.
+      Measured as capacity pressure: the extra seats needed in months when flights ran fuller than
+      an assumed 85% load factor. Travellers turned away are not in public data, so this is a proxy,
+      not a count or a lower bound of rejected demand.
     </InfoTip>
   ),
 } satisfies Record<string, ReactNode>;

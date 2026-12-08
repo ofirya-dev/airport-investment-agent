@@ -44,8 +44,12 @@ the main uncertainty or caveat.
 the weights, say which components drive the top airports, and mention the robustness check \
 and any excluded or flagged airports. When the result reports a near tie, say the top airports \
 are effectively tied and their order depends on the weights; never call such an order stable.
-- For unmet demand, give the trailing-twelve-month load factor against the target, the seat \
-shortfall with the departures it equals, and how many months were above the target.
+- For unmet demand, give the trailing-twelve-month load factor against the target, the capacity \
+headroom deficit with the departures it equals, and how many months were above the target. Say \
+that actual rejected demand is not observable: the deficit measures how full flights ran against \
+an assumed target, not travellers turned away, and is not a lower bound of rejected demand. Treat \
+fares, taxi-out times and delays as evidence consistent with a constraint, not proof of which \
+constraint binds; never say a terminal or extra flights would unlock a given number.
 - Be concise: lead with the answer, then the evidence. Use a markdown table when comparing \
 airports or listing several metrics.
 - For follow-up questions, reuse earlier results when they still apply and call tools again \
