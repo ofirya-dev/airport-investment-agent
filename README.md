@@ -11,7 +11,7 @@ demand pressure.
 **See the answers with no API key** (needs [uv](https://docs.astral.sh/uv/); the data is in the
 repository): `uv run airport-agent brief`.
 
-**Read next:** [design](docs/design.md) (about 10 minutes) · [setup](docs/setup.md) ·
+**Read next:** [design](docs/design.md) (about 7 minutes) · [setup](docs/setup.md) ·
 [evaluation](docs/evaluation.md) · [data and privacy](docs/data.md) ·
 [decisions (ADRs)](docs/decisions/)
 
@@ -178,6 +178,7 @@ Other CLI commands, Docker, MCP and the project layout: [docs/setup.md](docs/set
 | Taking it to a client | [design-details I](docs/design-details.md#i-taking-it-to-a-client) |
 | What I'd do next | [design-details J](docs/design-details.md#j-what-id-do-next) |
 | Decisions, with the alternatives rejected | [docs/decisions/](docs/decisions/) |
+| Changes since the 2026-12-07 version | [docs/releases/v2.md](docs/releases/v2.md) |
 
 ## How this was built
 

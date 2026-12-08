@@ -123,6 +123,52 @@ airports being compared. With two airports every KPI becomes 0 or 1, and a score
 question cannot be compared with a score from another. A national percentile reads as "higher
 than X% of comparable US airports" whatever else is in the question.
 
+## B2. Score details: missing data, robustness, feasibility
+
+**Missing data and flags.** Airports under 100,000 passengers are excluded with the reason. A
+missing KPI counts as the median and is flagged, and the result gives **missing-data score
+bounds** (the score with the missing components at the 0th and 100th percentile) and the
+weighted evidence coverage; under 80% coverage the score is marked provisional. The bounds show
+how much a gap could move the score; they are not a confidence interval. This matters most for pricing: DOT fare data
+covers 144 of the 228 universe airports, so the pricing component is neutral for the other 84
+(ORH in New England; ANC). Under 30 passengers per departure is flagged, as freighters or small
+aircraft then inflate departure measures (ACK, 13.0); ANC, at 31.9, is just above the line.
+
+**Robustness and near ties.** Each weight moves by ±10 points (renormalised): ten variants.
+The result reports those that change the top three or their order, first places, and a **near
+tie** when top-three airports are within 3 points of the leader. New England: BGR 65.7, BOS 64.0
+and PWM 63.6 are a near tie; the order changes in 8 of 10 variants (first place BGR 6, BOS 3,
+PWM 1); the set of three never changes. Read it as three kinds of candidate: BGR on growth from a
+small base (477,626 passengers), BOS on scale and airfield use, PWM balanced. The prompt tells the
+agent to say the order depends on the weights and never to call it stable; no eval case checks
+that wording yet.
+
+**Feasibility screen, beside the score.** The score measures demand opportunity, and a busy
+airfield raises it; but where runways or slots bind, a terminal alone may not help. Rather than
+change the score, each ranked airport gets a screening status from the same percentiles:
+*potential_airfield_constraint* (high demand, at least two of taxi-out, delays and departures
+per runway at or above the 75th percentile), *investigate_terminal_expansion* (high demand
+without that), *weak_demand_signal* (load factor below the 75th percentile and not both growth
+and fare premium high) or *insufficient_evidence* (fewer than two airfield signals, or no load
+factor). The thresholds are uncalibrated and stated with every result; missing data never reads
+as favourable. New England: PWM, BDL and BTV are candidates for terminal due diligence, BOS has a
+potential airfield constraint, and BGR's lead rests on growth while its load factor (72nd
+percentile) is under the demand threshold. Keeping the score unchanged keeps rankings
+comparable with earlier answers; the screen says what to check next. Neither estimates return:
+capex, revenue capture and terminal capacity are not in the data.
+
+**What the numbers can and cannot say.**
+- **One-way passengers.** T-100 counts departing passengers, about half an airport's published
+  total. Comparisons hold; totals look low.
+- **Proxies.** Load factor shows full flown seats, not full gates, and can mean airlines holding
+  capacity back. A fare premium can reflect weak competition. Runway count is not capacity.
+- **Rejected demand is not observable.** The headroom deficit says flights ran fuller than an
+  assumed target load factor, not that travellers were turned away; every passenger may have
+  flown. It is a proxy, not an estimate or a lower bound of rejected demand.
+- **Sensitive to parameters.** SFO's deficit is 0.2% of its seats, from one month above 85%;
+  at an 80% target it is 850,127 seats. The "why" readings are fixed text by percentile, so "the
+  airfield is the constraint" is a hypothesis, not a measured cause.
+
 ## C. The brief's four questions, worked
 
 **1. New England, terminal expansion.** Ten airports qualify; 47 smaller ones are excluded with

@@ -41,21 +41,15 @@ flowchart LR
     MCPC --> MCPS --> TOOLS
 ```
 
-
-- **Snapshot and analytics.** A batch job pulls five public sources into Parquet with a
-  provenance manifest, committed so app, tests and evals run offline on the same numbers.
-  The analytics (`src/airport_agent/analytics/`) are pure functions over it;
-  `uv run airport-agent brief` answers the brief's four questions with no key.
-- **Tools** (`tools/catalog.py`): eight wrappers with strict input schemas; analysis results
-  carry period, method and caveats. Only the live FAA status tool calls the network; its result
-  is shown, not scored.
-- **Agent loop** (`agent/core.py`): send prompt, history and tool schemas, run the requested
-  tools, repeat. The last allowed step forbids tool calls, so the model must answer. Every turn
-  is traced.
-- **Hosting.** The demo runs the container image on AWS Lightsail; an ECS Fargate design is in
-  `deploy/`, not deployed. Services, data stores and secrets of the running demo:
-  [deployed demo](design-details.md#a2-deployed-demo-services-and-data-stores); build and run:
-  [H](design-details.md#h-build-and-run).
+- **Snapshot and analytics.** A batch job writes five public sources to Parquet with a
+  provenance manifest, committed so the app, tests and evals run offline on the same numbers.
+  The analytics are pure functions over it; `uv run airport-agent brief` needs no key.
+- **Tools:** eight wrappers with strict input schemas; results carry period, method and caveats.
+- **Agent loop** (`agent/core.py`, 261 lines): send prompt, history and tool schemas, run the
+  requested tools, repeat; the last step forbids tools so the model must answer. Every turn is
+  traced.
+- **Hosting:** the image runs on AWS Lightsail; an ECS Fargate design is in `deploy/`, not
+  deployed ([design-details A2](design-details.md#a2-deployed-demo-services-and-data-stores)).
 
 ## 2. Scoring methodology
 
@@ -78,37 +72,17 @@ Growth and utilisation lead because they measure demand against capacity directl
 airfield weigh least because they are weaker proxies. No airport revenue or project-cost data is
 ingested, so the score does not estimate return.
 
-**Missing data and flags.** Airports under 100,000 passengers are excluded with the reason. A
-missing KPI counts as the median and is flagged, and the result gives **missing-data score
-bounds** (the score with the missing components at the 0th and 100th percentile) and the
-weighted evidence coverage; under 80% coverage the score is marked provisional. The bounds show
-how much a gap could move the score; they are not a confidence interval. This matters most for pricing: DOT fare data
-covers 144 of the 228 universe airports, so the pricing component is neutral for the other 84
-(ORH in New England; ANC). Under 30 passengers per departure is flagged, as freighters or small
-aircraft then inflate departure measures (ACK, 13.0); ANC, at 31.9, is just above the line.
-
-**Robustness and near ties.** Each weight moves by ±10 points (renormalised): ten variants.
-The result reports those that change the top three or their order, first places, and a **near
-tie** when top-three airports are within 3 points of the leader. New England: BGR 65.7, BOS 64.0
-and PWM 63.6 are a near tie; the order changes in 8 of 10 variants (first place BGR 6, BOS 3,
-PWM 1); the set of three never changes. Read it as three kinds of candidate: BGR on growth from a
-small base (477,626 passengers), BOS on scale and airfield use, PWM balanced. The prompt tells the
-agent to say the order depends on the weights and never to call it stable; no eval case checks
-that wording yet.
-
-**Feasibility screen, beside the score.** The score measures demand opportunity, and a busy
-airfield raises it; but where runways or slots bind, a terminal alone may not help. Rather than
-change the score, each ranked airport gets a screening status from the same percentiles:
-*potential_airfield_constraint* (high demand, at least two of taxi-out, delays and departures
-per runway at or above the 75th percentile), *investigate_terminal_expansion* (high demand
-without that), *weak_demand_signal* (load factor below the 75th percentile and not both growth
-and fare premium high) or *insufficient_evidence* (fewer than two airfield signals, or no load
-factor). The thresholds are uncalibrated and stated with every result; missing data never reads
-as favourable. New England: PWM, BDL and BTV are candidates for terminal due diligence, BOS has a
-potential airfield constraint, and BGR's lead rests on growth while its load factor (72nd
-percentile) is under the demand threshold. Keeping the score unchanged keeps rankings
-comparable with earlier answers; the screen says what to check next. Neither estimates return:
-capex, revenue capture and terminal capacity are not in the data.
+**Uncertainty and feasibility,** in brief (full rules and New England figures in
+[design-details B2](design-details.md#b2-score-details-missing-data-robustness-feasibility)):
+- A missing KPI counts as the median and is flagged; the result gives the score with that
+  component at 0 and 100 (bounds, not a confidence interval) and is marked provisional under
+  80% weighted coverage. Fares cover 144 of the 228 universe airports.
+- Each weight moves ±10 points; the result reports order changes and near ties (within 3
+  points). New England's BGR, BOS and PWM are a near tie: read them as a shortlist.
+- A feasibility screen sits beside the score and does not change it: high demand with an
+  elevated airfield (taxi-out, delays, departures per runway) reads as a potential airfield
+  constraint, where a terminal alone may not help; high demand without it, as a candidate for
+  terminal due diligence. Thresholds are stated and uncalibrated.
 
 | Other measure | Definition | Brief answer |
 |---|---|---|
@@ -116,17 +90,10 @@ capex, revenue capture and terminal capacity are not in the data.
 | Long-haul share | domestic On-Time departures of 3,000+ miles (exact); international T-100 departures if their average distance qualifies | ANC 4.9% of domestic flights; 18.5% combined estimate |
 | Unmet demand (proxy: capacity headroom deficit) | Σ over 12 months of max(0, passengers / 0.85 − seats), as equivalent departures at current seats per departure | SFO 67,382 seats, about 396 departures |
 
-**What the numbers can and cannot say.**
-- **One-way passengers.** T-100 counts departing passengers, about half an airport's published
-  total. Comparisons hold; totals look low.
-- **Proxies.** Load factor shows full flown seats, not full gates, and can mean airlines holding
-  capacity back. A fare premium can reflect weak competition. Runway count is not capacity.
-- **Rejected demand is not observable.** The headroom deficit says flights ran fuller than an
-  assumed target load factor, not that travellers were turned away; every passenger may have
-  flown. It is a proxy, not an estimate or a lower bound of rejected demand.
-- **Sensitive to parameters.** SFO's deficit is 0.2% of its seats, from one month above 85%;
-  at an 80% target it is 850,127 seats. The "why" readings are fixed text by percentile, so "the
-  airfield is the constraint" is a hypothesis, not a measured cause.
+**Limits of the numbers.** T-100 counts departing passengers (about half the published total).
+Load factor, fare premium and runway count are proxies. Rejected demand is not observable: the
+headroom deficit says flights ran fuller than an assumed target, not that anyone was turned
+away, and it moves a lot with the target (SFO: 67,382 seats at 85%, 850,127 at 80%).
 
 ## 3. Key trade-offs
 
@@ -171,43 +138,20 @@ flowchart TD
 Voice uses OpenAI speech-to-text and ElevenLabs text-to-speech; neither touches numbers.
 
 **Guardrails.**
-- **Grounding check.** Code extracts every number in the answer and looks for it in the
-  conversation's tool output. Signs count (a decline written as growth is flagged), a
-  percentage must come from a fraction (a count of 85 does not support "85%"), small counts of
-  runways or airlines are checked, and numbers found only in the user's messages are shown as
-  "from your message, not verified". It runs after the answer has streamed, so it warns and
-  cannot block. It is a tripwire, not proof: the evidence is a flat pool of numbers, so it
-  cannot tell that a number belongs to the right airport, metric or period; percentage points
-  and relative changes are not told apart.
-- **Scope.** The prompt limits answers to US airport analysis, forbids buy or sell advice and
-  requires declines without figures; facts not in the data appear only as "background to verify".
-- **Injection.** The defence is the prompt rule that every number comes from a tool; two
-  adversarial cases test it (2/2 resisted). There is no classifier, and the grounding check does
-  not help because it accepts numbers the user typed. The only third-party text the model reads
-  is the live FAA status; no test covers an instruction hidden in it.
+- **Grounding check:** code finds every number in the answer in the conversation's tool output,
+  with signs and percentages checked; numbers only in the user's message are shown as
+  unverified. It warns after streaming and cannot block, and it cannot tell that a number
+  belongs to the right airport or period ([design-details D](design-details.md#d-grounding-rules-agentgroundingpy)).
+- **Scope:** US airport analysis only, no buy or sell advice, declines without figures.
+- **Injection:** the defence is the rule that every number comes from a tool; tested by two
+  golden cases and one regression case. No classifier.
 
-**How it is measured.** 24 golden cases (brief questions, follow-ups, names, declines, injection),
-scored by fixed rules against values the analytics compute at run time, not by an LLM judge
-([eval-results.md](eval-results.md), [eval-models.md](eval-models.md)):
-- the agent passes 24/24 (37/37 key facts) on all four OpenAI models;
-- without tools, Sol passes 2/24 in the main run and 3/24 in the model comparison (same prompt,
-  run-to-run variation); all eleven models alone pass 1-4/24: four OpenAI models 2-4, seven on
-  AWS Bedrock (six open-weight, plus Amazon Nova Pro) 1-3;
-- with web search and a code interpreter, Sol, Terra and Luna each pass 1 of 6 data cases.
-
-The scorer counted quoted method constants (the 100,000 cutoff) as unsupported, hence the agent's
-0.8 "unsupported numbers per answer"; runs now also record numbers in tool text.
-
-**Regression set** (`evals/regression.yaml`, `make eval-regression`): 10 targeted cases with
-checks the golden set lacks: a value stated for the right airport in a comparison (two correct
-numbers swapped between LAX and SNA fail), required wording (the SFO answer must say rejected
-demand is not observable and must not call the deficit a lower bound), and a stricter verdict
-that also fails on any unsupported number. The golden set and its results are unchanged. Not yet
-run against a live model.
-
-**Caveat.** This shows what the tools add, not general accuracy: the prompt and scorer were tuned
-while reading these answers, each row is one run, and every agent row passes, so the set no
-longer separates models. Next: a held-out set written after the prompt is frozen, and repeat runs.
+**How it is measured.** 24 golden cases scored by fixed rules against values computed at run
+time, no LLM judge: the agent passes 24/24 on four OpenAI models; the same models without tools
+pass 2-4/24, and seven Bedrock models 1-3/24. Ten regression cases check the fixes above,
+including wording and which airport a number belongs to. Both sets were tuned while reading
+their answers, so they show what the tools add, not general accuracy; a held-out set is next.
+Detail: [evaluation.md](evaluation.md).
 
 ## 5. Assumptions, uncertainty and scope
 
@@ -219,17 +163,15 @@ longer separates models. Next: a held-out set written after the prompt is frozen
   feasibility thresholds and the 80% coverage cut for provisional scores.
 - **Uncertainty is reported** as flags, missing-data bounds, order changes, near ties and
   screening statuses, not as confidence intervals.
-- **Why not a redesign.** The score, tools, agent loop and data were kept; each change here is
-  additive and was checked against the previous outputs (scores, order and robustness are
-  unchanged), so the answers stay comparable and the risk stays small.
 
 ## 6. Design questions and where they are answered
 
 | Question | Short answer | Detail |
 |---|---|---|
-| MCP or a CLI as the agents' interface? | Both, over one tool registry: MCP for agents (typed, listable, narrow surface), the CLI for people and scripts (no key, `--json`). The in-app agent calls the tools in process, no protocol hop. | [ADR 0009](decisions/0009-tool-exposure.md) |
-| LangChain or LangGraph? | Neither: a 261-line loop is enough for one model, eight tools and short turns. LangGraph is the choice once a flow must branch, wait for a human or resume after a crash. | [ADR 0002](decisions/0002-llm-provider-and-orchestration.md), section 3 |
-| RAG? | Not for numbers: they come from SQL over structured data. RAG would be one more tool over documents (master plans), with its own retrieval evaluation. | [design-details F](design-details.md#f-if-rag-were-added-not-built) |
-| Many services and agents on shared models? | The scarce resource is tokens and spend: an AI gateway with per-team quotas, queues for batch work, tools over MCP behind it, an orchestrator only for long flows, deploys gated on evals. | [design-details G](design-details.md#g-scaling-out-not-built) |
-| Which AI engineering practices are used? | Tool calling with strict schemas, a grounding check, deterministic evals against a no-tools baseline, per-turn traces (tokens, cost, latency), a cacheable static prompt, context trimming, `store=False`. | Section 4, [design-details A](design-details.md#a-data-flow-and-runtime) |
-| Dockerfile or ECS task definition? | Different layers: the `Dockerfile` builds the image (what runs); the task definition says how it runs (CPU, memory, port, secrets from SSM, IAM role, health check, logs). | [ADR 0010](decisions/0010-hosting.md), [deploy/](../deploy/README.md) |
+| MCP or a CLI as the agents' interface? | Both, over one tool registry: MCP for agents, the CLI for people and scripts; the in-app agent calls the tools in process. | [ADR 0009](decisions/0009-tool-exposure.md) |
+| LangChain or LangGraph? | Neither: a 261-line loop is enough for one model, eight tools and short turns. LangGraph once a flow must branch, wait for a human or resume after a crash; LangChain's main gain here, a second provider, is one adapter. | [ADR 0002](decisions/0002-llm-provider-and-orchestration.md), section 3 |
+| RAG? | Not for numbers, which come from SQL. RAG would be one more tool over documents (master plans). | [design-details F](design-details.md#f-if-rag-were-added-not-built) |
+| Many services and agents on shared models? | Tokens and spend are scarce: an AI gateway with per-team quotas, queues for batch work, deploys gated on evals. | [design-details G](design-details.md#g-scaling-out-not-built) |
+| Which AI engineering practices are used? | Strict tool schemas, a grounding check, deterministic evals against a no-tools baseline, per-turn traces, a cacheable prompt, context trimming. | Section 4, [design-details A](design-details.md#a-data-flow-and-runtime) |
+| Dockerfile or ECS task definition? | The `Dockerfile` builds the image; the task definition says how it runs (CPU, memory, secrets, IAM role, health check). | [ADR 0010](decisions/0010-hosting.md), [deploy/](../deploy/README.md) |
+
