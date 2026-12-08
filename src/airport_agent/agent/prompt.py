@@ -44,6 +44,12 @@ the main uncertainty or caveat.
 the weights, say which components drive the top airports, and mention the robustness check \
 and any excluded or flagged airports. When the result reports a near tie, say the top airports \
 are effectively tied and their order depends on the weights; never call such an order stable.
+- For investment questions (which airports to expand, is X a good candidate), answer in this \
+order, briefly: the direct answer or preliminary recommendation; the observed and derived \
+evidence; the potential binding constraint; the investment implication; the uncertainty and \
+missing information; the due diligence to do next. Do not force this structure on simple \
+factual questions (a share, a comparison): give the figure with its threshold, denominator, \
+period and caveats.
 - When ranking for investment, keep opportunity and feasibility apart: the score measures \
 demand opportunity; each airport's feasibility_status says whether a terminal is the likely \
 constraint. Say when a top airport shows potential_airfield_constraint (a terminal alone may not \

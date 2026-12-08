@@ -173,20 +173,21 @@ are shown next to the index but not scored, because a single moment is noisy.
 **4. Unmet demand at SFO, and why.**
 
 ```
-shortfall        = sum over the 12 months of max(0, passengers_m / 0.85 - seats_m)
-extra departures = shortfall / current seats per departure
+headroom deficit      = sum over the 12 months of max(0, passengers_m / 0.85 - seats_m)
+equivalent departures = deficit / current seats per departure
 ```
 
-Summing monthly shortfalls keeps peak-month pressure from being averaged away. The result is a
-floor at the stated ceiling: travellers who never found a seat are not in the data. SFO: T12M
-load factor 81.7%, one month above 85%, a shortfall of 67,382 seats, about 396 departures at 170
+Summing monthly deficits keeps peak-month pressure from being averaged away. Rejected demand
+(travellers turned away) is not in the data, so this is a capacity-pressure proxy against an
+assumed target, not an estimate or a lower bound of rejected demand. SFO: T12M load factor
+81.7%, one month above 85%, a deficit of 67,382 seats, about 396 equivalent departures at 170
 seats (about one a day, 0.2% of its 32.5 million T12M seats). The figure depends heavily on the
-ceiling: at 80% (`uv run airport-agent unmet-demand SFO --target-load-factor 0.80`) nine months
-are above it and the shortfall is 850,127 seats, about 4,997 departures. Evidence percentiles:
+target: at 80% (`uv run airport-agent unmet-demand SFO --target-load-factor 0.80`) nine months
+are above it and the deficit is 850,127 seats, about 4,997 departures. Evidence percentiles:
 load factor 87th, fare premium 87th, taxi-out 97th, share delayed 15+ minutes 85th, growth 48th.
 Each reading is fixed text: "high" at the 75th percentile or above, "low" at the 25th or below.
-High fares, taxi-out and delays with average growth point to the airfield as the likely
-constraint; that is a reading of the evidence, not a measured cause.
+High fares, taxi-out and delays with average growth are consistent with an airfield
+constraint; which constraint binds (runways, slots, gates, airline choices) is not measured.
 
 **Coverage.** On-Time covers domestic flights of reporting carriers only; T-100 includes
 all-cargo carriers. Curfews, passenger caps, noise rules, gate counts and funded projects are not

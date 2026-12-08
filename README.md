@@ -14,10 +14,10 @@ where AI is used; about 10 minutes) and [evaluation](docs/eval-results.md).
 
 | Brief question | Answer (T-100 to 2026-08, On-Time to 2026-09) |
 |---|---|
-| New England airports for terminal expansion | BGR 65.7, BOS 64.0, PWM 63.6 of 100: a near tie whose order depends on the weights |
+| New England airports for terminal expansion | BGR 65.7, BOS 64.0, PWM 63.6 of 100: a near tie whose order depends on the weights. Feasibility screen: PWM is a candidate for terminal due diligence; BOS shows a potential airfield constraint; BGR's lead rests on growth, not full planes |
 | LA vs Santa Ana congestion | LAX 66.4 vs SNA 53.6 of 100, driven by taxi-out time and load factor, then departures per runway |
 | Long-haul share out of Anchorage | 4.9% of domestic flights are 3,000+ miles; about 18.5% with international, much of it cargo |
-| Unmet demand at SFO, and why | At least 67,382 seats a year at an 85% load-factor ceiling (about 396 flights, one a day); high fares, taxi-out and delays point to the airfield as the likely constraint (a hypothesis) |
+| Unmet demand at SFO, and why | Rejected demand is not observable; the measurable proxy is a capacity headroom deficit of 67,382 seats a year against an assumed 85% load factor (about 396 flights). High fares, taxi-out and delays are consistent with a constraint, possibly the airfield (a hypothesis) |
 
 | The brief asks for | Where it is |
 |---|---|
@@ -67,7 +67,10 @@ uv run airport-agent chat    # or talk to the agent in the terminal
 
 Without the ElevenLabs keys, spoken answers use the browser's voice.
 
-![The SFO unmet-demand answer: shortfall, monthly load factor against the 85% ceiling, and the evidence as national percentiles](docs/images/unmet-demand-sfo.jpg)
+![The SFO unmet-demand answer: headroom deficit, monthly load factor against the 85% target, and the evidence as national percentiles](docs/images/unmet-demand-sfo.jpg)
+
+(Screenshot taken before the card's labels changed from "seat shortfall (lower bound)" to
+"headroom deficit"; the figures are the same.)
 
 Each answer shows the tool results as tables and charts built from tool output, not from the
 model's text, plus a trace of the tool calls, tokens, latency and cost, and the grounding check:
@@ -120,6 +123,12 @@ the same three stay on top when any weight moves by ±10 points, but their order
 10 such variants (first place: BGR 6, BOS 3, PWM 1), so read them as a shortlist, not a ranking.
 BGR leads on growth (95th percentile); BOS leads on scale. The score measures demand pressure
 relative to US peers, not size, so a bigger airport does not automatically rank first.
+A feasibility screen sits beside the score and does not change it: PWM (load factor 88th
+percentile, airfield signals normal) is a candidate for terminal-expansion due diligence; BOS
+has high demand but elevated taxi-out, delays and departures per runway, so a terminal alone may
+not resolve its constraint; BGR's load factor (72nd) is below the 75th-percentile demand
+threshold, so its lead rests on growth from a small base. Demand opportunity is not
+profitability: capex, revenue capture and terminal capacity are not in the data.
 
 **2. Compare LA and Santa Ana airport congestion levels.**
 LAX scores 66.4 and SNA 53.6 on the congestion index (0-100). LAX's lead comes mainly from
@@ -134,12 +143,15 @@ At a 3,000-mile threshold: 4.9% of domestic passenger flights (990 of 20,199). I
 87,705 departures. At 31.9 passengers per departure, many of these are cargo flights.
 
 **4. What is the unmet flight demand at SFO, and why?**
-A lower bound of 67,382 seats over the last twelve months, about 396 extra departures at 170
-seats each, against an 85% load-factor ceiling (T12M load factor 81.7%; one month above 85%).
-Why: fares are well above the distance norm (87th percentile), taxi-out times are among the
-longest in the US (97th) and delays are frequent (85th), while growth is average (48th). This points
-to the airfield, not fast growth, as the likely constraint: a reading of the evidence, not a
-measured cause.
+Travellers turned away are not in any public data, so rejected demand cannot be measured. The
+proxy is capacity pressure: a headroom deficit of 67,382 seats over the last twelve months
+(about 396 equivalent departures at 170 seats each) against an assumed 85% target load factor
+(T12M load factor 81.7%; one month above 85%). It says flights ran fuller than the target, not
+that anyone was turned away, and it is not a lower bound of rejected demand. Why the pressure:
+fares are well above the distance norm (87th percentile), taxi-out times are among the longest
+in the US (97th) and delays are frequent (85th), while growth is average (48th). This is
+consistent with an airfield constraint, not fast growth; which constraint binds needs runway,
+slot and gate data.
 
 ## How it works
 
@@ -271,8 +283,12 @@ Services that receive data, and what they get:
 - The score measures demand pressing on capacity, which is a proxy for where renovation can pay
   off. It does not model revenue or construction cost.
 - Default parameters are assumptions and can be changed: the weights, the 100,000-passenger
-  universe, the 3,000-mile long-haul threshold and the 85% load-factor ceiling.
-- Unmet demand is a lower bound: travellers who never found a seat are not in any public data.
+  universe, the 3,000-mile long-haul threshold and the 85% target load factor.
+- Unmet demand is answered with a proxy, the capacity headroom deficit against an assumed load
+  factor: travellers turned away are not in any public data, so it is not a count or a lower
+  bound of rejected demand.
+- The feasibility screen and the provisional flag use stated, uncalibrated thresholds (75th
+  percentile; 80% weighted coverage). Missing-data bounds are not confidence intervals.
 - The agent may mention facts it knows that are not in the data (such as an airport's curfew),
   but only labelled as background to verify.
 

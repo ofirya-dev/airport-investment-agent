@@ -79,7 +79,10 @@ airfield weigh least because they are weaker proxies. No airport revenue or proj
 ingested, so the score does not estimate return.
 
 **Missing data and flags.** Airports under 100,000 passengers are excluded with the reason. A
-missing KPI counts as the median and is flagged. This matters most for pricing: DOT fare data
+missing KPI counts as the median and is flagged, and the result gives **missing-data score
+bounds** (the score with the missing components at the 0th and 100th percentile) and the
+weighted evidence coverage; under 80% coverage the score is marked provisional. The bounds show
+how much a gap could move the score; they are not a confidence interval. This matters most for pricing: DOT fare data
 covers 144 of the 228 universe airports, so the pricing component is neutral for the other 84
 (ORH in New England; ANC). Under 30 passengers per departure is flagged, as freighters or small
 aircraft then inflate departure measures (ACK, 13.0); ANC, at 31.9, is just above the line.
@@ -93,19 +96,36 @@ small base (477,626 passengers), BOS on scale and airfield use, PWM balanced. Th
 agent to say the order depends on the weights and never to call it stable; no eval case checks
 that wording yet.
 
+**Feasibility screen, beside the score.** The score measures demand opportunity, and a busy
+airfield raises it; but where runways or slots bind, a terminal alone may not help. Rather than
+change the score, each ranked airport gets a screening status from the same percentiles:
+*potential_airfield_constraint* (high demand, at least two of taxi-out, delays and departures
+per runway at or above the 75th percentile), *investigate_terminal_expansion* (high demand
+without that), *weak_demand_signal* (load factor below the 75th percentile and not both growth
+and fare premium high) or *insufficient_evidence* (fewer than two airfield signals, or no load
+factor). The thresholds are uncalibrated and stated with every result; missing data never reads
+as favourable. New England: PWM, BDL and BTV are candidates for terminal due diligence, BOS has a
+potential airfield constraint, and BGR's lead rests on growth while its load factor (72nd
+percentile) is under the demand threshold. Keeping the score unchanged keeps rankings
+comparable with earlier answers; the screen says what to check next. Neither estimates return:
+capex, revenue capture and terminal capacity are not in the data.
+
 | Other measure | Definition | Brief answer |
 |---|---|---|
 | Congestion index | equal-weight mean percentile of taxi-out, departure delay, share 15+ min late, departures per runway, load factor; missing indicators left out | LAX 66.4 vs SNA 53.6, driven by taxi-out time and load factor, then departures per runway |
 | Long-haul share | domestic On-Time departures of 3,000+ miles (exact); international T-100 departures if their average distance qualifies | ANC 4.9% of domestic flights; 18.5% combined estimate |
-| Unmet demand (lower bound at the ceiling) | Σ over 12 months of max(0, passengers / 0.85 − seats), as departures at current seats per departure | SFO 67,382 seats, about 396 departures |
+| Unmet demand (proxy: capacity headroom deficit) | Σ over 12 months of max(0, passengers / 0.85 − seats), as equivalent departures at current seats per departure | SFO 67,382 seats, about 396 departures |
 
 **What the numbers can and cannot say.**
 - **One-way passengers.** T-100 counts departing passengers, about half an airport's published
   total. Comparisons hold; totals look low.
 - **Proxies.** Load factor shows full flown seats, not full gates, and can mean airlines holding
   capacity back. A fare premium can reflect weak competition. Runway count is not capacity.
-- **Sensitive to parameters.** SFO's shortfall is 0.2% of its seats, from one month above 85%;
-  at an 80% ceiling it is 850,127 seats. The "why" readings are fixed text by percentile, so "the
+- **Rejected demand is not observable.** The headroom deficit says flights ran fuller than an
+  assumed target load factor, not that travellers were turned away; every passenger may have
+  flown. It is a proxy, not an estimate or a lower bound of rejected demand.
+- **Sensitive to parameters.** SFO's deficit is 0.2% of its seats, from one month above 85%;
+  at an 80% target it is 850,127 seats. The "why" readings are fixed text by percentile, so "the
   airfield is the constraint" is a hypothesis, not a measured cause.
 
 ## 3. Key trade-offs
@@ -152,9 +172,13 @@ Voice uses OpenAI speech-to-text and ElevenLabs text-to-speech; neither touches 
 
 **Guardrails.**
 - **Grounding check.** Code extracts every number in the answer and looks for it in the
-  conversation's tool output and the user's messages. It runs after the answer has streamed, so
-  it warns and cannot block. It is a tripwire, not proof: it checks that a number is in the
-  evidence, not that it belongs to the right airport and metric.
+  conversation's tool output. Signs count (a decline written as growth is flagged), a
+  percentage must come from a fraction (a count of 85 does not support "85%"), small counts of
+  runways or airlines are checked, and numbers found only in the user's messages are shown as
+  "from your message, not verified". It runs after the answer has streamed, so it warns and
+  cannot block. It is a tripwire, not proof: the evidence is a flat pool of numbers, so it
+  cannot tell that a number belongs to the right airport, metric or period; percentage points
+  and relative changes are not told apart.
 - **Scope.** The prompt limits answers to US airport analysis, forbids buy or sell advice and
   requires declines without figures; facts not in the data appear only as "background to verify".
 - **Injection.** The defence is the prompt rule that every number comes from a tool; two
@@ -171,8 +195,15 @@ scored by fixed rules against values the analytics compute at run time, not by a
   AWS Bedrock (six open-weight, plus Amazon Nova Pro) 1-3;
 - with web search and a code interpreter, Sol, Terra and Luna each pass 1 of 6 data cases.
 
-The scorer counts quoted method constants (the 100,000 cutoff) as unsupported, hence the agent's
-0.8 "unsupported numbers per answer".
+The scorer counted quoted method constants (the 100,000 cutoff) as unsupported, hence the agent's
+0.8 "unsupported numbers per answer"; runs now also record numbers in tool text.
+
+**Regression set** (`evals/regression.yaml`, `make eval-regression`): 10 targeted cases with
+checks the golden set lacks: a value stated for the right airport in a comparison (two correct
+numbers swapped between LAX and SNA fail), required wording (the SFO answer must say rejected
+demand is not observable and must not call the deficit a lower bound), and a stricter verdict
+that also fails on any unsupported number. The golden set and its results are unchanged. Not yet
+run against a live model.
 
 **Caveat.** This shows what the tools add, not general accuracy: the prompt and scorer were tuned
 while reading these answers, each row is one run, and every agent row passes, so the set no
@@ -184,9 +215,13 @@ longer separates models. Next: a held-out set written after the prompt is frozen
   period. Analysis support, not investment advice. Ranking by return would need airport financial
   reports and project cost estimates.
 - **Parameters are assumptions,** stated and editable: the weights, the 100,000-passenger
-  universe, the 3,000-mile long-haul threshold, the 85% load-factor ceiling.
-- **Uncertainty is reported** as flags, lower bounds, order changes and near ties, not as
-  confidence intervals.
+  universe, the 3,000-mile long-haul threshold, the 85% target load factor, the 75th-percentile
+  feasibility thresholds and the 80% coverage cut for provisional scores.
+- **Uncertainty is reported** as flags, missing-data bounds, order changes, near ties and
+  screening statuses, not as confidence intervals.
+- **Why not a redesign.** The score, tools, agent loop and data were kept; each change here is
+  additive and was checked against the previous outputs (scores, order and robustness are
+  unchanged), so the answers stay comparable and the risk stays small.
 
 ## 6. Design questions and where they are answered
 
