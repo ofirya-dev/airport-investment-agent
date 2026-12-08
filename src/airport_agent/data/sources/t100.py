@@ -57,8 +57,14 @@ def load(con: duckdb.DuckDBPyConnection, fetcher: Fetcher) -> SourceInfo:
             casts.append(f"CAST(substr({field}, 1, 10) AS DATE) AS month")
         else:
             sql_type = "DOUBLE" if column in _FLOATS else "BIGINT"
-            # International columns are empty for airports with no international service.
-            casts.append(f"COALESCE(TRY_CAST(NULLIF({field}, '') AS {sql_type}), 0) AS {column}")
+            value = f"TRY_CAST(NULLIF({field}, '') AS {sql_type})"
+            if column in _FLOATS:
+                # An empty average distance is unknown, not zero miles: keep it NULL.
+                casts.append(f"{value} AS {column}")
+            else:
+                # An empty count means none, e.g. international columns at airports with no
+                # international service.
+                casts.append(f"COALESCE({value}, 0) AS {column}")
     con.execute(
         f"""
         CREATE OR REPLACE TABLE t100_airport_month AS

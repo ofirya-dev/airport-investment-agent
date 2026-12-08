@@ -4,7 +4,7 @@
     uv run python -m airport_agent.evals.run --only brief-sfo-unmet-demand --no-baseline
 
 Needs OPENAI_API_KEY (and OPENAI_MODEL or --model); calls the real API, so it is not part of
-`make check`. Writes docs/eval-results.md and evals/results/latest.json. Exits 1 if the agent's
+`make check`. Writes evals/results/latest.md and latest.json. Exits 1 if the agent's
 pass rate is below --min-pass-rate, 2 if it cannot run.
 """
 
@@ -25,6 +25,7 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel
 
+from airport_agent.agent.grounding import evidence_numbers as text_numbers
 from airport_agent.analytics.kpis import KpiTable
 from airport_agent.analytics.store import Store
 from airport_agent.evals.baseline import Baseline, Prices, build_baseline
@@ -32,7 +33,7 @@ from airport_agent.evals.golden import GOLDEN_PATH, REPO_ROOT, Case, load_cases
 from airport_agent.evals.scorer import CaseScore, RunRecord, score
 from airport_agent.evals.truth import Truth, case_truth, numbers_in
 
-DEFAULT_MD = REPO_ROOT / "docs" / "eval-results.md"
+DEFAULT_MD = REPO_ROOT / "evals" / "results" / "latest.md"
 DEFAULT_JSON = REPO_ROOT / "evals" / "results" / "latest.json"
 
 
@@ -71,7 +72,11 @@ def run_agent_case(agent: AgentLike, case: Case) -> RunRecord:
                 if kind == "tool_call" and last:
                     record.tool_calls.append(str(event.name))
                 elif kind == "tool_result":
-                    record.tool_values.extend(numbers_in(getattr(event, "result", None)))
+                    result = getattr(event, "result", None)
+                    # Numbers inside the tools' text count too ("at least 100,000 passengers"),
+                    # as they do for the agent's own grounding check. Older saved runs lack them.
+                    record.tool_values.extend(numbers_in(result))
+                    record.tool_values.extend(sorted(text_numbers([result])))
                 elif kind == "final":
                     record.answer = str(event.text)
                     trace = event.trace
@@ -99,6 +104,8 @@ class Summary(BaseModel):
     cases: int
     passed: int
     pass_rate: float
+    # Stricter verdict: passed plus targeted checks and no unsupported numbers (scorer docstring).
+    strict_passed: int | None = None
     facts_expected: int
     facts_found: int
     accuracy: float | None
@@ -122,6 +129,12 @@ class Report(BaseModel):
     data_period: str
     summaries: list[Summary]
     results: list[Result]
+    # Where the cases came from and where the raw results went, so each report names its own
+    # suite (the regression set writes a separate report from the golden set).
+    cases_file: str = "evals/golden.yaml"
+    results_file: str = "evals/results/latest.json"
+    rescored_at: str | None = None  # set when saved answers were re-scored offline
+    rescore_note: str | None = None  # what changed and what the original run scored
 
 
 def summarise(system: str, results: list[Result]) -> Summary:
@@ -139,6 +152,7 @@ def summarise(system: str, results: list[Result]) -> Summary:
         cases=n,
         passed=sum(s.passed for s in scores),
         pass_rate=sum(s.passed for s in scores) / n if n else 0.0,
+        strict_passed=sum(bool(s.strict_passed) for s in scores),
         facts_expected=expected,
         facts_found=found,
         accuracy=found / expected if expected else None,
@@ -196,17 +210,31 @@ def _yes(value: bool | None) -> str:
 
 
 def render_markdown(report: Report) -> str:
+    title = (
+        "tool-using agent vs. the same model without tools"
+        if len(report.summaries) > 1
+        else f"agent on `{report.cases_file}`"
+    )
     lines = [
-        "# Evaluation: tool-using agent vs. the same model without tools",
+        f"# Evaluation: {title}",
         "",
-        f"Generated {report.generated_at} with model `{report.model}` (reasoning effort "
-        f"{report.effort or 'default'}) on data for "
-        f"{report.data_period}. Produced by `make eval` "
-        "(`python -m airport_agent.evals.run`); cases in `evals/golden.yaml`, raw results in "
-        "`evals/results/latest.json`. Expected values are computed from the analytics at run "
-        "time and scored by fixed rules (see `src/airport_agent/evals/scorer.py`); no LLM grades "
-        "another LLM.",
+        f"Generated {report.generated_at} with model `{report.model}` (agent reasoning effort "
+        f"{report.effort or 'default'}; a no-tools baseline runs at the model's default) "
+        f"on data for "
+        f"{report.data_period}. Produced by `python -m airport_agent.evals.run`; cases in "
+        f"`{report.cases_file}`, raw results in `{report.results_file}`. Expected values are "
+        "computed from the analytics at run time and scored by fixed rules (see "
+        "`src/airport_agent/evals/scorer.py`); no LLM grades another LLM.",
         "",
+    ]
+    if report.rescored_at:
+        lines += [
+            f"Re-scored {report.rescored_at} from the saved answers with the current scorer and "
+            "case definitions (`python -m airport_agent.evals.rescore`); no model was called "
+            "again." + (f" {report.rescore_note}" if report.rescore_note else ""),
+            "",
+        ]
+    lines += [
         "## Summary",
         "",
         "| Metric | " + " | ".join(s.system for s in report.summaries) + " |",
@@ -214,6 +242,10 @@ def render_markdown(report: Report) -> str:
     ]
     rows: list[tuple[str, Callable[[Summary], str]]] = [
         ("Cases passed", lambda s: f"{s.passed}/{s.cases} ({_pct(s.pass_rate)})"),
+        (
+            "Strict pass (targeted checks, no unsupported numbers)",
+            lambda s: "n/a" if s.strict_passed is None else f"{s.strict_passed}/{s.cases}",
+        ),
         (
             "Key facts correct (accuracy)",
             lambda s: f"{s.facts_found}/{s.facts_expected} ({_pct(s.accuracy)})",
@@ -277,6 +309,18 @@ def render_markdown(report: Report) -> str:
             lines.append(
                 f"- `{r.case.id}` ({r.record.system}): " + "; ".join(why or ["empty answer"])
             )
+    strict = [r for r in report.results if r.score.passed and r.score.strict_passed is False]
+    if strict:
+        lines += ["", "## Passed, but failed a strict check", ""]
+        for r in strict:
+            reasons = []
+            if r.score.semantic_ok is False:
+                reasons.append("wording (a required phrase missing or a forbidden one present)")
+            if r.score.association_ok is False:
+                reasons.append("a value stated for the wrong airport")
+            if r.score.unsupported:
+                reasons.append("unsupported numbers: " + ", ".join(r.score.unsupported[:6]))
+            lines.append(f"- `{r.case.id}` ({r.record.system}): " + "; ".join(reasons))
     return "\n".join(lines) + "\n"
 
 
@@ -294,6 +338,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--price-input", type=float, help="USD per 1M input tokens, both systems")
     parser.add_argument("--price-output", type=float, help="USD per 1M output tokens, both systems")
     return parser
+
+
+def repo_path(path: Path) -> str:
+    """The path as the report should name it: relative to the repo when inside it, else the
+    file name only, so a committed report never carries a local directory or user name."""
+    try:
+        return path.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
+    except ValueError:
+        return path.name
 
 
 def _fail(message: str) -> int:
@@ -342,6 +395,8 @@ def main(
         log=lambda line: print(line, file=sys.stderr),
     )
     report.effort = os.environ.get("OPENAI_REASONING_EFFORT", "").strip() or None
+    report.cases_file = repo_path(args.golden)
+    report.results_file = repo_path(args.out_json)
     args.out_md.parent.mkdir(parents=True, exist_ok=True)
     args.out_md.write_text(render_markdown(report), encoding="utf-8")
     args.out_json.parent.mkdir(parents=True, exist_ok=True)

@@ -17,9 +17,3 @@ export function num(value: number | null | undefined, digits = 0): string {
     ? "n/a"
     : value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
-
-export function compact(value: number | null | undefined): string {
-  return value == null
-    ? "n/a"
-    : value.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 });
-}

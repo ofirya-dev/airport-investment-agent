@@ -1,4 +1,4 @@
-"""The eight tools the agent can call, each a thin, typed wrapper over the deterministic analytics.
+"""The nine tools the agent can call, each a thin, typed wrapper over the deterministic analytics.
 
 Descriptions are written for the model: when to use the tool, what it returns and what the
 numbers mean. Outputs carry the data period, assumptions and caveats from the analytics, and are
@@ -21,6 +21,7 @@ from airport_agent.analytics.geography import (
 )
 from airport_agent.analytics.kpis import UNIVERSE_MIN_PASSENGERS, KpiTable
 from airport_agent.analytics.long_haul import DEFAULT_THRESHOLD_MI, LongHaulShare, long_haul_share
+from airport_agent.analytics.payback import PaybackScreen, payback_screen
 from airport_agent.analytics.scoring import (
     AirportScore,
     Excluded,
@@ -76,6 +77,13 @@ def _require_known(airport: str, table: KpiTable) -> str:
             "Use resolve_airports to find the right code."
         )
     return code
+
+
+def _found[T](result: T | None, code: str) -> T:
+    """Narrow an analytics result that is None only for a code `_require_known` rejects."""
+    if result is None:  # pragma: no cover - _require_known already checked
+        raise ToolError(f"{code} is not in the data snapshot")
+    return result
 
 
 def _states_for(region: str | None, states: list[str] | None) -> list[str]:
@@ -271,8 +279,7 @@ class WeightsInput(BaseModel):
     airfield: float | None = Field(None, ge=0, description="default 0.10")
 
     def to_weights(self) -> Weights:
-        given = {k: v for k, v in self.model_dump().items() if v is not None}
-        return Weights(**given)
+        return Weights(**self.model_dump(exclude_none=True))
 
 
 class RankAirportsInput(BaseModel):
@@ -300,6 +307,13 @@ class RankAirportsOutput(BaseModel):
     period: str
     method: str
     assumptions: list[str]
+    feasibility_method: str
+    profitability_note: str
+    terminal_fit_order: list[str]
+    terminal_fit_method: str
+    missing_data_overlap: list[str]
+    bounds_method: str
+    revenue_note: str | None
 
 
 def _rank(args: RankAirportsInput, ctx: ToolContext) -> RankAirportsOutput:
@@ -322,6 +336,14 @@ def _rank(args: RankAirportsInput, ctx: ToolContext) -> RankAirportsOutput:
         period=ranking.period,
         method=ranking.method,
         assumptions=ranking.assumptions,
+        feasibility_method=ranking.feasibility_method,
+        profitability_note=ranking.profitability_note,
+        # The full order, though scores are cut to top_n: a terminal candidate can rank lower.
+        terminal_fit_order=ranking.terminal_fit_order,
+        terminal_fit_method=ranking.terminal_fit_method,
+        missing_data_overlap=ranking.missing_data_overlap,
+        bounds_method=ranking.bounds_method,
+        revenue_note=ranking.revenue_note,
     )
 
 
@@ -352,10 +374,7 @@ class LongHaulShareInput(BaseModel):
 def _long_haul(args: LongHaulShareInput, ctx: ToolContext) -> LongHaulShare:
     code = _require_known(args.airport, ctx.table)
     threshold = args.threshold_mi or DEFAULT_THRESHOLD_MI
-    result = long_haul_share(code, ctx.table, threshold)
-    if result is None:  # pragma: no cover - _require_known already checked
-        raise ToolError(f"{code} is not in the data snapshot")
-    return result
+    return _found(long_haul_share(code, ctx.table, threshold), code)
 
 
 # --- unmet_demand -----------------------------------------------------------------------------
@@ -367,19 +386,60 @@ class UnmetDemandInput(BaseModel):
         None,
         ge=0.5,
         le=1.0,
-        description=(
-            f"Practical load-factor ceiling, 0.5-1.0; null = {DEFAULT_TARGET_LOAD_FACTOR}."
-        ),
+        description=(f"Assumed target load factor, 0.5-1.0; null = {DEFAULT_TARGET_LOAD_FACTOR}."),
     )
 
 
 def _unmet(args: UnmetDemandInput, ctx: ToolContext) -> UnmetDemand:
     code = _require_known(args.airport, ctx.table)
     target = args.target_load_factor or DEFAULT_TARGET_LOAD_FACTOR
-    result = unmet_demand(code, ctx.table, target)
-    if result is None:  # pragma: no cover - _require_known already checked
-        raise ToolError(f"{code} is not in the data snapshot")
-    return result
+    return _found(unmet_demand(code, ctx.table, target), code)
+
+
+# --- payback_screen ---------------------------------------------------------------------------
+
+
+class PaybackScreenInput(BaseModel):
+    airport: AirportCode
+    capex_usd: float | None = Field(
+        None, gt=0, description="Project capital cost in USD, from the user. Never estimate it."
+    )
+    added_annual_enplanements: int | None = Field(
+        None,
+        gt=0,
+        description="Extra passengers a year the project would carry, from the user. Never "
+        "estimate it; the result gives reference points from the data to ask about.",
+    )
+    revenue_per_enplanement: float | None = Field(
+        None, gt=0, description="USD; null = the airport's FAA Form 127 figure."
+    )
+    operating_margin: float | None = Field(
+        None,
+        gt=0,
+        le=1,
+        description="Share of revenue kept after operating costs, 0-1; null = the airport's "
+        "Form 127 margin before depreciation.",
+    )
+    target_payback_years: float | None = Field(
+        None,
+        gt=0,
+        description="Payback period in years the user wants, from the user. With capex, returns "
+        "the added passengers a year needed to meet it. Never pick one yourself.",
+    )
+
+
+def _payback(args: PaybackScreenInput, ctx: ToolContext) -> PaybackScreen:
+    code = _require_known(args.airport, ctx.table)
+    result = payback_screen(
+        code,
+        ctx.table,
+        capex_usd=args.capex_usd,
+        added_annual_enplanements=args.added_annual_enplanements,
+        revenue_per_enplanement=args.revenue_per_enplanement,
+        operating_margin=args.operating_margin,
+        target_payback_years=args.target_payback_years,
+    )
+    return _found(result, code)
 
 
 # --- live_airport_status ----------------------------------------------------------------------
@@ -484,7 +544,13 @@ TOOLS: list[Tool[Any]] = [
             "airport score with each component's value, percentile and points, the weights, a "
             "robustness check (do the top 3 or their order change if any weight moves +/-10 "
             "points; how often each airport comes first; a near tie within 3 points), and "
-            "airports excluded for having under 100k passengers. Use for 'which airports are "
+            "airports excluded for having under 100k passengers. Each airport also carries a "
+            "feasibility screen beside the score (it does not change it): feasibility_status "
+            "(investigate_terminal_expansion, potential_airfield_constraint, weak_demand_signal, "
+            "insufficient_evidence), the demand and airfield signals behind it, the investment "
+            "implication and the due diligence it calls for, and, where sourced, its terminal "
+            "gate count with passengers per gate (evidence only, never scored). Use for 'which "
+            "airports are "
             "strong candidates for terminal expansion' questions."
         ),
         input_model=RankAirportsInput,
@@ -505,9 +571,11 @@ TOOLS: list[Tool[Any]] = [
         name="long_haul_share",
         description=(
             "Share of long-haul departures from one airport (default threshold 3,000 statute "
-            "miles). Returns the exact domestic share for reporting passenger carriers, "
-            "international departures and their average distance (all carriers incl. cargo), "
-            "a combined estimate, the longest domestic routes, assumptions and caveats."
+            "miles). Returns the all-departures share counted route by route from T-100 segment "
+            "records (all carriers incl. cargo, domestic and international), the passenger-service "
+            "share, a breakdown by population, the exact domestic share for reporting passenger "
+            "carriers, and both common definitions. Without route data it falls back to a "
+            "labelled estimate."
         ),
         input_model=LongHaulShareInput,
         handler=_long_haul,
@@ -515,13 +583,31 @@ TOOLS: list[Tool[Any]] = [
     Tool(
         name="unmet_demand",
         description=(
-            "Lower-bound unmet demand at one airport: monthly seat shortfall against a target "
-            "load factor (default 85%), summed over twelve months and converted to extra "
-            "departures, plus evidence for why (load factor, fare premium, taxi-out, delays, "
-            "growth as national percentiles). Use for 'unmet demand at X and why'."
+            "Capacity pressure at one airport, the measurable proxy for 'unmet demand': the "
+            "capacity headroom deficit (seats needed to carry observed passengers at a target "
+            "load factor, default 85%, minus seats flown, summed over twelve months) and the "
+            "equivalent departures, plus evidence (load factor, fare premium, taxi-out, delays, "
+            "growth as national percentiles). Rejected demand itself is not observable. Use for "
+            "'unmet demand at X and why'."
         ),
         input_model=UnmetDemandInput,
         handler=_unmet,
+    ),
+    Tool(
+        name="payback_screen",
+        description=(
+            "Simple payback of a terminal investment at one airport from the user's own capex "
+            "and added passengers a year, with the airport's revenue per enplanement and "
+            "operating margin from its FAA Form 127 filing (overridable). Undiscounted, with a "
+            "+/-20% range. If capex or added passengers are missing it returns 'needs' and "
+            "reference points: ask the user for them, never invent them. At an airport with a "
+            "sourced passenger or gate cap it returns no payback and the cap instead. Given capex "
+            "and the user's target payback years instead of added passengers, it returns the "
+            "added passengers a year required and their share of current traffic. Use for "
+            "'most profitable', 'payback' or 'is it worth it' questions."
+        ),
+        input_model=PaybackScreenInput,
+        handler=_payback,
     ),
     Tool(
         name="live_airport_status",

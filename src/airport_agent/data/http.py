@@ -51,7 +51,6 @@ class Fetcher:
         *,
         timeout: float = 60.0,
         attempts: int = 4,
-        headers: Mapping[str, str] | None = None,
         client: httpx.Client | None = None,
     ) -> None:
         self._cache_dir = cache_dir
@@ -59,7 +58,7 @@ class Fetcher:
         self._client = client or httpx.Client(
             timeout=httpx.Timeout(timeout, connect=15.0),
             follow_redirects=True,
-            headers={"User-Agent": USER_AGENT, **(headers or {})},
+            headers={"User-Agent": USER_AGENT},
         )
 
     def download(
@@ -70,14 +69,17 @@ class Fetcher:
         suffix: str = "",
         use_cache: bool = True,
         headers: Mapping[str, str] | None = None,
+        form: Mapping[str, str] | None = None,
     ) -> Path:
         """Return a local file with the response body, downloading it if not cached.
 
         ``headers`` apply to this request only, so a credential meant for one host is never sent
-        to another.
+        to another. ``form`` makes the request a POST of those fields; they are part of the cache
+        key except ASP.NET page state (``__VIEWSTATE`` and the like), which changes every visit.
         """
         self._cache_dir.mkdir(parents=True, exist_ok=True)
-        target = self._cache_dir / f"{cache_key(url, params)}{suffix}"
+        stable = {k: v for k, v in (form or {}).items() if not k.startswith("__")}
+        target = self._cache_dir / f"{cache_key(url, {**(params or {}), **stable})}{suffix}"
         if use_cache and target.exists():
             logger.debug("cache hit %s", url)
             return target
@@ -89,7 +91,10 @@ class Fetcher:
             reraise=True,
         )
         def _get() -> bytes:
-            response = self._client.get(url, params=params, headers=headers)
+            if form is not None:
+                response = self._client.post(url, params=params, data=form, headers=headers)
+            else:
+                response = self._client.get(url, params=params, headers=headers)
             response.raise_for_status()
             return response.content
 

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format typecheck test check refresh eval eval-models eval-charts mcp web serve
+.PHONY: help install lint format typecheck test check refresh eval eval-regression eval-regression-rescore web serve
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -26,17 +26,14 @@ check: lint typecheck test ## Everything CI runs
 refresh: ## Rebuild data/snapshot from the public sources (downloads ~400 MB, takes minutes)
 	uv run python -m airport_agent.data.refresh
 
-eval: ## Compare the agent with a no-tools baseline (needs OPENAI_API_KEY; writes docs/eval-results.md)
+eval: ## Compare the agent with a no-tools baseline (needs OPENAI_API_KEY; writes evals/results/latest.md)
 	uv run python -m airport_agent.evals.run
 
-eval-models: ## Run the golden set on each model in evals/models.yaml (needs OPENAI_API_KEY; writes docs/eval-models.md)
-	uv run python -m airport_agent.evals.models
+eval-regression: ## Targeted regression cases, agent only (needs OPENAI_API_KEY; writes evals/results/regression.md)
+	uv run python -m airport_agent.evals.run --golden evals/regression.yaml --no-baseline --out-md evals/results/regression.md --out-json evals/results/regression.json
 
-eval-charts: ## Redraw the README eval charts from evals/results (no API calls; writes docs/images/eval-*.svg)
-	uv run python -m airport_agent.evals.charts
-
-mcp: ## Serve the agent tools over MCP (stdio) for an MCP client
-	uv run airport-agent-mcp
+eval-regression-rescore: ## Re-score the saved regression answers with the current scorer and cases (no API calls)
+	uv run python -m airport_agent.evals.rescore --write --cases evals/regression.yaml --results-json evals/results/regression.json --results-md evals/results/regression.md
 
 web: ## Build the chat UI into web/dist (needs Node 22+)
 	cd web && npm ci && npm run build

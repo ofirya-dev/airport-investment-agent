@@ -30,7 +30,21 @@ export interface AirportScore {
   score: number;
   components: ScoreComponent[];
   flags: string[];
+  /** Feasibility screen beside the score; absent in results saved before it existed. */
+  feasibility_status?: FeasibilityStatus | null;
+  provisional?: boolean;
+  score_lower_bound?: number | null;
+  score_upper_bound?: number | null;
+  /** Whole-airport operating revenue per enplanement (FAA Form 127), beside the score. */
+  revenue_per_enplanement?: number | null;
+  revenue_percentile?: number | null;
 }
+
+export type FeasibilityStatus =
+  | "investigate_terminal_expansion"
+  | "potential_airfield_constraint"
+  | "weak_demand_signal"
+  | "insufficient_evidence";
 
 export interface Ranking extends Notes {
   scores: AirportScore[];
@@ -46,6 +60,9 @@ export interface Ranking extends Notes {
     leaders?: Record<string, number>;
     near_tie?: string[];
   };
+  terminal_fit_order?: string[];
+  profitability_note?: string;
+  revenue_note?: string | null;
 }
 
 export interface Indicator {
@@ -78,6 +95,8 @@ export interface LongHaul extends Notes {
   international_departures: number;
   international_avg_distance_mi: number | null;
   combined_estimate_share: number | null;
+  all_departures_share?: number | null;
+  method?: string;
   passengers_per_departure: number | null;
 }
 

@@ -55,19 +55,16 @@ def test_transcribe_checks_content_length_before_parsing(make_client: MakeClient
 
 
 @respx.mock
-def test_transcribe_upstream_failure_is_502_without_details(make_client: MakeClient) -> None:
+def test_transcribe_upstream_errors_are_502_without_details(make_client: MakeClient) -> None:
+    rejected = httpx.Response(401, json={"error": "invalid key sk-test"})
     respx.post(voice.OPENAI_TRANSCRIBE_URL).mock(
-        return_value=httpx.Response(401, json={"error": "invalid key sk-test"})
+        side_effect=[rejected, httpx.ConnectTimeout("slow")]
     )
-    response = make_client(**STT).post("/api/voice/transcribe", files=AUDIO)
-    assert response.status_code == 502
-    assert "sk-test" not in response.text
-
-
-@respx.mock
-def test_transcribe_network_error_is_502(make_client: MakeClient) -> None:
-    respx.post(voice.OPENAI_TRANSCRIBE_URL).mock(side_effect=httpx.ConnectTimeout("slow"))
-    assert make_client(**STT).post("/api/voice/transcribe", files=AUDIO).status_code == 502
+    client = make_client(**STT)
+    for _ in range(2):
+        response = client.post("/api/voice/transcribe", files=AUDIO)
+        assert response.status_code == 502
+        assert "sk-test" not in response.text
 
 
 @respx.mock

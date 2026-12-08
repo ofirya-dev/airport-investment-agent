@@ -18,8 +18,7 @@ from airport_agent.analytics.store import Store
 from airport_agent.data.http import Fetcher
 from airport_agent.data.snapshot import build
 from airport_agent.data.sources import SourceInfo
-
-LATEST = date(2026, 8, 1)
+from airport_agent.evals.golden import REPO_ROOT
 
 
 @dataclass(frozen=True)
@@ -277,3 +276,9 @@ def snapshot_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture(scope="session")
 def table(snapshot_dir: Path) -> KpiTable:
     return KpiTable(Store(snapshot_dir))
+
+
+@pytest.fixture(scope="session")
+def real_table() -> KpiTable:
+    """The committed data snapshot, which the golden set and the real-figure tests use."""
+    return KpiTable(Store(REPO_ROOT / "data" / "snapshot"))

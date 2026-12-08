@@ -56,20 +56,15 @@ def _pack_events(events: list[dict[str, Any]]) -> bytes:
     )
 
 
-def _table(name: str, region: str | None) -> Any:
-    return boto3.resource("dynamodb", region_name=region).Table(name)
-
-
 class _Base:
     def __init__(
         self,
         table: str,
         *,
-        region: str | None = None,
         retention_days: int = RETENTION_DAYS,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        self._table = _table(table, region)
+        self._table: Any = boto3.resource("dynamodb").Table(table)
         self._clock = clock
         self._retention_s = retention_days * 86_400
 

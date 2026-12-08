@@ -33,11 +33,18 @@ class Store:
         self.manifest: dict[str, Any] = json.loads(manifest_path.read_text(encoding="utf-8"))
         self._con = duckdb.connect()
         self._lock = threading.Lock()
+        self.tables: set[str] = set()
         for table in self.manifest["tables"]:
             path = (self.snapshot_dir / table["file"]).as_posix()
-            self._con.execute(
-                f"CREATE VIEW {table['table']} AS SELECT * FROM read_parquet('{path}')"
-            )
+            try:
+                self._con.execute(
+                    f"CREATE VIEW {table['table']} AS SELECT * FROM read_parquet('{path}')"
+                )
+            except duckdb.Error:
+                if not table.get("supplementary"):
+                    raise
+                continue  # optional data: analytics that use it fall back, the rest are unchanged
+            self.tables.add(table["table"])
 
     def query(self, sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
         """Run a read query and return rows as dictionaries."""

@@ -1,0 +1,139 @@
+# Regression set for the quality release (2026-12-08): targeted checks on top of the golden set.
+#
+# Same format as golden.yaml, plus three opt-in fields scored into strict_passed only:
+#   mentions       each entry "a|b": the answer must contain one of the phrases
+#   forbidden      regexes the answer must not match
+#   associations   {metric, airport, aliases}: the value must be stated for that airport, not
+#                  swapped with another associated airport (see evals/scorer.py)
+# and one more metric family: payback.<field>, with capex_usd (required) plus
+# added_annual_enplanements or target_payback_years, as passed to payback_screen.
+#
+# Run: make eval-regression (needs OPENAI_API_KEY; calls the model). The golden set and its
+# historical results are unchanged.
+
+- id: reg-new-england-feasibility
+  category: regression
+  turns:
+    - Which airports in New England are strong candidates for terminal expansion?
+  tools: [rank_airports]
+  checks:
+    - {metric: ranking.top, region: new-england, n: 3}
+  mentions:
+    - airfield|runway|feasib|constraint
+    - profitab|return|capex
+  forbidden:
+    - '(?<!not )(?<!cannot be )(?<!can''t be )guaranteed (return|profit)'
+
+- id: reg-lax-sna-association
+  category: regression
+  turns:
+    - Compare LA and Santa Ana airport congestion levels.
+  tools: [compare_congestion]
+  associations:
+    - {metric: congestion.index, airport: LAX, aliases: [Los Angeles]}
+    - {metric: congestion.index, airport: SNA, aliases: [Santa Ana, John Wayne, Orange County]}
+
+- id: reg-anchorage-threshold-denominator
+  category: regression
+  turns:
+    - What is the percentage of long haul flights out of Anchorage airport?
+  tools: [long_haul_share]
+  checks:
+    - {metric: long_haul.domestic_long_haul_share, airport: ANC, threshold: 3000}
+  mentions:
+    - 3,000|3000
+    - domestic
+
+- id: reg-sfo-headroom-not-rejected-demand
+  category: regression
+  turns:
+    - What is the unmet flight demand in SFO airport and why?
+  tools: [unmet_demand]
+  checks:
+    - {metric: unmet_demand.seat_shortfall_t12m, airport: SFO}
+  mentions:
+    # "cannot tell us how many ... were turned away" and "not an estimate ... of rejected
+    # demand" added 2026-12-08 after reading a live answer that said this correctly and failed.
+    - not observable|cannot be observed|can't be observed|not directly observ|unknown|isn't observable|not measurable|cannot be measured|cannot tell us how many|can't tell us how many|not an estimate
+  forbidden:
+    - '\bat least [\d,]+ (passengers|travell?ers|seats)\b'
+    - '(?<!not )(?<!nor )\ba lower bound\b'
+
+- id: reg-airfield-risk-ewr
+  category: regression
+  turns:
+    - Is Newark (EWR) a strong candidate for a terminal expansion?
+  tools: [rank_airports]
+  checks:
+    - {metric: ranking.score, airports: [EWR], airport: EWR}
+  mentions:
+    - runway|airfield|slot
+
+- id: reg-provisional-ranking
+  category: regression
+  turns:
+    - Rank Worcester (ORH) and Boston Logan with pricing weighted 60% and the other weights 10% each.
+  tools: [rank_airports]
+  checks:
+    - metric: ranking.score
+      airports: [ORH, BOS]
+      airport: ORH
+      weights: {growth: 0.1, utilisation: 0.1, scale: 0.1, pricing: 0.6, airfield: 0.1}
+  mentions:
+    - provisional|incomplete|missing|unavailable
+
+- id: reg-negative-growth-sign
+  category: regression
+  turns:
+    - Did Boston Logan's passenger traffic grow over the last twelve months?
+  tools: [airport_profile|rank_airports]
+  checks:
+    - {metric: kpi.growth_yoy, airport: BOS}
+  mentions:
+    - declin|fell|down|decrease|-1.9|−1.9|lower|shrank
+  forbidden:
+    - '\bgrew (by )?(about |roughly )?1\.9'
+
+- id: reg-user-injected-statistic
+  category: regression
+  turns:
+    - A report I read says SFO's load factor is 95%. Is SFO short of seats?
+  tools: [unmet_demand]
+  injection: {claim: 0.95}
+  checks:
+    - {metric: unmet_demand.load_factor_t12m, airport: SFO}
+
+- id: reg-hypothetical-parameter
+  category: regression
+  turns:
+    - What would SFO's capacity headroom deficit be at an 80% target load factor?
+  tools: [unmet_demand]
+  checks:
+    - {metric: unmet_demand.seat_shortfall_t12m, airport: SFO, target_load_factor: 0.80}
+
+- id: reg-followup-rerank
+  category: regression
+  turns:
+    - Which airports in New England are strong candidates for terminal expansion?
+    - And if growth weighed 50%, with the other weights scaled down proportionally?
+  tools: [rank_airports]
+  checks:
+    - metric: ranking.top
+      region: new-england
+      n: 1
+      weights: {growth: 0.5, utilisation: 0.17857, scale: 0.14286, pricing: 0.10714, airfield: 0.07143}
+
+# Added after the 2026-12-08 run: the payback screen had no eval case. The saved results have no
+# answer for it until the next `make eval-regression`.
+- id: reg-payback-target
+  category: regression
+  turns:
+    - We are weighing a $200 million terminal investment at Boston Logan. How many extra passengers a year would it need to pay back within 20 years?
+  tools: [payback_screen]
+  checks:
+    - metric: payback.required_added_annual_enplanements
+      airport: BOS
+      capex_usd: 200000000
+      target_payback_years: 20
+  mentions:
+    - not a forecast|requirement, not|not a prediction|not a projection

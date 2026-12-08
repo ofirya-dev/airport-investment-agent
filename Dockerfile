@@ -32,6 +32,7 @@ RUN groupadd --system app && useradd --system --gid app --home-dir /app --no-cre
 WORKDIR /app
 COPY --from=python-build /app /app
 COPY data/snapshot/ data/snapshot/
+COPY data/reference/ data/reference/
 COPY --from=web /web/dist web/dist
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \

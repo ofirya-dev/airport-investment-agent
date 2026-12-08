@@ -346,16 +346,9 @@ export function useReader(serverVoice: boolean, onNotice: (message: string) => v
     [browserFrom, load],
   );
 
-  /** Read an answer from the start. */
-  const play = useCallback(
-    async (messageId: string, markdown: string) => {
-      halt();
-      const ticket = run.current;
-      chunks.current = speechChunks(markdown);
-      if (!chunks.current.length) {
-        setState(IDLE);
-        return;
-      }
+  /** Read the pieces in `chunks` from the first one: the server voice if it is on, else the browser's. */
+  const begin = useCallback(
+    async (messageId: string, ticket: number) => {
       setState({ messageId, status: "loading", chunk: 0, chunks: chunks.current.length });
       if (!serverOn.current || browserOnly.current) {
         browserFrom(messageId, 0);
@@ -366,7 +359,18 @@ export function useReader(serverVoice: boolean, onNotice: (message: string) => v
       if (player) await playPiece(messageId, 0, player, ticket);
       else browserFrom(messageId, 0);
     },
-    [browserFrom, halt, load, playPiece],
+    [browserFrom, load, playPiece],
+  );
+
+  /** Read an answer from the start. */
+  const play = useCallback(
+    async (messageId: string, markdown: string) => {
+      halt();
+      chunks.current = speechChunks(markdown);
+      if (chunks.current.length) await begin(messageId, run.current);
+      else setState(IDLE);
+    },
+    [begin, halt],
   );
 
   const pause = useCallback(() => {
@@ -398,18 +402,8 @@ export function useReader(serverVoice: boolean, onNotice: (message: string) => v
     const pieces = chunks.current;
     halt();
     chunks.current = pieces;
-    const ticket = run.current;
-    setState({ messageId, status: "loading", chunk: 0, chunks: pieces.length });
-    if (!serverOn.current || browserOnly.current) {
-      browserFrom(messageId, 0);
-      return;
-    }
-    void load(0, ticket).then((player) => {
-      if (ticket !== run.current) return;
-      if (player) void playPiece(messageId, 0, player, ticket);
-      else browserFrom(messageId, 0);
-    });
-  }, [browserFrom, halt, load, playPiece, state]);
+    void begin(messageId, run.current);
+  }, [begin, halt, state]);
 
   const setRate = useCallback(
     (value: SpeechRate) => {

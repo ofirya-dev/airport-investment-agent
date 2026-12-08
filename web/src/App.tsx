@@ -104,19 +104,21 @@ export default function App() {
   /** A new question from the examples: it gets its own conversation. */
   const ask = (text: string) => send(text, chat.messages.length ? threads.startNew() : chat.key);
 
-  const open = (key: string) => {
+  /** Leave the conversation on screen: stop reading and recording, close the drawer. */
+  const leave = () => {
     reader.stop();
     if (mic.state === "recording") mic.toggle(); // its text still lands in the composer
     setNotice(null);
     setSidebarOpen(false);
+  };
+
+  const open = (key: string) => {
+    leave();
     threads.select(key);
   };
 
   const startNew = () => {
-    reader.stop();
-    if (mic.state === "recording") mic.toggle();
-    setNotice(null);
-    setSidebarOpen(false);
+    leave();
     threads.startNew();
   };
 
@@ -154,17 +156,21 @@ export default function App() {
   const micBusy = mic.state !== "idle";
   micBusyRef.current = micBusy;
 
+  const sidebar = (
+    <ThreadSidebar
+      threads={threads.threads}
+      activeKey={chat.key}
+      onSelect={open}
+      onNew={startNew}
+      onRemove={threads.remove}
+    />
+  );
+
   return (
     <TooltipProvider>
       <div className="app-backdrop flex h-dvh">
         <aside className="hidden w-72 shrink-0 border-r border-border bg-background/60 backdrop-blur-md lg:block">
-          <ThreadSidebar
-            threads={threads.threads}
-            activeKey={chat.key}
-            onSelect={open}
-            onNew={startNew}
-            onRemove={threads.remove}
-          />
+          {sidebar}
         </aside>
         {sidebarOpen && (
           <div className="fixed inset-0 z-30 lg:hidden" role="dialog" aria-modal="true" aria-label="Conversations">
@@ -175,13 +181,7 @@ export default function App() {
               aria-label="Close the conversation list"
             />
             <div className="absolute inset-y-0 left-0 w-80 max-w-[85%] border-r border-border bg-background shadow-xl">
-              <ThreadSidebar
-                threads={threads.threads}
-                activeKey={chat.key}
-                onSelect={open}
-                onNew={startNew}
-                onRemove={threads.remove}
-              />
+              {sidebar}
             </div>
           </div>
         )}

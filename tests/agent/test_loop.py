@@ -22,7 +22,9 @@ from airport_agent.agent import (
 from airport_agent.agent.core import Agent
 from airport_agent.agent.prompt import SYSTEM_PROMPT
 from airport_agent.agent.session import SessionStore, SqliteSessionBackend
-from airport_agent.agent.testing import (
+from airport_agent.analytics.kpis import KpiTable
+from airport_agent.tools import ToolRegistry
+from tests.fakes import (
     FakeLLM,
     FakeResponse,
     FakeStep,
@@ -30,8 +32,6 @@ from airport_agent.agent.testing import (
     offline_registry,
     tool_call,
 )
-from airport_agent.analytics.kpis import KpiTable
-from airport_agent.tools import ToolRegistry
 
 
 @pytest.fixture
@@ -121,22 +121,20 @@ def test_parallel_tool_calls_all_run_before_the_next_step(registry: ToolRegistry
     assert _final(events).trace.tool_calls == ["compare_congestion", "long_haul_share"]
 
 
-def test_tool_errors_go_back_to_the_model(registry: ToolRegistry) -> None:
-    agent = _agent([[tool_call("airport_profile", airport="ZZZ")], "Not found."], registry)
+@pytest.mark.parametrize(
+    ("arguments", "hint"), [({"airport": "ZZZ"}, "resolve_airports"), ({}, "")]
+)
+def test_tool_errors_go_back_to_the_model(
+    registry: ToolRegistry, arguments: dict[str, str], hint: str
+) -> None:
+    """An unknown airport and missing arguments both come back as a failed result, not a crash."""
+    agent = _agent([[tool_call("airport_profile", **arguments)], "Not found."], registry)
     events = list(agent.run("s1", "ZZZ?"))
     result = next(e for e in events if isinstance(e, ToolResultEvent))
-    assert not result.ok and result.error and "resolve_airports" in result.error
+    assert not result.ok and result.error and hint in result.error
     sent = next(i for i in _llm(agent).requests[1].input if i.get("type") == "function_call_output")
     assert json.loads(sent["output"])["ok"] is False
     assert isinstance(events[-1], FinalEvent)
-
-
-def test_malformed_arguments_do_not_crash(registry: ToolRegistry) -> None:
-    llm_output = FakeResponse(tool_calls=[tool_call("airport_profile")])
-    agent = _agent([llm_output, "ok"], registry)
-    events = list(agent.run("s1", "x"))
-    result = next(e for e in events if isinstance(e, ToolResultEvent))
-    assert not result.ok
 
 
 def test_prompt_and_tools_form_a_stable_prefix(registry: ToolRegistry) -> None:
@@ -218,14 +216,6 @@ def test_events_round_trip_through_json(registry: ToolRegistry) -> None:
     for event in agent.run("s1", "x"):
         parsed = AGENT_EVENT.validate_json(event.model_dump_json())
         assert parsed == event
-
-
-def test_fake_agent_defaults_to_the_committed_snapshot() -> None:
-    agent = fake_agent([[tool_call("live_airport_status", airports=["SFO"])], "No live data."])
-    events = list(agent.run("s1", "Any delays at SFO now?"))
-    result = next(e for e in events if isinstance(e, ToolResultEvent))
-    assert result.ok and result.result is not None
-    assert result.result["available"] is False  # offline: the live feed is disabled
 
 
 def test_overlong_messages_are_rejected_before_the_model(registry: ToolRegistry) -> None:

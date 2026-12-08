@@ -2,7 +2,7 @@
 
 Every tool takes a pydantic input model and returns a pydantic output model. The registry
 validates the model's JSON arguments, runs the tool and wraps the outcome in a ``ToolResult``,
-so the agent loop (and the MCP server) can hand any failure back to the model as data.
+so the agent loop can hand any failure back to the model as data.
 """
 
 from __future__ import annotations
@@ -45,9 +45,6 @@ class Tool[A: BaseModel]:
     description: str
     input_model: type[A]
     handler: Callable[[A, ToolContext], BaseModel]
-
-    def run(self, args: A, ctx: ToolContext) -> BaseModel:
-        return self.handler(args, ctx)
 
 
 class ToolResult(BaseModel):
@@ -141,7 +138,7 @@ class ToolRegistry:
         except ValidationError as exc:
             return ToolResult(ok=False, error=f"invalid arguments: {_short_errors(exc)}")
         try:
-            output = tool.run(args, self.ctx)
+            output = tool.handler(args, self.ctx)
         except ToolError as exc:
             return ToolResult(ok=False, error=str(exc))
         except Exception:  # a tool bug must not end the conversation

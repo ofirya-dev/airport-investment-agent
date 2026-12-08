@@ -10,8 +10,8 @@ from airport_agent.agent import FinalEvent, Grounding, LLMError
 from airport_agent.agent import core as agent_core
 from airport_agent.agent.grounding import check_grounding as check_numbers
 from airport_agent.agent.grounding import evidence_numbers, extract_numbers
-from airport_agent.agent.testing import fake_agent, offline_registry, tool_call
 from airport_agent.analytics.kpis import KpiTable
+from tests.fakes import fake_agent, offline_registry, tool_call
 
 
 def check_grounding(text: str, evidence: list[Any]) -> Grounding:
@@ -34,8 +34,8 @@ def _values(text: str) -> list[float]:
         ("21.0 million passengers", [21_000_000]),
         ("$1.2B programme", [1_200_000_000]),
         ("2 bn", [2_000_000_000]),
-        ("growth of -1.9%", [1.9]),
-        ("growth of \u22121.9%", [1.9]),
+        ("growth of -1.9%", [-1.9]),
+        ("growth of \u22121.9%", [-1.9]),
         ("the 87th percentile", [87]),
         ("index 66.4 / 100", [66.4, 100]),
         ("0.817", [0.817]),
@@ -75,7 +75,8 @@ def test_evidence_includes_numbers_inside_text() -> None:
         {"method": "airports with at least 100,000 passengers", "share": 0.817, "ok": True},
         ["85%", 3],
     ]
-    assert evidence_numbers(evidence) == {0.817, 3, 85, 100_000}
+    # A percentage in text is kept as a fraction, the unit tool values use.
+    assert evidence_numbers(evidence) == {0.817, 3, 0.85, 100_000}
 
 
 def test_fraction_matches_percent_at_displayed_precision() -> None:
@@ -110,8 +111,50 @@ def test_scaled_numbers_match_at_their_precision() -> None:
     assert not check_grounding("20.5 million", evidence).ok
 
 
-def test_sign_is_ignored_when_matching() -> None:
-    assert check_grounding("passengers fell 1.9%", [{"growth_yoy": -0.0187}]).ok
+@pytest.mark.parametrize(
+    "text",
+    [
+        "growth of -1.9%",
+        "a decline of 1.9%",
+        "a decrease of 1.9%",
+        "passengers fell 1.9%",
+        "1.9% below the year before",
+        "a 1.9% traffic decline",
+        "a **1.9%** traffic decline",
+        "traffic fell **1.9%**",
+    ],
+)
+def test_declines_match_negative_evidence(text: str) -> None:
+    assert check_grounding(text, [{"growth_yoy": -0.0187}]).ok
+
+
+@pytest.mark.parametrize(
+    ("text", "growth_yoy"),
+    [("growth of 1.9%", -0.0187), ("growth of +1.9%", -0.0187), ("a decline of 5.2%", 0.052)],
+)
+def test_the_wrong_direction_is_flagged(text: str, growth_yoy: float) -> None:
+    assert not check_grounding(text, [{"growth_yoy": growth_yoy}]).ok
+
+
+def test_comparison_words_accept_either_sign() -> None:
+    assert check_grounding("81.7%, below the 85% target", [{"lf": 0.817, "t": 0.85}]).ok
+    assert check_grounding("4.4% below 2019", [{"vs_2019": -0.0436}]).ok
+
+
+def test_ratio_matches_percent_but_a_count_does_not() -> None:
+    assert check_grounding("load factor 85%", [{"load_factor": 0.85}]).ok
+    assert not check_grounding("load factor 85%", [{"passengers": 85}]).ok
+    assert check_grounding("85 passengers", [{"passengers": 85}]).ok
+
+
+def test_ordinal_percentiles_match_fractions() -> None:
+    assert check_grounding("the 87th percentile", [{"percentile": 0.8706}]).ok
+    assert not check_grounding("the 87th percentile", [{"rank": 87}]).ok
+
+
+def test_small_facility_counts_are_checked() -> None:
+    assert not check_grounding("SFO has 5 runways.", [{"runways": 4}]).ok
+    assert check_grounding("SFO has 4 runways.", [{"runways": 4}]).ok
 
 
 def test_derived_numbers_are_flagged() -> None:
@@ -127,8 +170,19 @@ def test_unsupported_numbers_are_listed_once() -> None:
     assert result.checked_numbers == 2
 
 
-def test_numbers_from_the_user_count_as_evidence() -> None:
-    assert check_grounding("At a 2,500 mile threshold...", ["Use 2,500 miles"]).ok
+def test_numbers_from_the_user_pass_but_are_not_verified() -> None:
+    said = evidence_numbers(["2,500 miles"])
+    result = check_numbers("At a 2,500 mile threshold...", set(), said)
+    assert result.ok and result.user_supplied_numbers == ["2,500"]
+    assert result.unsupported_numbers == []
+
+
+def test_a_user_statistic_is_not_verified_evidence() -> None:
+    tools = evidence_numbers([{"load_factor": 0.8165}])
+    said = evidence_numbers(["I read SFO's load factor is 95%"])
+    result = check_numbers("SFO's load factor is 95%, and 81.7% in the data.", tools, said)
+    assert result.user_supplied_numbers == ["95%"]
+    assert result.ok  # passes, but the UI shows it as from the user, not verified
 
 
 def test_answer_without_numbers_is_grounded() -> None:
@@ -208,7 +262,7 @@ def test_session_evidence_is_numbers_and_capped(table: KpiTable) -> None:
     )
     list(agent.run("s", "SFO with 2,500 miles"))
     session = agent.sessions.get("s")
-    assert 2_500 in session.evidence
+    assert 2_500 not in session.evidence  # the user's numbers are not tool evidence
     assert all(isinstance(n, float) for n in session.evidence)
     cap = len(session.evidence) + 10
     session.add_evidence([1e9 + n for n in range(100_000)], cap=cap)
@@ -216,18 +270,12 @@ def test_session_evidence_is_numbers_and_capped(table: KpiTable) -> None:
 
 
 def test_values_rounded_for_the_model_count_as_support() -> None:
-    from airport_agent.agent.testing import fake_agent, tool_call
-
     # LAX's load factor is 0.81949... in the snapshot; the model receives it rounded to 0.8195
     # and may fairly report "82.0%". That must not be flagged as an invented number.
     agent = fake_agent(
         [[tool_call("compare_congestion", airports=["LAX", "SNA"])], "LAX load factor: 82.0%."]
     )
 
-    final = [
-        e
-        for e in agent.run("session-0123456789abcdef0123", "Compare LAX and SNA")
-        if e.type == "final"
-    ]
-
-    assert final and final[0].grounding.ok, final[0].grounding.unsupported_numbers
+    final = list(agent.run("session-0123456789abcdef0123", "Compare LAX and SNA"))[-1]
+    assert isinstance(final, FinalEvent)
+    assert final.grounding.ok, final.grounding.unsupported_numbers

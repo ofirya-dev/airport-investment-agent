@@ -46,7 +46,7 @@
   tools: [long_haul_share]
   checks:
     - {metric: long_haul.domestic_long_haul_share, airport: ANC, threshold: 3000}
-    - {metric: long_haul.combined_estimate_share, airport: ANC, threshold: 3000}
+    - {metric: long_haul.all_departures_share, airport: ANC, threshold: 3000}
 
 - id: brief-sfo-unmet-demand
   category: brief

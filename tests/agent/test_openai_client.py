@@ -21,6 +21,7 @@ from airport_agent.agent.llm import (
     LLMTextDelta,
     OpenAIResponsesClient,
 )
+from tests.fakes import offline_registry
 
 
 class _Item:
@@ -127,6 +128,7 @@ def test_optional_settings_are_sent_only_when_set() -> None:
         ),
         (SimpleNamespace(type="response.failed", response=None), "response_failed"),
         (SimpleNamespace(type="error", message="boom"), "response_failed"),
+        (SimpleNamespace(type="response.output_text.delta", delta="x"), "stream_ended"),
     ],
 )
 def test_failed_streams_raise_safe_errors(event: Any, kind: str) -> None:
@@ -136,15 +138,11 @@ def test_failed_streams_raise_safe_errors(event: Any, kind: str) -> None:
     assert info.value.kind == kind
 
 
-def test_stream_without_completion_is_an_error() -> None:
-    client, _ = _client([SimpleNamespace(type="response.output_text.delta", delta="x")])
-    with pytest.raises(LLMError, match="ended unexpectedly"):
-        list(client.stream(REQUEST))
+HTTP_REQUEST = httpx2.Request("POST", "https://api.openai.com/v1/responses")
 
 
 def _status_error(cls: type[openai.APIStatusError], code: int) -> openai.APIStatusError:
-    request = httpx2.Request("POST", "https://api.openai.com/v1/responses")
-    response = httpx2.Response(code, request=request)
+    response = httpx2.Response(code, request=HTTP_REQUEST)
     return cls("raw provider message with details", response=response, body=None)
 
 
@@ -156,6 +154,8 @@ def _status_error(cls: type[openai.APIStatusError], code: int) -> openai.APIStat
         (_status_error(openai.NotFoundError, 404), "model_not_found"),
         (_status_error(openai.BadRequestError, 400), "bad_request"),
         (_status_error(openai.InternalServerError, 500), "api_error"),
+        (openai.APITimeoutError(request=HTTP_REQUEST), "timeout"),
+        (openai.APIConnectionError(request=HTTP_REQUEST), "connection"),
     ],
 )
 def test_api_errors_map_to_safe_messages(error: Exception, kind: str) -> None:
@@ -164,18 +164,6 @@ def test_api_errors_map_to_safe_messages(error: Exception, kind: str) -> None:
         list(client.stream(REQUEST))
     assert info.value.kind == kind
     assert "raw provider message" not in info.value.safe_message
-
-
-def test_connection_errors_map_to_safe_messages() -> None:
-    request = httpx2.Request("POST", "https://api.openai.com/v1/responses")
-    for error, kind in [
-        (openai.APITimeoutError(request=request), "timeout"),
-        (openai.APIConnectionError(request=request), "connection"),
-    ]:
-        client, _ = _client(error)
-        with pytest.raises(LLMError) as info:
-            list(client.stream(REQUEST))
-        assert info.value.kind == kind
 
 
 def test_settings_require_key_and_model() -> None:
@@ -206,19 +194,12 @@ def test_settings_parse_optional_values() -> None:
         settings_from_env({"OPENAI_API_KEY": "k", "OPENAI_MODEL": "m", "OPENAI_TEMPERATURE": "x"})
 
 
-def test_build_agent_wires_an_openai_client(table: Any) -> None:
-    from airport_agent.agent.testing import offline_registry
-
-    agent = build_agent(
-        {"OPENAI_API_KEY": "test-key", "OPENAI_MODEL": "m"}, offline_registry(table)
-    )
+def test_build_agent_wires_an_openai_client_and_the_named_threads_file(
+    table: Any, tmp_path: Any
+) -> None:
+    env = {"OPENAI_API_KEY": "k", "OPENAI_MODEL": "m"}
+    agent = build_agent(env, offline_registry(table))
     assert isinstance(agent.llm, OpenAIResponsesClient)
     assert agent.settings.model == "m"
-
-
-def test_build_agent_keeps_conversations_in_the_named_file(table: Any, tmp_path: Any) -> None:
-    from airport_agent.agent.testing import offline_registry
-
-    env = {"OPENAI_API_KEY": "k", "OPENAI_MODEL": "m", "THREADS_DB": str(tmp_path / "t.sqlite")}
-    agent = build_agent(env, offline_registry(table))
-    assert agent.sessions._backend is not None  # an empty store is falsy; it must still be used
+    saved = build_agent(env | {"THREADS_DB": str(tmp_path / "t.sqlite")}, offline_registry(table))
+    assert saved.sessions._backend is not None  # an empty store is falsy; it must still be used

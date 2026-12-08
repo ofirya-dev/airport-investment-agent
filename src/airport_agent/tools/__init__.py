@@ -1,4 +1,4 @@
-"""Typed tools over the deterministic analytics, shared by the chat agent and the MCP server."""
+"""Typed tools over the deterministic analytics, shared by the chat agent and the CLI."""
 
 from __future__ import annotations
 

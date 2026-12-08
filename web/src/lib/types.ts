@@ -33,6 +33,8 @@ export interface Grounding {
   ok: boolean;
   unsupported_numbers: string[];
   checked_numbers: number;
+  /** Numbers found only in the user's own messages: allowed, but not verified by a tool. */
+  user_supplied_numbers?: string[];
 }
 
 export interface Trace {

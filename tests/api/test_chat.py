@@ -2,24 +2,17 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterator
-from pathlib import Path
 from types import ModuleType
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
+from airport_agent.agent.events import ErrorEvent, TextDeltaEvent
 from airport_agent.api.agent_port import ChatAgent, default_agent_factory
 from airport_agent.api.app import create_app
 from airport_agent.api.settings import Settings
-from tests.api.conftest import (
-    ErrorEvent,
-    MakeClient,
-    StubAgent,
-    TextDeltaEvent,
-    parse_sse,
-    scripted_turn,
-)
+from tests.api.conftest import MakeClient, StubAgent, parse_sse, scripted_turn
 
 CHAT = {"message": "Unmet demand at SFO and why?"}
 
@@ -139,27 +132,25 @@ def test_a_failed_turn_is_stored_with_its_error(make_client: MakeClient) -> None
     assert [e["type"] for e in events] == ["error"]
 
 
-def test_unconfigured_agent_returns_503_with_the_setting_name(tmp_path: Path) -> None:
-    class ConfigError(Exception):
-        pass
+class ConfigError(Exception):
+    pass
 
+
+@pytest.mark.parametrize(
+    ("error", "named"),
+    [(ConfigError("OPENAI_API_KEY is not set"), True), (RuntimeError("sk-should-not-leak"), False)],
+)
+def test_factory_failures_return_503_and_name_only_a_missing_setting(
+    error: Exception, named: bool
+) -> None:
     def factory() -> ChatAgent:
-        raise ConfigError("OPENAI_API_KEY is not set")
-
-    app = create_app(factory, Settings(), web_dist=None)
-    response = TestClient(app).post("/api/chat", json=CHAT)
-    assert response.status_code == 503
-    assert response.json()["detail"] == "OPENAI_API_KEY is not set"
-
-
-def test_other_factory_failures_stay_generic() -> None:
-    def factory() -> ChatAgent:
-        raise RuntimeError("sk-should-not-leak")
+        raise error
 
     response = TestClient(create_app(factory, Settings(), web_dist=None)).post(
         "/api/chat", json=CHAT
     )
     assert response.status_code == 503
+    assert (response.json()["detail"] == str(error)) is named
     assert "sk-" not in response.text
 
 

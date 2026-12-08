@@ -15,7 +15,7 @@ import pytest
 from airport_agent.analytics.kpis import KpiTable
 from airport_agent.analytics.long_haul import long_haul_share
 from airport_agent.evals.baseline import OpenAIBaseline, Prices
-from airport_agent.evals.golden import load_cases
+from airport_agent.evals.golden import REPO_ROOT, Case, load_cases
 from airport_agent.evals.run import AgentLike, main, run_agent_case
 from airport_agent.evals.scorer import RunRecord
 
@@ -145,6 +145,10 @@ def test_only_and_no_baseline(
     data = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
     assert [s["system"] for s in data["summaries"]] == ["agent"]
     assert [r["case"]["id"] for r in data["results"]] == ["anc"]
+    markdown = (tmp_path / "r.md").read_text(encoding="utf-8")  # agent-only: names its own suite
+    assert "vs. the same model without tools" not in markdown
+    assert "golden.yaml`" in markdown and "r.json`" in markdown
+    assert "| Strict pass (targeted checks, no unsupported numbers) |" in markdown
     assert _main(tmp_path, golden, real_table, "--only", "nope") == 2
 
 
@@ -245,21 +249,22 @@ def test_openai_baseline_records_errors() -> None:
     assert record.cost_usd is None
 
 
-def test_research_baseline_sends_hosted_tools_and_counts_their_use() -> None:
-    from airport_agent.evals.baseline import RESEARCH_TOOLS
+def test_numbers_inside_tool_text_are_recorded() -> None:
+    class TextAgent:
+        def run(self, session_id: str, message: str) -> Iterator[object]:
+            yield SimpleNamespace(
+                type="tool_result", result={"method": "airports with at least 100,000 passengers"}
+            )
+            trace = SimpleNamespace(input_tokens=1, output_tokens=1, cost_usd=0.0)
+            yield SimpleNamespace(type="final", text="ok", trace=trace)
 
-    class Searching(FakeResponses):
-        def create(self, **kwargs: Any) -> Any:
-            response = super().create(**kwargs)
-            kinds = ["web_search_call", "web_search_call", "code_interpreter_call", "message"]
-            response.output = [SimpleNamespace(type=k) for k in kinds]
-            return response
+    case = Case(id="t", category="brief", turns=["q"])
+    record = run_agent_case(TextAgent(), case)
+    assert 100_000 in record.tool_values
 
-    responses = Searching()
-    baseline = OpenAIBaseline(
-        SimpleNamespace(responses=responses), "m", tools=RESEARCH_TOOLS, max_tool_calls=3
-    )
-    record = baseline.answer("c", ["first", "second"])
-    assert (record.web_searches, record.code_sessions) == (4, 2)
-    assert responses.calls[0]["tools"] == RESEARCH_TOOLS
-    assert responses.calls[0]["max_tool_calls"] == 3
+
+def test_report_paths_outside_the_repo_keep_only_the_file_name(tmp_path: Path) -> None:
+    from airport_agent.evals.run import repo_path
+
+    assert repo_path(tmp_path / "private" / "v2.json") == "v2.json"
+    assert repo_path(REPO_ROOT / "evals" / "results" / "latest.json") == "evals/results/latest.json"

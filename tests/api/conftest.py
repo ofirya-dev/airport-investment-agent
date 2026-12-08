@@ -5,68 +5,23 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
+from airport_agent.agent.events import (
+    FinalEvent,
+    Grounding,
+    TextDeltaEvent,
+    ToolCallEvent,
+    ToolResultEvent,
+    Trace,
+)
 from airport_agent.api.agent_port import ChatAgent
 from airport_agent.api.app import create_app
 from airport_agent.api.settings import Settings
-
-
-class ToolCallEvent(BaseModel):
-    type: Literal["tool_call"] = "tool_call"
-    id: str
-    name: str
-    arguments: dict[str, Any]
-
-
-class ToolResultEvent(BaseModel):
-    type: Literal["tool_result"] = "tool_result"
-    id: str
-    name: str
-    ok: bool
-    result: dict[str, Any] | None
-    error: str | None
-
-
-class TextDeltaEvent(BaseModel):
-    type: Literal["text_delta"] = "text_delta"
-    text: str
-
-
-class Grounding(BaseModel):
-    ok: bool
-    unsupported_numbers: list[str]
-    checked_numbers: int
-
-
-class Trace(BaseModel):
-    turn_id: str
-    model: str
-    steps: int
-    input_tokens: int
-    output_tokens: int
-    cost_usd: float | None
-    latency_ms: int
-    tool_calls: list[str]
-
-
-class FinalEvent(BaseModel):
-    type: Literal["final"] = "final"
-    text: str
-    grounding: Grounding
-    trace: Trace
-
-
-class ErrorEvent(BaseModel):
-    type: Literal["error"] = "error"
-    message: str
-
-
-Event = ToolCallEvent | ToolResultEvent | TextDeltaEvent | FinalEvent | ErrorEvent
 
 
 def scripted_turn(answer: str = "SFO runs at 81.7% load factor.") -> list[BaseModel]:

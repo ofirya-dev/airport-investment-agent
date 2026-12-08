@@ -18,6 +18,7 @@ import threading
 from collections import OrderedDict
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 
@@ -73,28 +74,36 @@ def audio_extension(content_type: str | None) -> str:
     return ext
 
 
+async def _post(
+    label: str, unavailable: str, failed: str, url: str, **request: Any
+) -> httpx.Response:
+    """POST to a voice provider. A transport error or a non-200 answer becomes a 502."""
+    try:
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            response = await client.post(url, **request)
+    except httpx.HTTPError as exc:
+        logger.warning("%s request failed: %s", label, type(exc).__name__)
+        sent = not isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout)
+        raise VoiceError(502, unavailable, sent=sent) from exc
+    if response.status_code != 200:
+        logger.warning("%s returned HTTP %d", label, response.status_code)
+        raise VoiceError(502, failed)
+    return response
+
+
 async def transcribe(settings: Settings, audio: bytes, content_type: str | None) -> str:
     if settings.openai_api_key is None:
         raise VoiceError(501, "Speech-to-text is not configured on this server.", sent=False)
     ext = audio_extension(content_type)
-    try:
-        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            response = await client.post(
-                OPENAI_TRANSCRIBE_URL,
-                headers={"Authorization": f"Bearer {settings.openai_api_key}"},
-                files={"file": (f"speech.{ext}", audio, (content_type or "").split(";")[0])},
-                data={"model": TRANSCRIBE_MODEL, "response_format": "json"},
-            )
-    except httpx.HTTPError as exc:
-        logger.warning("transcription request failed: %s", type(exc).__name__)
-        raise VoiceError(
-            502,
-            "Speech-to-text is unavailable; please type instead.",
-            sent=not isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout),
-        ) from exc
-    if response.status_code != 200:
-        logger.warning("transcription returned HTTP %d", response.status_code)
-        raise VoiceError(502, "Speech-to-text failed; please type instead.")
+    response = await _post(
+        "transcription",
+        "Speech-to-text is unavailable; please type instead.",
+        "Speech-to-text failed; please type instead.",
+        OPENAI_TRANSCRIBE_URL,
+        headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+        files={"file": (f"speech.{ext}", audio, (content_type or "").split(";")[0])},
+        data={"model": TRANSCRIBE_MODEL, "response_format": "json"},
+    )
     text = response.json().get("text")
     return text.strip() if isinstance(text, str) else ""
 
@@ -102,25 +111,15 @@ async def transcribe(settings: Settings, audio: bytes, content_type: str | None)
 async def synthesize(settings: Settings, text: str) -> bytes:
     if settings.elevenlabs_api_key is None or settings.elevenlabs_voice_id is None:
         raise VoiceError(501, "Text-to-speech is not configured on this server.", sent=False)
-    url = ELEVENLABS_TTS_URL.format(voice_id=settings.elevenlabs_voice_id)
-    try:
-        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            response = await client.post(
-                url,
-                params={"output_format": TTS_OUTPUT_FORMAT},
-                headers={"xi-api-key": settings.elevenlabs_api_key, "Accept": "audio/mpeg"},
-                json={"text": text, "model_id": TTS_MODEL},
-            )
-    except httpx.HTTPError as exc:
-        logger.warning("speech request failed: %s", type(exc).__name__)
-        raise VoiceError(
-            502,
-            "Text-to-speech is unavailable.",
-            sent=not isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout),
-        ) from exc
-    if response.status_code != 200:
-        logger.warning("speech returned HTTP %d", response.status_code)
-        raise VoiceError(502, "Text-to-speech failed.")
+    response = await _post(
+        "speech",
+        "Text-to-speech is unavailable.",
+        "Text-to-speech failed.",
+        ELEVENLABS_TTS_URL.format(voice_id=settings.elevenlabs_voice_id),
+        params={"output_format": TTS_OUTPUT_FORMAT},
+        headers={"xi-api-key": settings.elevenlabs_api_key, "Accept": "audio/mpeg"},
+        json={"text": text, "model_id": TTS_MODEL},
+    )
     return response.content
 
 
@@ -185,8 +184,6 @@ class SpeechCache:
             return audio
 
     def put(self, text: str, audio: bytes) -> None:
-        if self._max <= 0:
-            return
         with self._lock:
             self._items[self.key(text)] = audio
             self._items.move_to_end(self.key(text))

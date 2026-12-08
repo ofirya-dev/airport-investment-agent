@@ -112,8 +112,13 @@ def _compute(store: Store, t100_month: date, ontime_month: date) -> Iterable[Air
                 sum(seats) FILTER (WHERE month > ?::DATE - INTERVAL 12 MONTH) AS seats,
                 sum(departures) FILTER (WHERE month > ?::DATE - INTERVAL 12 MONTH) AS deps,
                 sum(intl_departures) FILTER (WHERE month > ?::DATE - INTERVAL 12 MONTH) AS intl,
-                sum(avg_distance_mi * departures) FILTER (WHERE month > ?::DATE - INTERVAL 12 MONTH)
-                    AS distance_x_deps
+                -- Months with no recorded distance (NULL, or 0 in snapshots built before it was
+                -- kept NULL) are left out of both sides of the average.
+                sum(avg_distance_mi * departures) FILTER (WHERE month > ?::DATE - INTERVAL 12 MONTH
+                                                          AND avg_distance_mi > 0)
+                    AS distance_x_deps,
+                sum(departures) FILTER (WHERE month > ?::DATE - INTERVAL 12 MONTH
+                                          AND avg_distance_mi > 0) AS deps_with_distance
             FROM t100_airport_month
             GROUP BY airport
         ),
@@ -167,7 +172,7 @@ def _compute(store: Store, t100_month: date, ontime_month: date) -> Iterable[Air
         LEFT JOIN fares f USING (airport)
         WHERE t.pax > 0
         """,
-        [t100_month] * 9 + [ontime_month],
+        [t100_month] * 10 + [ontime_month],
     )
     for r in rows:
         pax, seats, deps = int(r["pax"]), int(r["seats"] or 0), int(r["deps"] or 0)
@@ -192,7 +197,7 @@ def _compute(store: Store, t100_month: date, ontime_month: date) -> Iterable[Air
             seats_per_departure=_ratio(seats, deps),
             passengers_per_departure=_ratio(pax, deps),
             intl_departure_share=_ratio(r["intl"], deps),
-            avg_distance_mi=_ratio(r["distance_x_deps"], deps),
+            avg_distance_mi=_ratio(r["distance_x_deps"], r["deps_with_distance"]),
             runways=r["runways"],
             departures_per_runway=_ratio(deps, r["runways"]),
             ontime_flights_t12m=r["ot_flights"],

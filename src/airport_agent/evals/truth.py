@@ -17,6 +17,7 @@ from airport_agent.analytics.congestion import compare_congestion
 from airport_agent.analytics.geography import airports_in_states, region_states, resolve_airport
 from airport_agent.analytics.kpis import KpiTable
 from airport_agent.analytics.long_haul import DEFAULT_THRESHOLD_MI, long_haul_share
+from airport_agent.analytics.payback import payback_screen
 from airport_agent.analytics.scoring import Weights, rank_airports
 from airport_agent.analytics.unmet_demand import DEFAULT_TARGET_LOAD_FACTOR, unmet_demand
 from airport_agent.evals.golden import Case, Check
@@ -39,6 +40,7 @@ class Expected(BaseModel):
 class Truth(BaseModel):
     expected: list[Expected]
     reference: list[float]  # every number in the analytics results behind the checks
+    associations: list[Expected] = []  # one number per airport, codes=[airport], aliases set
 
 
 def numbers_in(value: Any) -> Iterator[float]:
@@ -133,6 +135,25 @@ def resolve_check(check: Check, table: KpiTable) -> tuple[Expected, list[float]]
         expected = Expected(label=label, kind="number", value=value, tolerance=check.tolerance)
         return expected, list(numbers_in(unmet.model_dump(mode="json")))
 
+    if family == "payback":
+        airport = _require(check.airport, "airport", check)
+        capex = _require(check.capex_usd, "capex_usd", check)
+        try:
+            screen = payback_screen(
+                airport,
+                table,
+                capex_usd=capex,
+                added_annual_enplanements=check.added_annual_enplanements,
+                target_payback_years=check.target_payback_years,
+            )
+        except ValueError as exc:
+            raise GroundTruthError(f"{check.metric}: {exc}") from exc
+        if screen is None:
+            raise GroundTruthError(f"{airport} is not in the snapshot")
+        value = _field(screen, field, check)
+        expected = Expected(label=label, kind="number", value=value, tolerance=check.tolerance)
+        return expected, list(numbers_in(screen.model_dump(mode="json")))
+
     if family == "congestion":
         airport = _require(check.airport, "airport", check)
         comparison = compare_congestion([airport], table)
@@ -193,4 +214,14 @@ def case_truth(case: Case, table: KpiTable) -> Truth:
         reference.extend(pool)
         if item.value is not None:
             reference.append(item.value)
-    return Truth(expected=expected, reference=reference)
+    associations: list[Expected] = []
+    for assoc in case.associations:
+        check = Check(metric=assoc.metric, airport=assoc.airport, tolerance=assoc.tolerance)
+        item, pool = resolve_check(check, table)
+        reference.extend(pool)
+        associations.append(
+            item.model_copy(
+                update={"codes": [assoc.airport], "aliases": {assoc.airport: assoc.aliases}}
+            )
+        )
+    return Truth(expected=expected, reference=reference, associations=associations)
