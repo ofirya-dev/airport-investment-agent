@@ -114,6 +114,11 @@ def test_t100_load_normalises_types_and_missing_international(tmp_path: Path) ->
         "SELECT intl_departures, intl_passengers FROM t100_airport_month WHERE airport = 'PVD'"
     ).fetchone()
     assert pvd_intl == (0, 0)
+    # An empty average distance stays unknown rather than becoming 0 miles.
+    pvd_distance = con.execute(
+        "SELECT intl_avg_distance_mi FROM t100_airport_month WHERE airport = 'PVD'"
+    ).fetchone()
+    assert pvd_distance == (None,)
 
 
 @respx.mock

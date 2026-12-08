@@ -69,7 +69,8 @@ def long_haul_share(
     intl = store.query(
         """
         SELECT sum(intl_departures) AS deps,
-               sum(intl_avg_distance_mi * intl_departures) / nullif(sum(intl_departures), 0) AS dist
+               sum(intl_avg_distance_mi * intl_departures) FILTER (WHERE intl_avg_distance_mi > 0)
+                   / nullif(sum(intl_departures) FILTER (WHERE intl_avg_distance_mi > 0), 0) AS dist
         FROM t100_airport_month
         WHERE airport = ? AND month > ?::DATE - INTERVAL 12 MONTH
         """,
