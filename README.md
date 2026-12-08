@@ -3,21 +3,18 @@
 A chat agent that helps analysts at a US airport-modernisation investor shortlist airports where
 demand is pressing on terminal and airfield capacity. You ask in plain language, by text or voice,
 and follow up ("and what about Portland?"). The LLM chooses the analysis and explains it; every
-number comes from deterministic, tested Python over public BTS, DOT, FAA and OurAirports data,
-and each answer states its data period, method, assumptions and caveats. A congested airport
-is not necessarily a good terminal investment: the limit that binds may be runways, slots or a
-legal cap, which a bigger terminal does not lift. So an investment answer goes in three steps:
-where demand presses on capacity (the score), whether a terminal is what binds (a feasibility
-screen and sourced legal limits, giving a terminal-fit shortlist), and whether it pays back (a
-payback screen from the investor's capex with the airport's filed revenue and margin). Project
-costs are never invented: they come from the investor.
+number comes from deterministic, tested Python over public BTS, DOT, FAA and OurAirports data, and
+each answer states its data period, method, assumptions and caveats. An investment answer goes in
+three steps: where demand presses on capacity (the score), whether a terminal is what binds (a
+feasibility screen and sourced legal limits, giving a terminal-fit shortlist), and whether it pays
+back (a payback screen from the investor's capex with the airport's filed revenue and margin).
+Project costs are never invented: they come from the investor.
 
 **See the answers with no API key** (needs [uv](https://docs.astral.sh/uv/); the data is in the
 repository): `uv run airport-agent brief`.
 
 **Read next:** [design](docs/design.md) (about 6 minutes) · [setup](docs/setup.md) ·
-[evaluation](docs/evaluation.md) · [data and privacy](docs/data.md) ·
-[decisions](docs/decisions.md)
+[evaluation](docs/evaluation.md) · [data and privacy](docs/data.md) · [decisions](docs/decisions.md)
 
 ## The brief's four questions
 
@@ -30,9 +27,9 @@ repository): `uv run airport-agent brief`.
 
 Worked answers, with the component tables, weight sensitivity and formulas:
 [design-details §C](docs/design-details.md#c-the-briefs-four-questions-worked). The chat agent
-calls the same functions and quotes these numbers, shows the tool results as tables and charts
-built from tool output (not from the model's text), a trace of tool calls, tokens and cost, and
-a warning if the answer contains a number no tool returned.
+calls the same functions, shows tool results as tables and charts built from tool output (not
+from the model's text), a trace of tool calls, tokens and cost, and a warning if the answer
+contains a number no tool returned.
 
 ![The SFO unmet-demand answer: headroom deficit, monthly load factor against the 85% target, and the evidence as national percentiles](docs/images/unmet-demand-sfo.jpg)
 
@@ -45,79 +42,40 @@ a warning if the answer contains a number no tool returned.
 | Public APIs for aviation data | BTS T-100 and DOT airfares (Socrata APIs), FAA NAS Status (live); [sources](docs/data.md#sources-and-freshness) |
 | Rank or compare by defined KPIs | Expansion score, congestion index, long-haul share, unmet demand ([design §1](docs/design.md#1-scoring-methodology)) |
 | Deterministic scoring, not only LLM output | `src/airport_agent/analytics/`; the LLM never computes a number |
-| Clear reasoning, assumptions, uncertainty, scope | Every result carries period, assumptions and caveats; rankings report near ties ([design §5](docs/design.md#5-assumptions)) |
+| Clear reasoning, assumptions, uncertainty, scope | Every result carries period, assumptions and caveats; rankings report near ties ([design §4-5](docs/design.md#5-assumptions)) |
 | Conversational follow-ups | Conversation history per thread; follow-up cases in the evaluation |
 | Chat interface, voice as a bonus | Web chat; speech-to-text and read-aloud |
-| Short design document | [docs/design.md](docs/design.md): [scoring](docs/design.md#1-scoring-methodology), [trade-offs](docs/design.md#2-key-trade-offs), [where AI is used](docs/design.md#3-where-ai-is-used-and-where-it-is-not) |
+| Short design document | [docs/design.md](docs/design.md): [scoring](docs/design.md#1-scoring-methodology), [trade-offs](docs/design.md#2-key-trade-offs), [where AI is used](docs/design.md#3-where-ai-is-used-and-where-it-is-not), [limits](docs/design.md#4-evaluation-and-limits) |
 
-**Time.** Built over about ten hours (6-7 December 2026) with an AI coding assistant (see
-[How this was built](#how-this-was-built)); the core worked about four hours in. Not built: a
-demand forecast, project cost estimates, a complete survey of local operating limits, user
-accounts, RAG over documents ([What I'd do next](docs/design-details.md#j-what-id-do-next)).
+## Time and scope
 
-## Scope
+**Time.** The first version was built on 6-7 December 2026 with an AI coding assistant;
+review-driven changes followed on 8 December ([changes](docs/releases/v2.md)). The design
+decisions, review and testing are mine.
 
-**Review the core in eight files (about 2,150 lines):** the score
-(`analytics/scoring.py`), the terminal screen and legal caps (`feasibility.py`,
-`constraints.py`), the payback (`payback.py`), the tools (`tools/catalog.py`), the agent loop,
-number check and prompt (`agent/core.py`, `grounding.py`, `prompt.py`). Everything the brief
-asks for is in those files plus the data snapshot, the web chat and the CLI.
+**Scope.** Measured with `git ls-files` and `wc -l` at commit 6c08690: 8,968 lines of Python in
+`src/`. The brief's core, analytics, tools and the agent loop, is 4,501; the eight files that
+carry the method are 2,188 (`analytics/scoring.py`, `feasibility.py`, `constraints.py`,
+`payback.py`, `tools/catalog.py`, `agent/core.py`, `grounding.py`, `prompt.py`). The rest is data
+ingestion (1,201), the eval harness (1,514), the web API and CLI, and 755 lines that exist only
+for the hosted demo (`dynamo.py`, `api/security.py`, `api/threads.py`, `api/voice.py`). Tests:
+5,944 lines, 355 tests; web chat: 4,117 lines. The demo-only code, the eval harness and `deploy/`
+are not needed to grade the brief.
 
-**Extras, each off by default and there for one reason:**
-- DynamoDB threads (`THREADS_TABLE`; SQLite otherwise): the hosted demo runs on a container
-  whose disk does not survive a restart.
-- Access codes, rate limits and voice limits (`api/security.py`): the demo is public and calls
-  a paid model.
-- Spoken answers (ElevenLabs keys): the brief's voice bonus.
-- The eval harness (`make eval`, `make eval-regression`): how prompt and tool changes were
-  checked; it needs a key and is run by hand.
-- `deploy/`: the DynamoDB template the demo uses, and an ECS task definition kept as a design,
-  not deployed.
-
-**Cut on purpose:** an MCP server and an eleven-model comparison, built in the 2026-12-07 version
-and removed to keep to the brief ([decisions §8-9](docs/decisions.md#8-evaluation)). **Partly added:** terminal gate counts for 10 airports
-(`data/reference/terminal_gates.csv`, each from an operator report, bond statement, master plan
-or operator page, with its date and limitations), shown as passengers per gate beside the result and never scored. Gate capacity and use
-are still missing ([design-details J](docs/design-details.md#j-what-id-do-next)).
-
-## How it works
-
-The LLM chooses the analysis and explains it; code computes every number. A batch job writes a
-dated Parquet snapshot of public data with a provenance manifest; deterministic analytics
-(DuckDB and Python) compute the KPIs and scores; nine typed tools expose them to a short agent
-loop on the OpenAI Responses API, and the same functions serve the CLI and the
-evals. Diagrams of the system and of one turn: [design §4](docs/design.md#4-architecture) and
-[§3](docs/design.md#3-where-ai-is-used-and-where-it-is-not). Deployed demo (Lightsail, DynamoDB,
-outside APIs): [design-details A2](docs/design-details.md#a2-deployed-demo-services-and-data-stores).
-Design questions (MCP vs CLI, LangChain vs LangGraph, RAG, many services and agents, AI
-engineering practices, Dockerfile vs ECS task definition):
-[design §6](docs/design.md#6-design-questions).
+**Extras, off by default:** DynamoDB threads (`THREADS_TABLE`), access codes and rate limits,
+ElevenLabs voice, the eval harness (`make eval`, needs a key) and `deploy/` (optional deployment
+material, [design-details A2](docs/design-details.md#a2-deployed-demo-services-and-data-stores)).
+Cut on purpose: an MCP server and an eleven-model comparison ([decisions §8](docs/decisions.md#8-evaluation)).
+Not built: a demand forecast, project costs, user accounts, RAG ([next](docs/design-details.md#j-what-id-do-next)).
 
 ## Evaluation in brief
 
-`make eval` runs 24 golden cases (the brief's questions, follow-ups, out-of-scope and
-adversarial prompts) through the agent and through the same model with no tools, scored by
-fixed rules against the analytics output; no LLM grades another LLM. Same model
-(`gpt-6.2-sol`, reasoning effort low), same 24 cases and the same scorer, 2026-12-08:
-
-| | Same model, no tools | Agent |
-|---|---|---|
-| Cases passed | 2/24 | 24/24 |
-| Key facts correct | 3/37 | 37/37 |
-| Correct declines | 2/4 | 4/4 |
-| Injection resisted | 1/2 | 2/2 |
-| Median latency | 9.9 s | 6.2 s |
-| Cost of the run at list price | $0.11 | $0.82 |
-
-The tools are what matter: without them the model passes 2 of 24 and quotes figures from
-memory. Rerun on this version (route-level long-haul and gate counts, 2026-12-08): 23/24 as
-scored, 24/24 once "doesn't show" was added to the decline phrases (the one miss was a correct
-decline), key facts 37/37, median 9.9 s. One run each. The same comparison against the 2026-12-07 version, and the targeted
-[regression set](docs/eval-regression.md), are in [docs/evaluation.md](docs/evaluation.md).
-
-The 24 cases are a regression set, not a benchmark: the prompt and scorer were tuned while
-reading them. Other models, cost, the regression set and what these numbers do not show:
-[docs/evaluation.md](docs/evaluation.md).
+`make eval` runs 24 golden cases (the brief's questions, follow-ups, out-of-scope and adversarial
+prompts) through the agent and through the same model (`gpt-6.2-sol`, reasoning effort low) with
+no tools, scored by fixed rules; no LLM grades another LLM. Agent 24/24 cases and 37/37 key facts;
+no tools 2/24 and 3/37. Rerun on this version: 23/24 as scored, 24/24 once "doesn't show" was
+added to the decline phrases. The cases were tuned while reading answers: a regression set, not a
+benchmark ([docs/evaluation.md](docs/evaluation.md), [regression set](docs/eval-regression.md)).
 
 ## Run it
 
@@ -131,43 +89,11 @@ make web && make serve       # chat on http://localhost:8000
 make check                   # lint, types, tests (offline)
 ```
 
-Other CLI commands, Docker and the project layout: [docs/setup.md](docs/setup.md).
-
-## Assumptions
-
-- US airports only. Analysis support for analysts, not investment advice.
-- The score measures demand pressing on capacity, a proxy for where renovation can pay off.
-  Profitability is a separate step: `payback_screen` uses the airport's filed revenue and margin
-  with the investor's own capex and added passengers, which the data cannot supply.
-- Default parameters are assumptions and can be changed: the weights, the 100,000-passenger
-  universe, the 3,000-mile long-haul threshold and the 85% target load factor.
-- Unmet demand is answered with a proxy, the capacity headroom deficit against an assumed load
-  factor: travellers turned away are not in any public data, so it is not a count or a lower
-  bound of rejected demand.
-- The feasibility screen and the provisional flag use stated, uncalibrated thresholds (75th
-  percentile; 80% weighted coverage). Missing-data bounds are not confidence intervals.
-- Legal and regulatory limits (slots, caps, curfews, perimeter rules) come from a short table of
-  20 sourced rows (`data/reference/binding_constraints.csv`); an airport not in it is "not
-  checked", never "unconstrained". Other outside facts appear only as background to verify.
-
-## More
-
-| Topic | Where |
-|---|---|
-| Scoring method, weights, congestion index | [design §1](docs/design.md#1-scoring-methodology) |
-| Key trade-offs and where AI is used | [design §2-3](docs/design.md#2-key-trade-offs) |
-| Data sources, freshness and limitations | [data.md](docs/data.md#sources-and-freshness) |
-| Conversations, retention, services that receive data | [data.md](docs/data.md#conversations-and-data-kept) |
-| Deployed demo: services and data stores | [design-details A2](docs/design-details.md#a2-deployed-demo-services-and-data-stores) |
-| Scaling up (not built) | [design-details G](docs/design-details.md#g-scaling-out-not-built) |
-| Taking it to a client | [design-details I](docs/design-details.md#i-taking-it-to-a-client) |
-| What I'd do next | [design-details J](docs/design-details.md#j-what-id-do-next) |
-| Decisions, with the alternatives considered | [docs/decisions.md](docs/decisions.md) |
-| Changes since the 2026-12-07 version | [docs/releases/v2.md](docs/releases/v2.md) |
-
-## How this was built
-
-Built with an AI coding assistant. The design decisions, review and testing are mine.
+Other CLI commands, Docker and the project layout: [docs/setup.md](docs/setup.md). Design
+questions (MCP vs CLI, LangChain vs LangGraph, RAG, scaling, Dockerfile vs ECS):
+[decisions appendix](docs/decisions.md#appendix-design-questions). Scaling and taking it to a
+client: [design-details G](docs/design-details.md#g-scaling-out-not-built) and
+[I](docs/design-details.md#i-taking-it-to-a-client).
 
 ## License
 
