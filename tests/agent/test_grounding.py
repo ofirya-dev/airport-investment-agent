@@ -279,10 +279,6 @@ def test_values_rounded_for_the_model_count_as_support() -> None:
         [[tool_call("compare_congestion", airports=["LAX", "SNA"])], "LAX load factor: 82.0%."]
     )
 
-    final = [
-        e
-        for e in agent.run("session-0123456789abcdef0123", "Compare LAX and SNA")
-        if e.type == "final"
-    ]
-
-    assert final and final[0].grounding.ok, final[0].grounding.unsupported_numbers
+    final = list(agent.run("session-0123456789abcdef0123", "Compare LAX and SNA"))[-1]
+    assert isinstance(final, FinalEvent)
+    assert final.grounding.ok, final.grounding.unsupported_numbers

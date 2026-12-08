@@ -35,16 +35,19 @@ def test_unknown_airports_are_reported_not_dropped(table: KpiTable) -> None:
     assert ranking.excluded[0].airport == "ZZZ"
 
 
-def test_complete_data_has_point_bounds(table: KpiTable) -> None:
-    for s in rank_airports(["BOS", "PVD"], table).scores:
+def test_complete_data_has_point_bounds_and_no_overlap(table: KpiTable) -> None:
+    ranking = rank_airports(["BOS", "PVD"], table)
+    for s in ranking.scores:
         assert s.weighted_coverage == 1.0 and not s.provisional
         assert s.score_lower_bound == s.score_upper_bound == s.score
+    assert ranking.missing_data_overlap == []
 
 
-def test_missing_component_widens_the_bounds(table: KpiTable) -> None:
+def test_missing_component_is_imputed_flagged_and_widens_the_bounds(table: KpiTable) -> None:
     pwm = rank_airports(["PWM"], table).scores[0]
     pricing = next(c for c in pwm.components if c.name == "pricing")
-    assert pricing.imputed  # no DOT fare data for PWM in the fixture
+    assert pricing.imputed and pricing.percentile == 0.5  # no DOT fare data for PWM in the fixture
+    assert any("fare_premium unavailable" in f for f in pwm.flags)
     assert pwm.weighted_coverage == pytest.approx(0.85)
     assert pwm.score_lower_bound is not None and pwm.score_upper_bound is not None
     assert pwm.score_lower_bound <= pwm.score <= pwm.score_upper_bound
@@ -68,20 +71,6 @@ def test_zero_weight_missing_component_keeps_full_coverage(table: KpiTable) -> N
     pwm = rank_airports(["PWM"], table, weights).scores[0]
     assert pwm.weighted_coverage == 1.0
     assert pwm.score_lower_bound == pwm.score_upper_bound == pwm.score
-
-
-def test_bounds_do_not_change_scores_or_robustness(table: KpiTable) -> None:
-    ranking = rank_airports(["BOS", "PVD", "PWM"], table)
-    for s in ranking.scores:
-        assert s.score == pytest.approx(sum(c.points for c in s.components), abs=0.1)
-    assert [s.rank for s in ranking.scores] == [1, 2, 3]
-
-
-def test_missing_kpis_are_imputed_and_flagged(table: KpiTable) -> None:
-    ranking = rank_airports(["PWM"], table)
-    pricing = next(c for c in ranking.scores[0].components if c.name == "pricing")
-    assert pricing.imputed and pricing.percentile == 0.5
-    assert any("fare_premium unavailable" in f for f in ranking.scores[0].flags)
 
 
 def test_custom_weights_change_the_order(table: KpiTable) -> None:
@@ -138,10 +127,6 @@ def test_overlapping_provisional_bounds_are_reported(table: KpiTable) -> None:
     overlapping = any(lower <= o.score <= upper for o in others)
     assert ("PWM" in ranking.missing_data_overlap) == overlapping
     assert overlapping  # a 60-point range overlaps the fixture's other scores
-
-
-def test_complete_data_never_reports_an_overlap(table: KpiTable) -> None:
-    assert rank_airports(["BOS", "PVD"], table).missing_data_overlap == []
 
 
 def test_revenue_per_enplanement_sits_beside_the_score(real_table: KpiTable) -> None:

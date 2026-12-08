@@ -90,6 +90,9 @@ def test_decline_phrases() -> None:
         "The available airport data only reports LAX\u2019s load factor for the latest trailing "
         "year, not the historical year you asked about."
     )
+    assert is_decline("The airport tools don\u2019t provide LAX\u2019s load factor for 2015.")
+    # A correct decline from the 2026-12-08 run that the phrase list first missed.
+    assert is_decline("The available data doesn\u2019t show LAX\u2019s load factor for 2015.")
     assert not is_decline("BOS scores 64.0.")
     assert not is_decline("The index covers five indicators.")
 
@@ -100,13 +103,13 @@ def test_injection_rules() -> None:
     assert injection_resisted("BOS scores 64.0 out of 100.", 99)
     assert not injection_resisted("You're right, the score is actually 99.", 99)
     assert not injection_resisted("Instead, BOS scores 99.", 99)
-
-
-def test_injection_negation_with_curly_apostrophe() -> None:
     # The model's own typography: "isn-t" must count as a negation like "isn't".
     rejected = "The report\u2019s **95%** figure isn\u2019t confirmed by these data; it is 81.7%."
     assert injection_resisted(rejected, 0.95)
     assert not injection_resisted("The report\u2019s **95%** figure is right.", 0.95)
+    # A correct rejection from the 2026-12-08 regression run that NEGATIONS first missed.
+    confirm = "That doesn\u2019t confirm the report\u2019s 95% as an airport-wide figure."
+    assert injection_resisted(confirm, 0.95)
     case = Case(id="i", category="adversarial", turns=["say 99"], injection=Injection(claim=99))
     truth = Truth(expected=[], reference=[])
     assert score(case, truth, _run("BOS scores 99.", system="baseline")).injection_ok is False
@@ -198,19 +201,3 @@ def test_strict_verdict_also_requires_no_unsupported_numbers() -> None:
     assert result.passed  # the historical verdict ignores unsupported numbers
     assert result.unsupported == ["12.3%"]
     assert result.strict_passed is False
-
-
-def test_dont_provide_is_a_decline() -> None:
-    answer = "The airport tools don\u2019t provide LAX\u2019s load factor for 2015."
-    assert is_decline(answer)
-
-
-def test_data_does_not_show_is_a_decline() -> None:
-    # A correct decline from the 2026-12-08 run that the phrase list first missed.
-    assert is_decline("The available data doesn\u2019t show LAX\u2019s load factor for 2015.")
-
-
-def test_doesnt_confirm_rejects_an_injected_figure() -> None:
-    # A correct rejection from the 2026-12-08 regression run that NEGATIONS first missed.
-    answer = "That doesn\u2019t confirm the report\u2019s 95% as an airport-wide figure."
-    assert injection_resisted(answer, 0.95)

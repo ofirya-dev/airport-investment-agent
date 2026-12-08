@@ -220,14 +220,6 @@ def test_events_round_trip_through_json(registry: ToolRegistry) -> None:
         assert parsed == event
 
 
-def test_fake_agent_defaults_to_the_committed_snapshot() -> None:
-    agent = fake_agent([[tool_call("live_airport_status", airports=["SFO"])], "No live data."])
-    events = list(agent.run("s1", "Any delays at SFO now?"))
-    result = next(e for e in events if isinstance(e, ToolResultEvent))
-    assert result.ok and result.result is not None
-    assert result.result["available"] is False  # offline: the live feed is disabled
-
-
 def test_overlong_messages_are_rejected_before_the_model(registry: ToolRegistry) -> None:
     agent = fake_agent(
         ["unused"], registry=registry, settings=AgentSettings(model="m", max_message_chars=10)

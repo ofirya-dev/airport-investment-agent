@@ -18,16 +18,16 @@ const ChartFallback = () => (
 
 /** Cards are drawn from the tool output itself, never from the model's prose. */
 export function ResultCards({ tools }: { tools: ToolRun[] }) {
-  const views = tools
-    .filter((t) => t.ok)
-    .map((t) => ({ id: t.id, view: classify(t.result) }))
-    .filter((v) => v.view !== null);
+  const views = tools.flatMap((t) => {
+    const view = t.ok ? classify(t.result) : null;
+    return view ? [{ id: t.id, view }] : [];
+  });
   if (views.length === 0) return null;
   return (
     <div className="space-y-3">
       <Suspense fallback={<ChartFallback />}>
       {views.map(({ id, view }) => {
-        switch (view?.kind) {
+        switch (view.kind) {
           case "ranking":
             return <RankingCard key={id} data={view.data} />;
           case "congestion":
@@ -36,8 +36,6 @@ export function ResultCards({ tools }: { tools: ToolRun[] }) {
             return <LongHaulCard key={id} data={view.data} />;
           case "unmet_demand":
             return <UnmetDemandCard key={id} data={view.data} />;
-          default:
-            return null;
         }
       })}
       </Suspense>

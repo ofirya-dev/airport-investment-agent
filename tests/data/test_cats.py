@@ -34,10 +34,7 @@ def test_parse_reads_the_filing_totals_as_published() -> None:
     assert bos["non_aeronautical_revenue_usd"] == 473_863_691
     assert bos["enplanements"] == 21_823_395
     assert bos["airline_cost_per_enplanement"] == pytest.approx(23.50)
-
-
-def test_revenue_per_enplanement_is_operating_revenue_over_enplanements() -> None:
-    bos = rows_by_airport()["BOS"]
+    # Derived here, not filed: operating revenue over enplanements.
     assert bos["revenue_per_enplanement"] == pytest.approx(1_062_670_431 / 21_823_395, abs=0.005)
 
 

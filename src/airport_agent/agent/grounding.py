@@ -221,17 +221,14 @@ def _supported(mention: NumberMention, candidates: list[float]) -> bool:
     return i < len(candidates) and candidates[i] <= mention.value + slack
 
 
-def _is_fraction(n: float) -> bool:
-    return abs(n) <= RATIO_MAX and n != int(n)
-
-
 class _Pool:
     """Evidence split by unit: numbers as written, and fractions shown as percentages."""
 
     def __init__(self, numbers: Iterable[float]) -> None:
         values = set(numbers)
-        self.percents = sorted(n * 100 for n in values if _is_fraction(n))
-        self.plain = sorted(values | {n * 100 for n in values if _is_fraction(n)})
+        as_percent = {n * 100 for n in values if abs(n) <= RATIO_MAX and n != int(n)}
+        self.percents = sorted(as_percent)
+        self.plain = sorted(values | as_percent)
 
     def supports(self, mention: NumberMention) -> bool:
         candidates = self.percents if mention.percent else self.plain

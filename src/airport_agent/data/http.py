@@ -51,7 +51,6 @@ class Fetcher:
         *,
         timeout: float = 60.0,
         attempts: int = 4,
-        headers: Mapping[str, str] | None = None,
         client: httpx.Client | None = None,
     ) -> None:
         self._cache_dir = cache_dir
@@ -59,7 +58,7 @@ class Fetcher:
         self._client = client or httpx.Client(
             timeout=httpx.Timeout(timeout, connect=15.0),
             follow_redirects=True,
-            headers={"User-Agent": USER_AGENT, **(headers or {})},
+            headers={"User-Agent": USER_AGENT},
         )
 
     def download(

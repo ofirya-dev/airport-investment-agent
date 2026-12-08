@@ -46,9 +46,6 @@ class Tool[A: BaseModel]:
     input_model: type[A]
     handler: Callable[[A, ToolContext], BaseModel]
 
-    def run(self, args: A, ctx: ToolContext) -> BaseModel:
-        return self.handler(args, ctx)
-
 
 class ToolResult(BaseModel):
     ok: bool
@@ -141,7 +138,7 @@ class ToolRegistry:
         except ValidationError as exc:
             return ToolResult(ok=False, error=f"invalid arguments: {_short_errors(exc)}")
         try:
-            output = tool.run(args, self.ctx)
+            output = tool.handler(args, self.ctx)
         except ToolError as exc:
             return ToolResult(ok=False, error=str(exc))
         except Exception:  # a tool bug must not end the conversation

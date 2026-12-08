@@ -14,6 +14,7 @@ export function Notes({
   caveats?: string[];
 }) {
   const count = assumptions.length + caveats.length + (method ? 1 : 0);
+  const lists = [["Assumption", assumptions], ["Caveat", caveats]] as const;
   return (
     <details className="group px-3 pt-2.5 pb-1.5 text-xs text-muted-foreground">
       <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-md outline-none select-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40 [&::-webkit-details-marker]:hidden">
@@ -27,31 +28,21 @@ export function Notes({
       </summary>
       <div className="mt-2 space-y-2 pl-5 leading-5">
         {method && <p>{method}</p>}
-        {assumptions.length > 0 && (
-          <ul className="space-y-1">
-            {assumptions.map((a) => (
-              <li key={a} className="flex gap-1.5">
-                <Info className="mt-0.5 size-3 shrink-0" strokeWidth={STROKE.regular} aria-hidden="true" />
-                <span>
-                  <span className="font-medium text-foreground/80">Assumption: </span>
-                  {a}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {caveats.length > 0 && (
-          <ul className="space-y-1">
-            {caveats.map((c) => (
-              <li key={c} className="flex gap-1.5">
-                <Info className="mt-0.5 size-3 shrink-0" strokeWidth={STROKE.regular} aria-hidden="true" />
-                <span>
-                  <span className="font-medium text-foreground/80">Caveat: </span>
-                  {c}
-                </span>
-              </li>
-            ))}
-          </ul>
+        {lists.map(
+          ([label, items]) =>
+            items.length > 0 && (
+              <ul key={label} className="space-y-1">
+                {items.map((text) => (
+                  <li key={text} className="flex gap-1.5">
+                    <Info className="mt-0.5 size-3 shrink-0" strokeWidth={STROKE.regular} aria-hidden="true" />
+                    <span>
+                      <span className="font-medium text-foreground/80">{`${label}: `}</span>
+                      {text}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ),
         )}
       </div>
     </details>

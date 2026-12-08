@@ -184,8 +184,6 @@ class SpeechCache:
             return audio
 
     def put(self, text: str, audio: bytes) -> None:
-        if self._max <= 0:
-            return
         with self._lock:
             self._items[self.key(text)] = audio
             self._items.move_to_end(self.key(text))

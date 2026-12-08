@@ -42,17 +42,15 @@ def _verdict(ok: bool | None) -> str:
     return "pass" if ok else "FAIL"
 
 
-def _rescore(
-    results: list[Result],
-    table: KpiTable,
-    label: str,
-    cases: dict[str, Case] | None = None,
-) -> tuple[list[Result], list[str]]:
-    out, changes = [], []
-    for r in results:
+def rescore_report(
+    report: Report, table: KpiTable, cases: dict[str, Case] | None = None
+) -> tuple[Report, list[str]]:
+    results: list[Result] = []
+    changes: list[str] = []
+    for r in report.results:
         case = (cases or {}).get(r.case.id, r.case)
         new = score(case, case_truth(case, table), r.record)
-        where = f"{label} {r.case.id} ({r.record.system})"
+        where = f"{report.model} {r.case.id} ({r.record.system})"
         if new.passed != r.score.passed:
             changes.append(f"{where}: {_verdict(r.score.passed)} -> {_verdict(new.passed)}")
         # Results saved before the strict verdict existed have None: not a change.
@@ -61,14 +59,7 @@ def _rescore(
                 f"{where} strict: {_verdict(r.score.strict_passed)} -> "
                 f"{_verdict(new.strict_passed)}"
             )
-        out.append(r.model_copy(update={"case": case, "score": new}))
-    return out, changes
-
-
-def rescore_report(
-    report: Report, table: KpiTable, cases: dict[str, Case] | None = None
-) -> tuple[Report, list[str]]:
-    results, changes = _rescore(report.results, table, report.model, cases)
+        results.append(r.model_copy(update={"case": case, "score": new}))
     summaries = [
         summarise(s.system, [r for r in results if r.record.system == s.system])
         for s in report.summaries

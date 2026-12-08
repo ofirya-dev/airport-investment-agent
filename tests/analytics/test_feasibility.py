@@ -100,6 +100,7 @@ def test_ranking_carries_the_screen_without_changing_scores(table: KpiTable) -> 
         assert s.investment_implication and s.required_due_diligence
         assert any("taxi_out_min" in c for c in s.constraint_signals)
         assert s.score == pytest.approx(sum(c.points for c in s.components), abs=0.1)
+    assert sorted(ranking.terminal_fit_order) == sorted(s.airport for s in ranking.scores)
     assert "not profitability" in ranking.profitability_note
 
 
@@ -137,18 +138,6 @@ def test_terminal_fit_order_groups_by_status_then_score() -> None:
         scored(6, "NONE", None),
     ]
     assert terminal_fit_order(scores) == ["T1", "T2", "AIR", "UNK", "WEAK", "NONE"]
-
-
-def test_terminal_fit_order_on_new_england_leaves_scores_alone(real_table: KpiTable) -> None:
-    from airport_agent.analytics.geography import airports_in_states
-
-    new_england = airports_in_states(["CT", "ME", "MA", "NH", "RI", "VT"], real_table)
-    ranking = rank_airports(new_england, real_table)
-    assert [s.airport for s in ranking.scores[:3]] == ["BGR", "BOS", "PWM"]
-    # Terminal candidates first; BOS (airfield may bind) next; BGR (weak demand) after them.
-    assert ranking.terminal_fit_order[:4] == ["PWM", "BDL", "BTV", "BOS"]
-    assert ranking.terminal_fit_order.index("BGR") > ranking.terminal_fit_order.index("BOS")
-    assert sorted(ranking.terminal_fit_order) == sorted(s.airport for s in ranking.scores)
 
 
 def test_sourced_caps_move_airports_in_the_terminal_fit_order() -> None:

@@ -96,17 +96,8 @@ def financials_by_airport(
     """
     year = fiscal_year or int(store.scalar(f"SELECT max(fiscal_year) FROM {TABLE}"))
     filings = {
-        r["airport"]: Financials(
-            faa_loc_id=r["airport"],
-            name=r["name"],
-            fiscal_year=r["fiscal_year"],
-            fiscal_year_end=r["fiscal_year_end"],
-            operating_revenue_usd=r["operating_revenue_usd"],
-            aeronautical_revenue_usd=r["aeronautical_revenue_usd"],
-            non_aeronautical_revenue_usd=r["non_aeronautical_revenue_usd"],
-            enplanements=r["enplanements"],
-            revenue_per_enplanement=r["revenue_per_enplanement"],
-        )
+        # The other fields are named as the table's columns; columns without a field are ignored.
+        r["airport"]: Financials.model_validate({**r, "faa_loc_id": r["airport"]})
         for r in store.query(f"SELECT * FROM {TABLE} WHERE fiscal_year = ?", [year])
     }
     by_iata: dict[str, Financials] = {}

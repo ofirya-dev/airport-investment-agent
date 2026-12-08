@@ -100,7 +100,7 @@ RECONCILE_TOLERANCE = 0.02  # route-level vs airport-level departures
 def _segment_cells(table: KpiTable, kpis: AirportKpis) -> tuple[Cells | None, str | None]:
     """Route-level departures for the airport over the T-100 window, or why there are none."""
     store = table.store
-    if SEGMENTS not in getattr(store, "tables", set()):
+    if SEGMENTS not in store.tables:
         return None, "the route-level T-100 table is not in the snapshot"
     window = "month > ?::DATE - INTERVAL 12 MONTH AND month <= ?::DATE"
     try:

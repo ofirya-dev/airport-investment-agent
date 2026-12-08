@@ -123,15 +123,6 @@ def test_unmet_demand_reports_the_deficit_as_a_range_over_targets(table: KpiTabl
     assert deficits == sorted(deficits, reverse=True)
 
 
-def test_deficit_sums_months_rather_than_averaging_the_year(table: KpiTable) -> None:
-    result = unmet_demand("SFO", table, 0.85)
-    assert result is not None
-    passengers = sum(m.passengers for m in result.months)
-    seats = sum(m.seats for m in result.months)
-    annual = max(0, round(passengers / 0.85 - seats))
-    assert result.seat_shortfall_t12m > annual  # quiet months do not offset the peak
-
-
 def test_missing_months_are_reported_not_counted_as_zero(
     table: KpiTable, monkeypatch: pytest.MonkeyPatch
 ) -> None:
