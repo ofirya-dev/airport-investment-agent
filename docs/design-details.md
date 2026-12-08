@@ -361,6 +361,7 @@ one small node ([decisions §10](decisions.md#10-hosting), [deploy/README.md](..
 2. Gate and terminal inventory (airport master plans, FAA data) for real capacity, not proxies.
 3. OAG or Cirium schedules for forward-looking capacity.
 4. Census demand drivers: population and income growth in each airport's catchment.
-5. A revenue-per-passenger indicator next to the score, to move from demand pressure toward profit.
+5. Terminal-level revenue (concessions, parking, rents) and project cost data, so the payback
+   no longer rests on whole-airport averages and the investor's own figures.
 6. Evals in CI against a recorded model, so regressions show up on every change.
 7. Authentication and per-user history for the chat app.

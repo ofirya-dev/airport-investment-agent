@@ -19,12 +19,6 @@ repository): `uv run airport-agent brief`.
 [evaluation](docs/evaluation.md) · [data and privacy](docs/data.md) ·
 [decisions](docs/decisions.md)
 
-**Core and extras.** The core is what the brief asks for: a data snapshot, deterministic
-analytics, nine typed tools, a short agent loop, and the web chat and CLI on top. The rest is
-optional, off unless you run or configure it, and not needed to review the core: DynamoDB threads (`THREADS_TABLE`; SQLite by default), spoken answers (ElevenLabs
-keys), the eval harness (`make eval*`), the hosted demo and the ECS design in `deploy/` (not
-deployed).
-
 ## The brief's four questions
 
 | Brief question | Answer (T-100 to 2026-08, On-Time to 2026-09) |
@@ -60,6 +54,31 @@ a warning if the answer contains a number no tool returned.
 [How this was built](#how-this-was-built)); the core worked about four hours in. Not built: a
 demand forecast, project cost estimates, a complete survey of local operating limits, user
 accounts, RAG over documents ([What I'd do next](docs/design-details.md#j-what-id-do-next)).
+
+## Scope
+
+**Review the core in eight files (about 2,150 lines):** the score
+(`analytics/scoring.py`), the terminal screen and legal caps (`feasibility.py`,
+`constraints.py`), the payback (`payback.py`), the tools (`tools/catalog.py`), the agent loop,
+number check and prompt (`agent/core.py`, `grounding.py`, `prompt.py`). Everything the brief
+asks for is in those files plus the data snapshot, the web chat and the CLI.
+
+**Extras, each off by default and there for one reason:**
+- DynamoDB threads (`THREADS_TABLE`; SQLite otherwise): the hosted demo runs on a container
+  whose disk does not survive a restart.
+- Access codes, rate limits and voice limits (`api/security.py`): the demo is public and calls
+  a paid model.
+- Spoken answers (ElevenLabs keys): the brief's voice bonus.
+- The eval harness (`make eval`, `make eval-regression`): how prompt and tool changes were
+  checked; it needs a key and is run by hand.
+- `deploy/`: the DynamoDB template the demo uses, and an ECS task definition kept as a design,
+  not deployed.
+
+**Cut on purpose:** an MCP server and an eleven-model comparison, built in the 2026-12-07 version
+and removed to keep to the brief ([decisions §8-9](docs/decisions.md#8-evaluation)). **Missing,
+and the first thing to add:** gate and terminal inventory. Public federal data has none, so the
+terminal screen uses demand and airfield proxies
+([design-details J](docs/design-details.md#j-what-id-do-next)).
 
 ## How it works
 
@@ -112,7 +131,7 @@ make check                   # lint, types, tests (offline)
 
 Other CLI commands, Docker and the project layout: [docs/setup.md](docs/setup.md).
 
-## Assumptions and scope
+## Assumptions
 
 - US airports only. Analysis support for analysts, not investment advice.
 - The score measures demand pressing on capacity, a proxy for where renovation can pay off.
