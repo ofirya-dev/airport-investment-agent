@@ -14,6 +14,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 }
 
 export function LongHaulCard({ data }: { data: LongHaul }) {
+  const direct = data.method?.startsWith("direct") ?? false;
   const maxFlights = Math.max(1, ...data.top_long_routes.map((r) => r.flights));
   return (
     <Card>
@@ -25,12 +26,16 @@ export function LongHaulCard({ data }: { data: LongHaul }) {
       </CardHeader>
       <div className="grid gap-1.5 pb-1.5 sm:grid-cols-[1.3fr_1fr_1fr]">
         <div className="stat-hero rounded-[14px] border border-border px-4 py-3">
-          <p className="text-xs font-medium text-accent-foreground">Combined estimate, all departures</p>
+          <p className="text-xs font-medium text-accent-foreground">
+            {direct ? "All departures, counted by route" : "All departures, estimate"}
+          </p>
           <p className="text-4xl font-semibold tracking-tight text-accent-foreground tabular-nums">
-            {pct(data.combined_estimate_share)}
+            {pct(direct ? data.all_departures_share ?? null : data.combined_estimate_share)}
           </p>
           <p className="text-[0.6875rem] text-accent-foreground/80">
-            Domestic long-haul plus international flights, over {num(data.all_carrier_departures)} departures
+            {direct
+              ? `T-100 segments, all carriers incl. cargo, of ${num(data.all_carrier_departures)} departures`
+              : `Domestic long-haul plus international flights, over ${num(data.all_carrier_departures)} departures`}
           </p>
         </div>
         <Stat

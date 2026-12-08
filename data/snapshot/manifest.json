@@ -1,6 +1,19 @@
 {
-  "built_at": "2026-12-07T00:11:33+00:00",
+  "built_at": "2026-12-08T18:15:57+00:00",
   "tables": [
+    {
+      "table": "t100_segment_month",
+      "title": "T-100 Segment (All Carriers)",
+      "url": "https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FMG",
+      "kind": "file",
+      "coverage": "2025-09 to 2026-08 (12 of 12 months; departures performed from US airports, all carriers, by route, service class and domestic/international)",
+      "publisher": "U.S. DOT/Bureau of Transportation Statistics",
+      "updated": "2026-12-08",
+      "supplementary": true,
+      "file": "t100_segment_month.parquet",
+      "rows": 212229,
+      "sha256": "55c52be9a904a808c36735ac0496f37cab4758bb815a2366731bfa28f10953b3"
+    },
     {
       "table": "t100_airport_month",
       "title": "AFF - T100 Segment Summary By Origin Airport",

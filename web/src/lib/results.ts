@@ -95,6 +95,8 @@ export interface LongHaul extends Notes {
   international_departures: number;
   international_avg_distance_mi: number | null;
   combined_estimate_share: number | null;
+  all_departures_share?: number | null;
+  method?: string;
   passengers_per_departure: number | null;
 }
 

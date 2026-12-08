@@ -17,3 +17,4 @@ class SourceInfo:
     coverage: str  # the periods this snapshot uses: the latest published, back to where we start
     publisher: str = ""
     updated: str | None = None  # YYYY-MM-DD the publisher last changed the data, when it says
+    supplementary: bool = False  # optional: a missing or broken file must not stop the load
