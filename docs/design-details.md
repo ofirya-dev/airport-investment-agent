@@ -171,8 +171,11 @@ capex, revenue capture and terminal capacity are not in the data.
 
 ## C. The brief's four questions, worked
 
-**1. New England, terminal expansion.** Ten airports qualify; 47 smaller ones are excluded with
-a reason. Component columns are percentiles.
+**1. New England, terminal expansion.** The answer is the terminal-fit shortlist: PWM, BDL and
+BTV (candidates for terminal due diligence), then BOS (potential airfield constraint), HVN
+(insufficient evidence), then BGR and the rest (weak demand signal). The demand score below is
+its input. Ten airports qualify; 47 smaller ones are excluded with a reason. Component columns
+are percentiles.
 
 | # | Airport | Score | Growth | Utilisation | Scale | Pricing | Airfield |
 |---|---|---|---|---|---|---|---|
@@ -210,7 +213,8 @@ LAX's lead comes mainly from taxi-out time and load factor, then departures per 
 are similar. "LA" resolves
 to LAX by traffic and the answer says so. SNA's settlement-agreement limits (12.2 million
 annual passengers, 95 average daily departures, a night curfew) come from the sourced
-constraints table and are stated beside the index, not in it. Equal weights are used because there is
+constraints table and are stated beside the index, not in it. So the two are congested
+differently: LAX on the airfield, SNA by regulation, which the index does not measure. Equal weights are used because there is
 no defensible basis to rank one indicator over another. Live FAA ground stops and delay programs
 are shown next to the index but not scored, because a single moment is noisy.
 
@@ -220,11 +224,15 @@ are shown next to the index but not scored, because a single moment is noisy.
   so they count as long-haul.
 - Combined estimate = (domestic share x domestic T-100 departures + international departures if
   their average distance meets the threshold) / all T-100 departures = 18.5% of 87,705.
+- The answer depends on the definition, so both common ones are reported: at 4,000 km
+  (2,485 miles), 17.8% of domestic passenger flights and 29.6% of all departures.
 - At 31.9 passengers per departure many departures are freighters, and the answer says so. The
   score's under-30 flag does not fire at ANC, so its airfield component is inflated by cargo
   without a flag.
 
-**4. Unmet demand at SFO, and why.**
+**4. Unmet demand at SFO, and why.** The answer leads with the why and gives the deficit as a
+range over targets (80%, 85%, 90%: 850,127, 67,382 and 0 seats), because the figure depends on
+the assumed target more than on anything measured.
 
 ```
 headroom deficit      = sum over the 12 months of max(0, passengers_m / 0.85 - seats_m)

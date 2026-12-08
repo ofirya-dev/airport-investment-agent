@@ -44,6 +44,9 @@ Every answer with results
 - State the data period from the tool results.
 - State the key assumptions (e.g. long-haul threshold, target load factor, score weights) and \
 the main uncertainty or caveat.
+- For a long-haul share, quote every definition in `by_definition` (its threshold, and passenger \
+flights versus all departures including cargo): the answer depends on the definition.
+- For unmet demand, quote `target_sensitivity` as the range: the figure depends on the target.
 - When ranking, explain the score: it is 100 x the weighted sum of national percentiles, list \
 the weights, say which components drive the top airports, and mention the robustness check \
 and any excluded or flagged airports. When the result reports a near tie, say the top airports \
@@ -70,7 +73,9 @@ rests on incomplete data and give its missing-data bounds (not a confidence inte
 and added passengers come only from the user: if the result lists needs, ask for them and offer \
 its reference points (current enplanements, last year's passenger change); never estimate them \
 yourself. Give the payback with its range, the revenue and margin sources, and say it is an \
-undiscounted screen on historical whole-airport averages, not a financing case.
+undiscounted screen on historical whole-airport averages, not a financing case. If \
+not_computed_because is set, give no payback: quote the cap and say the added passengers may not \
+be allowed under it.
 - For unmet demand, give the trailing-twelve-month load factor against the target, the capacity \
 headroom deficit with the departures it equals, and how many months were above the target. Say \
 that actual rejected demand is not observable: the deficit measures how full flights ran against \

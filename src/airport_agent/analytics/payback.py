@@ -11,7 +11,9 @@ both from its FAA Form 127 filing (CATS). Either can be overridden.
 Undiscounted, before financing and taxes, and on the airport's historical average revenue per
 passenger, which new capacity may not earn. The range moves added enplanements and revenue per
 enplanement together by +/-20%. When an input is missing the result names it and gives reference
-points from the data instead of a figure.
+points from the data instead of a figure. At an airport with a sourced passenger or gate cap no
+payback is computed: whether the added passengers would be allowed is not known, so the result
+states the cap instead.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from typing import NamedTuple
 
 from pydantic import BaseModel
 
+from airport_agent.analytics.constraints import TERMINAL_CAP_KINDS, constraints_for
 from airport_agent.analytics.kpis import KpiTable
 from airport_agent.analytics.revenue import financials_by_airport
 from airport_agent.analytics.store import Store
@@ -76,6 +79,8 @@ class PaybackScreen(BaseModel):
     # With capex but no traffic input: the payback if the project carried last year's passenger
     # growth again each year. A scenario from the data, not a forecast; the user's figure wins.
     scenarios: list[Scenario] = []
+    # Sourced passenger or gate caps; when present no payback is computed (see module docstring).
+    not_computed_because: list[str] = []
     assumptions: list[str] = ASSUMPTIONS
 
 
@@ -147,9 +152,17 @@ def payback_screen(
             else "operating_margin: no Form 127 figure for this airport"
         )
 
+    caps = [
+        f"{c.kind.replace('_', ' ')}: {c.detail} Whether the added passengers would be allowed "
+        "under it is not checked, so no payback is computed on them."
+        for c in constraints_for(kpis.airport)
+        if c.kind in TERMINAL_CAP_KINDS
+    ]
+
     cash = years = span = None
     if (
-        capex_usd is not None
+        not caps
+        and capex_usd is not None
         and added_annual_enplanements is not None
         and rpe is not None
         and margin is not None
@@ -169,7 +182,8 @@ def payback_screen(
     )
     scenarios = []
     if (
-        capex_usd is not None
+        not caps
+        and capex_usd is not None
         and added_annual_enplanements is None
         and growth is not None
         and growth > 0
@@ -200,6 +214,7 @@ def payback_screen(
         payback_years_range=span,
         needs=needs,
         scenarios=scenarios,
+        not_computed_because=caps,
         reference=ReferencePoints(
             enplanements_t12m=kpis.passengers_t12m,
             passenger_growth_t12m=growth,

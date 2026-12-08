@@ -591,8 +591,9 @@ TOOLS: list[Tool[Any]] = [
             "and added passengers a year, with the airport's revenue per enplanement and "
             "operating margin from its FAA Form 127 filing (overridable). Undiscounted, with a "
             "+/-20% range. If capex or added passengers are missing it returns 'needs' and "
-            "reference points: ask the user for them, never invent them. Use for 'most "
-            "profitable', 'payback' or 'is it worth it' questions."
+            "reference points: ask the user for them, never invent them. At an airport with a "
+            "sourced passenger or gate cap it returns no payback and the cap instead. Use for "
+            "'most profitable', 'payback' or 'is it worth it' questions."
         ),
         input_model=PaybackScreenInput,
         handler=_payback,

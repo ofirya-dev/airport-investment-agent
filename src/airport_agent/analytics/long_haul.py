@@ -14,12 +14,22 @@ from pydantic import BaseModel
 from airport_agent.analytics.kpis import KpiTable
 
 DEFAULT_THRESHOLD_MI = 3000
+# The other common definition: 4,000 km (Eurocontrol's long-haul boundary), in statute miles.
+ALTERNATIVE_THRESHOLD_MI = 2485
 
 
 class Route(BaseModel):
     dest: str
     distance_mi: float
     flights: int
+
+
+class ThresholdShare(BaseModel):
+    """The two headline shares at one threshold, so the definition is visible in the answer."""
+
+    threshold_mi: int
+    passenger_flights_share: float | None  # domestic, reporting passenger carriers, exact
+    all_departures_share: float | None  # all carriers incl. cargo, estimate
 
 
 class LongHaulShare(BaseModel):
@@ -38,10 +48,16 @@ class LongHaulShare(BaseModel):
     period: str
     assumptions: list[str]
     caveats: list[str]
+    # The answer depends on the definition: both shares at the requested threshold and at the
+    # other common one (3,000 mi and 4,000 km).
+    by_definition: list[ThresholdShare] = []
 
 
 def long_haul_share(
-    airport: str, table: KpiTable, threshold_mi: int = DEFAULT_THRESHOLD_MI
+    airport: str,
+    table: KpiTable,
+    threshold_mi: int = DEFAULT_THRESHOLD_MI,
+    _compare: bool = True,
 ) -> LongHaulShare | None:
     kpis = table.get(airport)
     if kpis is None:
@@ -88,7 +104,27 @@ def long_haul_share(
     if kpis.departures_t12m and dom_share is not None:
         long_deps = dom_share * domestic_deps + (intl_deps if intl_long else 0)
         combined = long_deps / kpis.departures_t12m
+    by_definition = [
+        ThresholdShare(
+            threshold_mi=threshold_mi,
+            passenger_flights_share=dom_share,
+            all_departures_share=combined,
+        )
+    ]
+    if _compare:
+        for other in (DEFAULT_THRESHOLD_MI, ALTERNATIVE_THRESHOLD_MI):
+            if other != threshold_mi:
+                alt = long_haul_share(airport, table, other, _compare=False)
+                if alt is not None:
+                    by_definition.append(
+                        ThresholdShare(
+                            threshold_mi=other,
+                            passenger_flights_share=alt.domestic_long_haul_share,
+                            all_departures_share=alt.combined_estimate_share,
+                        )
+                    )
     return LongHaulShare(
+        by_definition=sorted(by_definition, key=lambda t: -t.threshold_mi),
         airport=kpis.airport,
         threshold_mi=threshold_mi,
         domestic_flights=domestic_flights,

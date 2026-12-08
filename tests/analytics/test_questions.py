@@ -37,6 +37,20 @@ def test_long_haul_share_combines_domestic_and_international(table: KpiTable) ->
     assert result.top_long_routes[0].dest == "ATL"
 
 
+def test_long_haul_reports_both_common_definitions(table: KpiTable) -> None:
+    result = long_haul_share("ANC", table)
+    assert result is not None
+
+    assert [t.threshold_mi for t in result.by_definition] == [3_000, 2_485]  # 2,485 mi = 4,000 km
+    at_3000, at_2485 = result.by_definition
+    assert at_3000.passenger_flights_share == result.domestic_long_haul_share
+    assert at_3000.all_departures_share == result.combined_estimate_share
+    # ORD (2,846 mi) is long-haul only under the shorter definition.
+    assert at_2485.passenger_flights_share is not None
+    assert at_3000.passenger_flights_share is not None
+    assert at_2485.passenger_flights_share > at_3000.passenger_flights_share
+
+
 def test_long_haul_threshold_is_a_parameter(table: KpiTable) -> None:
     result = long_haul_share("ANC", table, threshold_mi=5_000)
     assert result is not None
@@ -94,6 +108,19 @@ def test_a_lower_target_raises_the_deficit(table: KpiTable) -> None:
     assert values == sorted(values) and values[0] < values[-1]
     # At 80% every month (83% normal, 96% peak) is above the target.
     assert deficits[-1] is not None and deficits[-1].months_above_target == 12
+
+
+def test_unmet_demand_reports_the_deficit_as_a_range_over_targets(table: KpiTable) -> None:
+    result = unmet_demand("SFO", table, target_load_factor=0.87)
+    assert result is not None
+
+    targets = [t.target_load_factor for t in result.target_sensitivity]
+    assert targets == [0.80, 0.85, 0.87, 0.90]  # the standard three plus the one asked for
+    asked = result.target_sensitivity[2]
+    assert asked.seat_shortfall_t12m == result.seat_shortfall_t12m
+    assert asked.months_above_target == result.months_above_target
+    deficits = [t.seat_shortfall_t12m for t in result.target_sensitivity]
+    assert deficits == sorted(deficits, reverse=True)
 
 
 def test_deficit_sums_months_rather_than_averaging_the_year(table: KpiTable) -> None:

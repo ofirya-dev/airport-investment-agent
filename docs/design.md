@@ -53,6 +53,13 @@ flowchart LR
 
 ## 2. Scoring methodology
 
+A terminal question is answered in three steps, and only the first gives an order:
+1. **Screen** (the answer): a terminal-fit shortlist groups airports by feasibility status
+   (candidate for terminal due diligence, potential airfield constraint, insufficient evidence,
+   weak demand), with sourced legal caps applied, and sorts each group by the demand score.
+2. **Score** (the input): the expansion-opportunity score below measures demand against capacity.
+3. **Payback** (on request): `payback_screen`, from the investor's own capex and traffic.
+
 KPIs use the trailing twelve months (T12M), so seasonality cancels out. Each KPI becomes a
 **national percentile**: the share of a reference universe below the airport's value, ties
 counting half. The universe is US airports with at least 100,000 T12M passengers (228 of 1,052).
@@ -77,7 +84,15 @@ terminal revenue is in the data, so neither the score nor this figure estimates 
 added passengers, with the airport's filed revenue per enplanement and operating margin before
 depreciation (overridable): undiscounted, with a ±20% range. Missing inputs are asked for, never
 estimated. Where the filed margin is under 5% (207 of 434 FY2025 filings: many airports run near
-break-even), it asks for the investor's margin rather than report a payback of centuries.
+break-even), it asks for the investor's margin rather than report a payback of centuries. Where
+a sourced passenger or gate cap applies (SNA, DAL) it gives no payback and quotes the cap, since
+the added passengers may not be allowed.
+
+*Worked example, inputs hypothetical (an investor's, not estimates):* PWM, capex $200 million,
+300,000 added enplanements a year. Filed revenue $27.03 per enplanement × 31.1% margin ×
+300,000 = $2.52 million a year: a payback of 79.4 years (55.1-124.1). Operating margin alone
+rarely funds a terminal; passenger facility charges, bonds and grants do, so this is a
+conservative screen, not the financing case.
 
 **Uncertainty and feasibility,** in brief (full rules and New England figures in
 [design-details B2](design-details.md#b2-score-details-missing-data-robustness-feasibility)):
@@ -95,9 +110,9 @@ break-even), it asks for the investor's margin rather than report a payback of c
 
 | Other measure | Definition | Brief answer |
 |---|---|---|
-| Congestion index | equal-weight mean percentile of taxi-out, departure delay, share 15+ min late, departures per runway, load factor; missing indicators left out | LAX 66.4 vs SNA 53.6, driven by taxi-out time and load factor, then departures per runway |
-| Long-haul share | domestic On-Time departures of 3,000+ miles (exact); international T-100 departures if their average distance qualifies | ANC 4.9% of domestic flights; 18.5% combined estimate |
-| Unmet demand (proxy: capacity headroom deficit) | Σ over 12 months of max(0, passengers / 0.85 − seats), as equivalent departures at current seats per departure | SFO 67,382 seats, about 396 departures |
+| Congestion index | equal-weight mean percentile of taxi-out, departure delay, share 15+ min late, departures per runway, load factor; missing indicators left out | LAX 66.4 vs SNA 53.6, driven by taxi-out time and load factor, then departures per runway; LAX's congestion is on the airfield, SNA's binding limit is regulatory (its settlement caps) |
+| Long-haul share | domestic On-Time departures of 3,000+ miles (exact); international T-100 departures if their average distance qualifies | ANC at 3,000 mi: 4.9% of domestic passenger flights, 18.5% of all departures (estimate); at 4,000 km (2,485 mi): 17.8% and 29.6% |
+| Unmet demand (proxy: capacity headroom deficit) | Σ over 12 months of max(0, passengers / 0.85 − seats), as equivalent departures at current seats per departure | SFO 850,127 / 67,382 / 0 seats at 80% / 85% / 90% targets (about 396 departures at 85%) |
 
 **Limits of the numbers.** T-100 counts departing passengers (about half the published total).
 Load factor, fare premium and runway count are proxies. Rejected demand is not observable: the

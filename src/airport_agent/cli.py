@@ -54,7 +54,16 @@ def _num(value: float | None, digits: int = 1) -> str:
 
 
 def render_ranking(r: Ranking) -> str:
-    lines = [f"Expansion-opportunity ranking ({r.period})", r.method, ""]
+    lines = [f"Expansion-opportunity ranking ({r.period})"]
+    if r.terminal_fit_order:
+        by_code = {s.airport: s for s in r.scores}
+        lines.append("Answer for a terminal question, the terminal-fit shortlist:")
+        for i, code in enumerate(r.terminal_fit_order, 1):
+            s = by_code[code]
+            status = s.feasibility_status.value if s.feasibility_status else "not screened"
+            lines.append(f"  {i:>2}. {code:<4} {status} (demand score {s.score:.1f})")
+        lines += [f"  {r.terminal_fit_method}", ""]
+    lines += ["Demand score (the input to the shortlist, not a second answer)", r.method, ""]
     header = f"{'#':>2}  {'Airport':<7} {'Score':>5}  " + "  ".join(f"{c:>11}" for c in r.weights)
     lines += [header, "-" * len(header)]
     for s in r.scores:
@@ -89,9 +98,6 @@ def render_ranking(r: Ranking) -> str:
                     f"(p{s.revenue_percentile * 100:.0f}, FY{s.revenue_fiscal_year})"
                 )
         lines.append(f"  {r.revenue_note}")
-    if r.terminal_fit_order:
-        lines.append(f"Terminal-fit order: {', '.join(r.terminal_fit_order)}")
-        lines.append(f"  {r.terminal_fit_method}")
     lines.append(f"  {r.profitability_note}")
     if r.excluded:
         shown = ", ".join(f"{e.airport} ({e.reason})" for e in r.excluded[:5])
@@ -127,9 +133,15 @@ def render_congestion(c: CongestionComparison) -> str:
                 _pct(i.value) if "share" in i.metric or i.metric == "load_factor" else _num(i.value)
             )
             lines.append(f"  {i.metric:<22} {value:>10}   percentile {_pct(i.percentile, 0)}")
+        lines += [f"  sourced limit: {x}" for x in c.binding_constraints.get(a.airport, [])]
     lines += [f"Unknown airport: {u}" for u in c.unknown]
     lines += [f"Caveat: {x}" for x in c.caveats]
     return "\n".join(lines)
+
+
+def _km_label(miles: int) -> str:
+    km = round(miles * 1.609344, -2)
+    return f" ({km:,.0f} km)" if abs(miles * 1.609344 - km) < 5 else ""
 
 
 def render_long_haul(r: LongHaulShare) -> str:
@@ -141,6 +153,13 @@ def render_long_haul(r: LongHaulShare) -> str:
         f"{r.international_departures:,} international averaging "
         f"{_num(r.international_avg_distance_mi, 0)} mi",
         f"  Combined estimate: {_pct(r.combined_estimate_share)} of all departures",
+        "  The answer depends on the definition:",
+        *(
+            f"    >= {t.threshold_mi:,} mi{_km_label(t.threshold_mi)}: "
+            f"{_pct(t.passenger_flights_share)} of domestic passenger flights, "
+            f"{_pct(t.all_departures_share)} of all departures incl. cargo"
+            for t in r.by_definition
+        ),
         f"  Passengers per departure: {_num(r.passengers_per_departure)}",
         "  Longest domestic routes: "
         + ", ".join(f"{t.dest} {t.distance_mi:,.0f} mi ({t.flights:,})" for t in r.top_long_routes),
@@ -155,16 +174,26 @@ def render_unmet(r: UnmetDemand) -> str:
         f"Capacity pressure (unmet-demand proxy) at {r.airport} {r.name} ({r.period})",
         f"  T12M load factor {_pct(r.load_factor_t12m)} vs target {_pct(r.target_load_factor, 0)}; "
         f"{r.months_above_target} of {len(r.months)} months above target",
-        f"  Capacity headroom deficit: {r.seat_shortfall_t12m:,} seats "
-        f"= about {r.extra_departures_t12m or 0:,} equivalent departures at "
-        f"{_num(r.seats_per_departure, 0)} seats each",
-        "  Evidence:",
+        "  Why (national percentiles):",
     ]
     for e in r.evidence:
         lines.append(
             f"    {e.signal:<18} {_num(e.value, 3):>9}  "
             f"percentile {_pct(e.percentile, 0):>4}  {e.reading}"
         )
+    lines += [f"    sourced limit: {x}" for x in r.binding_constraints]
+    lines += [
+        f"  Capacity headroom deficit: {r.seat_shortfall_t12m:,} seats "
+        f"= about {r.extra_departures_t12m or 0:,} equivalent departures at "
+        f"{_num(r.seats_per_departure, 0)} seats each",
+        "  The deficit depends on the assumed target:",
+        *(
+            f"    target {_pct(t.target_load_factor, 0)}: {t.seat_shortfall_t12m:,} seats "
+            f"(about {t.extra_departures_t12m or 0:,} departures), "
+            f"above it in {t.months_above_target} of {len(r.months)} months"
+            for t in r.target_sensitivity
+        ),
+    ]
     lines += [f"Assumption: {x}" for x in r.assumptions]
     lines += [f"Caveat: {x}" for x in r.caveats]
     return "\n".join(lines)

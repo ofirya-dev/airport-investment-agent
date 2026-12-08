@@ -75,3 +75,19 @@ def test_a_break_even_airport_asks_for_a_margin_instead_of_a_huge_payback() -> N
         "BGR", REAL, capex_usd=500e6, added_annual_enplanements=100_000, operating_margin=0.4
     )
     assert ok is not None and ok.payback_years is not None
+
+
+@pytest.mark.parametrize(("airport", "cap"), [("SNA", "passenger cap"), ("DAL", "gate cap")])
+def test_no_payback_where_a_sourced_cap_may_forbid_the_added_passengers(
+    airport: str, cap: str
+) -> None:
+    r = payback_screen(airport, REAL, capex_usd=5e8, added_annual_enplanements=500_000)
+    assert r is not None
+    assert r.payback_years is None and r.payback_years_range is None and r.scenarios == []
+    assert r.annual_operating_cash_usd is None
+    assert r.not_computed_because and r.not_computed_because[0].startswith(cap)
+
+
+def test_an_uncapped_airport_keeps_its_payback() -> None:
+    r = payback_screen("BOS", REAL, capex_usd=5e8, added_annual_enplanements=500_000)
+    assert r is not None and r.not_computed_because == [] and r.payback_years is not None

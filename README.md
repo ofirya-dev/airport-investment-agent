@@ -28,10 +28,10 @@ deployed).
 
 | Brief question | Answer (T-100 to 2026-08, On-Time to 2026-09) |
 |---|---|
-| New England airports for terminal expansion | BGR 65.7, BOS 64.0, PWM 63.6 of 100: a near tie whose order depends on the weights. Feasibility screen: PWM is a candidate for terminal due diligence; BOS shows a potential airfield constraint; BGR's lead rests on growth, not full planes |
-| LA vs Santa Ana congestion | LAX 66.4 vs SNA 53.6 of 100, driven by taxi-out time and load factor, then departures per runway. SNA is also capped by its settlement agreement (12.2 million passengers a year, 95 daily departures, a curfew), from the sourced constraints table |
-| Long-haul share out of Anchorage | 4.9% of domestic flights are 3,000+ miles; about 18.5% with international, much of it cargo |
-| Unmet demand at SFO, and why | Rejected demand is not observable; the measurable proxy is a capacity headroom deficit of 67,382 seats a year against an assumed 85% load factor (about 396 flights). High fares, taxi-out and delays are consistent with a constraint, possibly the airfield (a hypothesis) |
+| New England airports for terminal expansion | Terminal-fit shortlist: PWM, BDL and BTV are candidates for terminal due diligence (full planes, airfield signals normal); BOS has the demand but shows a potential airfield constraint, which a terminal alone may not fix; BGR has the top demand score (65.7, a near tie with BOS 64.0 and PWM 63.6) but its lead rests on growth from a small base, not full planes |
+| LA vs Santa Ana congestion | LAX 66.4 vs SNA 53.6 of 100, driven by taxi-out time and load factor, then departures per runway. The two are congested differently: LAX's congestion shows on the airfield; SNA's binding limit is regulatory, a settlement agreement that caps it at 12.2 million passengers a year and 95 daily departures, with a curfew (sourced constraints table). The index measures the first, not the second |
+| Long-haul share out of Anchorage | Depends on the definition: at 3,000 miles, 4.9% of domestic passenger flights and about 18.5% of all departures (international and cargo included); at 4,000 km (2,485 miles), 17.8% and about 29.6%. Many departures are freighters (31.9 passengers per departure) |
+| Unmet demand at SFO, and why | Why: taxi-out time at the 97th percentile, fares at the 87th and full planes (87th) point to a constrained airfield; SFO is also an IATA Level 2 (schedule-facilitated) airport. Which constraint binds is a hypothesis, not measured. Rejected demand is not observable; the proxy is a capacity headroom deficit that depends on the assumed load-factor target: 850,127 seats a year at 80%, 67,382 at 85% (about 396 flights), none at 90% |
 
 Worked answers, with the component tables, weight sensitivity and formulas:
 [design-details §C](docs/design-details.md#c-the-briefs-four-questions-worked). The chat agent

@@ -21,6 +21,8 @@ from airport_agent.analytics.constraints import COVERAGE_NOTE, summaries
 from airport_agent.analytics.kpis import KpiTable
 
 DEFAULT_TARGET_LOAD_FACTOR = 0.85
+# The deficit depends heavily on the assumed target, so every answer carries it at these too.
+SENSITIVITY_TARGETS = (0.80, 0.85, 0.90)
 
 
 class MonthLoad(BaseModel):
@@ -29,6 +31,15 @@ class MonthLoad(BaseModel):
     seats: int
     load_factor: float
     seat_shortfall: int
+
+
+class TargetSensitivity(BaseModel):
+    """The headroom deficit at one assumed target load factor."""
+
+    target_load_factor: float
+    months_above_target: int
+    seat_shortfall_t12m: int
+    extra_departures_t12m: int | None
 
 
 class Evidence(BaseModel):
@@ -63,6 +74,8 @@ class UnmetDemand(BaseModel):
     caveats: list[str]
     binding_constraints: list[str] = []  # sourced legal or regulatory limits (constraints.py)
     constraints_note: str = COVERAGE_NOTE
+    # The same deficit at other targets: the figure is a range, not one number.
+    target_sensitivity: list[TargetSensitivity] = []
 
 
 def _reading(percentile: float | None, high: str, low: str) -> str:
@@ -104,6 +117,17 @@ def unmet_demand(
         )
     shortfall_total = sum(m.seat_shortfall for m in months)
     spd = kpis.seats_per_departure
+    sensitivity = []
+    for target in sorted({*SENSITIVITY_TARGETS, target_load_factor}):
+        deficit = sum(max(0, round(m.passengers / target - m.seats)) for m in months)
+        sensitivity.append(
+            TargetSensitivity(
+                target_load_factor=target,
+                months_above_target=sum(1 for m in months if m.load_factor > target),
+                seat_shortfall_t12m=deficit,
+                extra_departures_t12m=round(deficit / spd) if spd else None,
+            )
+        )
     evidence = [
         Evidence(
             signal="load_factor",
@@ -164,6 +188,7 @@ def unmet_demand(
         ),
     ]
     return UnmetDemand(
+        target_sensitivity=sensitivity,
         binding_constraints=summaries(kpis.airport),
         airport=kpis.airport,
         name=kpis.name,
