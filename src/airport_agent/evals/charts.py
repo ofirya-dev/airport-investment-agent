@@ -2,12 +2,11 @@
 
     uv run python -m airport_agent.evals.charts
 
-Reads evals/results/latest.json (`make eval`) and evals/results/models.json (`make eval-models`)
-and writes docs/images/eval-categories.svg, docs/images/eval-models.svg and
-docs/images/eval-unsupported.svg. No network, no API
-key, no plotting library: the charts are regenerated from the committed results. Each SVG adapts
-to a light or dark page, and the tables in docs/eval-results.md and docs/eval-models.md hold the
-same numbers.
+Reads evals/results/latest.json (`make eval`) and evals/results/versions/ and writes
+docs/images/eval-categories.svg and docs/images/eval-versions.svg. No network, no API key, no
+plotting library: the charts are regenerated from the committed results. Each SVG adapts to a
+light or dark page, and the tables in docs/eval-results.md and docs/evaluation.md hold the same
+numbers.
 """
 
 from __future__ import annotations
@@ -19,7 +18,6 @@ from html import escape
 from pathlib import Path
 
 from airport_agent.evals.golden import REPO_ROOT
-from airport_agent.evals.models import ModelsReport, ordered
 from airport_agent.evals.run import Report
 
 RESULTS = REPO_ROOT / "evals" / "results"
@@ -50,7 +48,6 @@ STYLE = """
 """
 
 BAR = 10  # bar thickness
-ROW = 24  # one bar row
 LABEL_W = 250  # left column for names
 PLOT_W = 300  # bar length at 100%
 
@@ -100,19 +97,6 @@ def _bar(y: int, cls: str, passed: int, total: int) -> list[str]:
         f'<text x="{LABEL_W + PLOT_W + 8}" y="{y + BAR - 1}" font-size="12">{passed}/{total}</text>'
     )
     return out
-
-
-PROVIDERS = {"openai": "OpenAI", "bedrock": "AWS Bedrock", "google": "Google"}
-
-
-def _row_label(y: int, name: str, provider: str) -> list[str]:
-    """The model name, right-aligned to the bars, and where it ran, muted at the left edge."""
-    return [
-        f'<text class="muted" x="16" y="{y + BAR - 1}" font-size="11">'
-        f"{escape(PROVIDERS.get(provider, provider))}</text>",
-        f'<text x="{LABEL_W - 12}" y="{y + BAR - 1}" font-size="12" text-anchor="end">'
-        f"{escape(name)}</text>",
-    ]
 
 
 def categories_chart(report: Report) -> str:
@@ -195,120 +179,6 @@ def versions_chart(v1: Report, v2: Report) -> str:
     return _svg(LABEL_W + PLOT_W + 60, y, title, body + notes)
 
 
-def models_chart(report: ModelsReport, research: ModelsReport | None = None) -> str:
-    """Cases passed per model row, agent rows first, each with its BenchLM agentic score.
-    Research rows run on a subset of the cases, from their own report, and say so."""
-    rows = ordered(report.results + (research.results if research else []))
-    legend = [
-        ("agent", "Our agent on this model"),
-        ("research", "Model alone + web search and code"),
-        ("generic", "Model alone, no tools"),
-    ]
-    present = {r.system for r in rows}
-    body, y = _legend([item for item in legend if item[0] in present])
-    score_x = LABEL_W + PLOT_W + 70
-    body.append(
-        f'<text class="muted" x="{score_x}" y="{y - 4}" font-size="11" text-anchor="end">'
-        "BenchLM agentic</text>"
-    )
-    y += 6
-    previous = None
-    for r in rows:
-        if previous is not None and r.system != previous:
-            body.append(f'<line class="grid" x1="12" x2="{score_x}" y1="{y - 5}" y2="{y - 5}"/>')
-            y += 6
-        previous = r.system
-        c = r.candidate
-        body += _row_label(y, c.name, c.provider)
-        body += _bar(y, r.system, r.summary.passed, r.summary.cases)
-        if r.stopped_at_cost is not None:
-            body.append(
-                f'<text class="muted" x="{LABEL_W + PLOT_W + 46}" y="{y + BAR - 1}" '
-                f'font-size="11">*</text>'
-            )
-        score = f"{c.agentic_score:g}" if c.agentic_score is not None else "n/r"
-        body.append(
-            f'<text class="muted" x="{score_x}" y="{y + BAR - 1}" font-size="12" '
-            f'text-anchor="end">{score}</text>'
-        )
-        y += ROW
-    lines = [
-        f"{report.cases} golden cases, deterministic checks. BenchLM agentic score as of "
-        f"{report.benchlm_as_of}; n/r: not ranked.",
-    ]
-    if research is not None and research.results:
-        lines.append(
-            f"Web search + code rows ran {research.cases} of the cases under a shared USD budget "
-            "(docs/eval-research.md)."
-        )
-    if any(r.stopped_at_cost is not None for r in rows):
-        lines.append("* Stopped at its cost budget; passed out of the cases it ran.")
-    if report.skipped:
-        lines.append("Not run yet: " + ", ".join(c.name for c in report.skipped) + ".")
-    notes, y = _notes(y + 8, lines)
-    title = "Golden-set cases passed: our agent against generic models without tools"
-    return _svg(score_x + 16, y, title, body + notes)
-
-
-def unsupported_chart(report: ModelsReport) -> str:
-    """Numbers per answer that appear neither in the data the tools return nor in the question:
-    the agent rows against each model alone. Lower is better."""
-    rows = [r for r in ordered(report.results) if r.system in ("agent", "generic")]
-    top = max((r.summary.unsupported_per_answer for r in rows), default=0.0) or 1.0
-    heading = [
-        '<text x="16" y="24" font-size="14" font-weight="600">'
-        "Numbers with no source, per answer: lower is better</text>",
-        '<text class="muted" x="16" y="42" font-size="11">'
-        "Shorter bar = fewer figures that are in neither our data nor the question.</text>",
-    ]
-    legend, y = _legend(
-        [("agent", "Our agent on this model"), ("generic", "Model alone, no tools")], y=66
-    )
-    body = heading + legend
-    passed_x = LABEL_W + PLOT_W + 100
-    body.append(
-        f'<text class="muted" x="{passed_x}" y="{y - 4}" font-size="11" text-anchor="end">'
-        "Cases passed</text>"
-    )
-    y += 6
-    previous = None
-    for r in rows:
-        if previous is not None and r.system != previous:
-            right = passed_x
-            body.append(f'<line class="grid" x1="12" x2="{right}" y1="{y - 5}" y2="{y - 5}"/>')
-            y += 6
-        previous = r.system
-        value = r.summary.unsupported_per_answer
-        body += _row_label(y, r.candidate.name, r.candidate.provider)
-        body.append(
-            f'<rect class="track" x="{LABEL_W}" y="{y}" width="{PLOT_W}" height="{BAR}" rx="2"/>'
-        )
-        if value:
-            body.append(
-                f'<rect class="{r.system}" x="{LABEL_W}" y="{y}" '
-                f'width="{PLOT_W * value / top:.1f}" height="{BAR}" rx="2"/>'
-            )
-        body.append(
-            f'<text x="{LABEL_W + PLOT_W + 8}" y="{y + BAR - 1}" font-size="12">{value:.1f}</text>'
-        )
-        body.append(
-            f'<text class="muted" x="{passed_x}" y="{y + BAR - 1}" font-size="12" '
-            f'text-anchor="end">{r.summary.passed}/{r.summary.cases}</text>'
-        )
-        y += ROW
-    notes, y = _notes(
-        y + 8,
-        [
-            "The agent is not at zero because the check also counts method constants it quotes",
-            "(e.g. the 100,000 cutoff or the 85% load-factor target).",
-            "A model that declines quotes few numbers without being right: see cases passed.",
-            f"{report.cases} golden cases, one run per row (docs/eval-models.md).",
-        ],
-    )
-    title = "Numbers with no source per answer, lower is better: our agent against models alone"
-    return _svg(passed_x + 16, y, title, body + notes)
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m airport_agent.evals.charts", description=__doc__.splitlines()[0]
@@ -326,16 +196,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             Report.model_validate_json(v2_json.read_text("utf-8")),
         )
         (args.out / "eval-versions.svg").write_text(chart, encoding="utf-8")
-    models_json, research_json = args.results / "models.json", args.results / "research.json"
-    if models_json.exists():
-        models = ModelsReport.model_validate_json(models_json.read_text("utf-8"))
-        research = None
-        if research_json.exists():
-            research = ModelsReport.model_validate_json(research_json.read_text("utf-8"))
-        chart = models_chart(models, research)
-        (args.out / "eval-models.svg").write_text(chart, encoding="utf-8")
-        unsupported = unsupported_chart(models)
-        (args.out / "eval-unsupported.svg").write_text(unsupported, encoding="utf-8")
     return 0
 
 

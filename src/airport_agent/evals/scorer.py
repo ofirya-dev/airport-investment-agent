@@ -118,8 +118,6 @@ class RunRecord(BaseModel):
     latency_ms: int = 0
     cost_usd: float | None = None
     error: str | None = None
-    web_searches: int = 0  # hosted web-search calls (research rows), billed per call
-    code_sessions: int = 0  # responses that ran hosted code, each billed as a container session
 
 
 class CaseScore(BaseModel):

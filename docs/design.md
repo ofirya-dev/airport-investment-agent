@@ -1,8 +1,8 @@
 # Design: Airport Investment Intelligence Agent
 
 Date: 2026-12-07. Data: T-100 to 2026-08, On-Time to 2026-09, DOT fares to 2026-Q1. Formulas,
-worked answers and runtime detail: [design-details.md](design-details.md). Decisions:
-[decisions/](decisions/).
+worked answers and runtime detail: [design-details.md](design-details.md). Decisions, with every
+alternative considered: [decisions.md](decisions.md).
 
 ## Summary
 
@@ -12,7 +12,10 @@ handles follow-ups, and states each answer's data period, method, assumptions an
 one design idea: **the LLM chooses the analysis and explains it; code computes every number.**
 Deterministic Python over a dated snapshot of public data (BTS, DOT, FAA, OurAirports) computes
 each KPI and score; a check flags any number in an answer that appears neither in tool output nor
-in the user's messages. The score screens for demand pressing on capacity, not for return.
+in the user's messages. A congested airport is not necessarily a good terminal investment: the
+limit that binds may be runways, slots or a legal cap, which a bigger terminal does not lift. So
+the score measures demand pressing on capacity, and a screen then asks whether a terminal is
+what binds.
 
 ## 1. Architecture
 
@@ -21,13 +24,11 @@ flowchart LR
     subgraph Clients
         WEB[Web chat<br/>React]
         CLI[CLI<br/>airport-agent]
-        MCPC[Any MCP client<br/>e.g. a desktop assistant]
     end
     subgraph App["Python service (one container)"]
         API[FastAPI<br/>access codes, rate limits, SSE]
         LOOP[Agent loop<br/>grounding check, trace]
         TOOLS[9 typed tools]
-        MCPS[MCP server, stdio]
         AN[Analytics<br/>DuckDB + Python, deterministic]
     end
     SNAP[("Parquet snapshot<br/>+ manifest")]
@@ -38,7 +39,6 @@ flowchart LR
     LOOP --> LLM[OpenAI Responses API]
     TOOLS --> FAA[FAA NAS Status, live]
     CLI --> AN
-    MCPC --> MCPS --> TOOLS
 ```
 
 - **Snapshot and analytics.** A batch job writes five public sources to Parquet with a
@@ -76,37 +76,32 @@ component's value, percentile and points; a question can change the weights.
 | airfield | 10% | departures per open hard-surface runway | how hard the airfield is used |
 
 Growth and utilisation lead because they measure demand against capacity directly; pricing and
-airfield weigh least because they are weaker proxies. Beside the score, not in it, each airport
-shows its operating revenue per enplanement from its FAA Form 127 filing (FY2025, 221 of 228
-universe airports): the historical revenue base, a whole-airport average. No project cost or
-terminal revenue is in the data, so neither the score nor this figure estimates return. For
-"most profitable", `payback_screen` gives a simple payback from the investor's own capex and
-added passengers, with the airport's filed revenue per enplanement and operating margin before
-depreciation (overridable): undiscounted, with a ±20% range. Missing inputs are asked for, never
-estimated. Where the filed margin is under 5% (207 of 434 FY2025 filings: many airports run near
-break-even), it asks for the investor's margin rather than report a payback of centuries. Where
-a sourced passenger or gate cap applies (SNA, DAL) it gives no payback and quotes the cap, since
-the added passengers may not be allowed.
+airfield weigh least because they are weaker proxies.
 
-*Worked example, inputs hypothetical (an investor's, not estimates):* PWM, capex $200 million,
-300,000 added enplanements a year. Filed revenue $27.03 per enplanement × 31.1% margin ×
-300,000 = $2.52 million a year: a payback of 79.4 years (55.1-124.1). Operating margin alone
-rarely funds a terminal; passenger facility charges, bonds and grants do, so this is a
-conservative screen, not the financing case.
+**Screen rules.** High demand (load factor, or growth with a fare premium, at or above the 75th
+national percentile) with an elevated airfield (taxi-out, delays, departures per runway) reads as
+a potential airfield constraint, where a terminal alone may not help; high demand without it, as
+a candidate for terminal due diligence. A sourced passenger or gate cap places an airport after
+every candidate and every airfield constraint, whatever its score, and a flight cap (slots,
+hourly limits) moves a candidate into the airfield group: a cap is never averaged away.
+Thresholds are stated and uncalibrated.
 
-**Uncertainty and feasibility,** in brief (full rules and New England figures in
-[design-details B2](design-details.md#b2-score-details-missing-data-robustness-feasibility)):
-- A missing KPI counts as the median and is flagged; the result gives the score with that
-  component at 0 and 100 (bounds, not a confidence interval) and is marked provisional under
-  80% weighted coverage. Fares cover 144 of the 228 universe airports.
-- Each weight moves ±10 points; the result reports order changes and near ties (within 3
-  points). New England's BGR, BOS and PWM are a near tie: read them as a shortlist.
-- A feasibility screen sits beside the score and does not change it: high demand with an
-  elevated airfield (taxi-out, delays, departures per runway) reads as a potential airfield
-  constraint, where a terminal alone may not help; high demand without it, as a candidate for
-  terminal due diligence. Thresholds are stated and uncalibrated. Sourced legal limits (slots,
-  passenger or gate caps) feed the same screen. For a terminal question the answer leads with the
-  resulting terminal-fit shortlist; the score order is its demand input, not a second answer.
+**Uncertainty.** A missing KPI counts as the median, is flagged, and the result gives the score
+with that component at 0 and 100 (bounds, not a confidence interval); under 80% weighted
+coverage the score is provisional. Each weight moves ±10 points and the result reports order
+changes and near ties (within 3 points): New England's BGR, BOS and PWM are one. Full rules:
+[design-details B2](design-details.md#b2-score-details-missing-data-robustness-feasibility).
+
+**Payback.** Beside the score each airport shows its operating revenue per enplanement from its
+FAA Form 127 filing (FY2025, 221 of 228 universe airports), a whole-airport average.
+`payback_screen` = capex / (added enplanements × revenue per enplanement × operating margin
+before depreciation), undiscounted, ±20%. Capex and added passengers come from the investor,
+never from the agent. It asks for the investor's margin where the filed one is under 5% (207 of
+434 filings), and gives no payback where a sourced passenger or gate cap applies (SNA, DAL).
+*Worked example, inputs hypothetical:* PWM, $200 million, 300,000 added enplanements a year:
+$27.03 × 31.1% × 300,000 = $2.52 million a year, 79.4 years (55.1-124.1). Terminals are funded
+mostly by passenger facility charges, bonds and grants, so this is a conservative screen, not
+the financing case.
 
 | Other measure | Definition | Brief answer |
 |---|---|---|
@@ -114,10 +109,9 @@ conservative screen, not the financing case.
 | Long-haul share | domestic On-Time departures of 3,000+ miles (exact); international T-100 departures if their average distance qualifies | ANC at 3,000 mi: 4.9% of domestic passenger flights, 18.5% of all departures (estimate); at 4,000 km (2,485 mi): 17.8% and 29.6% |
 | Unmet demand (proxy: capacity headroom deficit) | Σ over 12 months of max(0, passengers / 0.85 − seats), as equivalent departures at current seats per departure | SFO 850,127 / 67,382 / 0 seats at 80% / 85% / 90% targets (about 396 departures at 85%) |
 
-**Limits of the numbers.** T-100 counts departing passengers (about half the published total).
-Load factor, fare premium and runway count are proxies. Rejected demand is not observable: the
-headroom deficit says flights ran fuller than an assumed target, not that anyone was turned
-away, and it moves a lot with the target (SFO: 67,382 seats at 85%, 850,127 at 80%).
+T-100 counts departing passengers (about half the published total). Rejected demand is not
+observable: the headroom deficit says flights ran fuller than an assumed target, not that anyone
+was turned away.
 
 ## 3. Key trade-offs
 
@@ -125,7 +119,7 @@ away, and it moves a lot with the target (SFO: 67,382 seats at 85%, 850,127 at 8
 |---|---|---|---|---|
 | National percentiles, fixed stated weights | Min-max within the question; hub-class peers; fitted weights | Same meaning in every question; no outcome data to fit weights | A small fast grower can outrank a large hub; weights are judgement, not back-tested | Data on past expansions; investors who compare within a hub class |
 | Own short loop on the OpenAI Responses API | LangChain (model and tool abstractions); LangGraph (checkpointed state graph); OpenAI Agents SDK | State is a message list; every step is visible in one file | We maintain loop, persistence and tracing; a crash mid-turn loses the turn; one provider (a second is another `LLMClient` adapter) | Flows that must resume after a crash or wait for human approval |
-| Nine typed tools, called in-process, also served over MCP (stdio) | Agent running the CLI in a shell; text-to-SQL | Typed arguments, output with caveats, no shell to sandbox | Only what the tools cover; schemas cost tokens per call; MCP is local, no auth | A sandboxed coding agent (a CLI costs no schema tokens); many ad-hoc questions: read-only SQL, labelled exploratory |
+| Nine typed tools, called in-process | Agent running the CLI in a shell; text-to-SQL | Typed arguments, output with caveats, no shell to sandbox | Only what the tools cover; schemas cost tokens per call; MCP is local, no auth | A sandboxed coding agent (a CLI costs no schema tokens); many ad-hoc questions: read-only SQL, labelled exploratory |
 | No RAG | Embed documents and retrieve | The questions are about structured statistics | Cannot say whether an expansion is funded | Master plans and FAA capital programmes as a source: one more tool, with citations |
 | Committed snapshot of free public data | Public APIs per question; OAG or Cirium | Reproducible, fast, offline tests; free and citable | As old as the last refresh; no forward schedules | Daily data: a scheduled warehouse job; a client licence for forward capacity |
 | One process | Several instances | Simple to run and reason about | Rate limits, busy lock and session cache are per process | Real users: move those to shared state first |
@@ -170,32 +164,26 @@ Voice uses OpenAI speech-to-text and ElevenLabs text-to-speech; neither touches 
 - **Injection:** the defence is the rule that every number comes from a tool; tested by two
   golden cases and one regression case. No classifier.
 
-**How it is measured.** 24 golden cases scored by fixed rules against values computed at run
-time, no LLM judge: the agent passes 24/24 on four OpenAI models; the same models without tools
-pass 2-4/24, and seven Bedrock models 1-3/24. Ten regression cases check the fixes above,
-including wording and which airport a number belongs to. Both sets were tuned while reading
-their answers, so they show what the tools add, not general accuracy; a held-out set is next.
-Detail: [evaluation.md](evaluation.md).
+**How it is measured.** 24 golden cases scored by fixed rules, no LLM judge: the agent passes
+24/24; the same model without tools, 2/24. The set was tuned while reading answers, so it shows
+what the tools add, not general accuracy. Detail: [evaluation.md](evaluation.md).
 
-## 5. Assumptions, uncertainty and scope
+## 5. Assumptions and scope
 
-- **Scope:** US airports in BTS T-100, which lags about three months; every result states its
-  period. Analysis support, not investment advice. Ranking by return would need airport financial
-  reports and project cost estimates.
-- **Parameters are assumptions,** stated and editable: the weights, the 100,000-passenger
-  universe, the 3,000-mile long-haul threshold, the 85% target load factor, the 75th-percentile
-  feasibility thresholds and the 80% coverage cut for provisional scores.
-- **Uncertainty is reported** as flags, missing-data bounds, order changes, near ties and
-  screening statuses, not as confidence intervals.
+US airports in BTS T-100 (about three months' lag; every result states its period). Analysis
+support, not investment advice. Every parameter is a stated, editable assumption: weights, the
+100,000-passenger universe, the long-haul threshold, the target load factor, the 75th-percentile
+screen thresholds and the 80% coverage cut. Uncertainty is reported as flags, bounds, order
+changes, near ties and screen statuses, not as confidence intervals.
 
 ## 6. Design questions and where they are answered
 
 | Question | Short answer | Detail |
 |---|---|---|
-| MCP or a CLI as the agents' interface? | Both, over one tool registry: MCP for agents, the CLI for people and scripts; the in-app agent calls the tools in process. | [ADR 0009](decisions/0009-tool-exposure.md) |
-| LangChain or LangGraph? | Neither: a 265-line loop is enough for one model, nine tools and short turns. LangGraph once a flow must branch, wait for a human or resume after a crash; LangChain's main gain here, a second provider, is one adapter. | [ADR 0002](decisions/0002-llm-provider-and-orchestration.md), section 3 |
+| MCP or a CLI as the agents' interface? | One typed tool registry: the in-app agent calls it in process and the CLI serves people and scripts. For other agents, MCP over the same registry rather than a shell (typed, auditable); the stdio MCP server was built in the 2026-12-07 version and left out here, since the brief asks for a chat interface. | [decisions §9](decisions.md#9-tool-exposure) |
+| LangChain or LangGraph? | Neither: a 265-line loop is enough for one model, nine tools and short turns. LangGraph once a flow must branch, wait for a human or resume after a crash; LangChain's main gain here, a second provider, is one adapter. | [decisions §2](decisions.md#2-llm-provider-and-orchestration) |
 | RAG? | Not for numbers, which come from SQL. RAG would be one more tool over documents (master plans). | [design-details F](design-details.md#f-if-rag-were-added-not-built) |
 | Many services and agents on shared models? | Tokens and spend are scarce: an AI gateway with per-team quotas, queues for batch work, deploys gated on evals. | [design-details G](design-details.md#g-scaling-out-not-built) |
 | Which AI engineering practices are used? | Strict tool schemas, a grounding check, deterministic evals against a no-tools baseline, per-turn traces, a cacheable prompt, context trimming. | Section 4, [design-details A](design-details.md#a-data-flow-and-runtime) |
-| Dockerfile or ECS task definition? | The `Dockerfile` builds the image; the task definition says how it runs (CPU, memory, secrets, IAM role, health check). | [ADR 0010](decisions/0010-hosting.md), [deploy/](../deploy/README.md) |
+| Dockerfile or ECS task definition? | The `Dockerfile` builds the image; the task definition says how it runs (CPU, memory, secrets, IAM role, health check). | [decisions §10](decisions.md#10-hosting), [deploy/](../deploy/README.md) |
 

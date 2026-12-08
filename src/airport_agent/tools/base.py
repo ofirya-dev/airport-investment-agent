@@ -2,7 +2,7 @@
 
 Every tool takes a pydantic input model and returns a pydantic output model. The registry
 validates the model's JSON arguments, runs the tool and wraps the outcome in a ``ToolResult``,
-so the agent loop (and the MCP server) can hand any failure back to the model as data.
+so the agent loop can hand any failure back to the model as data.
 """
 
 from __future__ import annotations

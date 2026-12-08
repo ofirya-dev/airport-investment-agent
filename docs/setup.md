@@ -46,34 +46,21 @@ docker build -t airport-agent .
 docker run --rm -p 8000:8000 --env-file .env airport-agent
 ```
 
-## 4. MCP
+## 4. MCP (not in this version)
 
-`make mcp` serves the same nine tools to any MCP client over stdio. It runs on
-your machine from this clone, needs no API key (the client's own model does the reasoning) and
-opens no network port. To use it from an MCP client such as Claude Desktop, add to its config:
-
-```json
-{"mcpServers": {"airport": {"command": "uv",
-  "args": ["run", "--directory", "/path/to/airport-investment-agent", "airport-agent-mcp"]}}}
-```
-
-Then ask the client, for example, "rank New England airports for terminal expansion".
-
-Not built: MCP over HTTP on the hosted demo. The brief asks for a chat interface, not tool
-access for other agents, so the server stays local (stdio, no port, no auth needed). The
-extension is small, since the same server supports the Streamable HTTP transport, but a
-shared endpoint needs real identity (the organisation's OAuth/SSO, not a shared access code),
-per-user rate limits and an audit log, so it belongs with a production deployment
-([ADR 0009](decisions/0009-tool-exposure.md)).
+The 2026-12-07 version also served the nine tools to MCP clients over stdio
+(`airport-agent-mcp`, about 165 lines over the same tool registry). It was removed here to keep
+the scope to what the brief asks for; the reasoning, and why MCP over HTTP would need real
+identity, per-user rate limits and an audit log, is in [decisions §9](decisions.md#9-tool-exposure).
 
 ## Project layout
 
 ```
 data/snapshot/       committed Parquet snapshot + provenance manifest
-src/airport_agent/   data ingestion, analytics, tools, agent, API, MCP server, evals
+src/airport_agent/   data ingestion, analytics, tools, agent, API, evals
 web/                 React chat frontend
 evals/               golden question set
-deploy/              ECS task definition (production design; the demo runs on Lightsail, ADR 0010)
+deploy/              ECS task definition (production design; the demo runs on Lightsail, decisions §10)
 tests/               test suite
 docs/                design, decisions, plan, eval results
 ```

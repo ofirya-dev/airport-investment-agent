@@ -22,7 +22,7 @@ self-reported by airport sponsors; a few report a figure far from their peers (L
 per enplanement, from 24,185 filed enplanements), which the percentile keeps from distorting
 the comparison. No source needs a key. The snapshot was built on 2026-12-07; `make refresh` rebuilds it
 (downloads about 400 MB). Sources considered and rejected are in
-[ADR 0005](decisions/0005-data-sources.md).
+[decisions §5](decisions.md#5-data-sources).
 
 Limitations:
 - BTS data lags by about three months.
@@ -44,8 +44,8 @@ in SQLite by default (`THREADS_DB`, default `.cache/threads.sqlite`) or in Dynam
 `THREADS_TABLE` is set, for hosts without a persistent disk. Removing a thread hides it; every
 thread can be purged 30 days after its last activity (SQLite at startup and every 100 new
 threads; DynamoDB by TTL, usually within days). No account or email is collected. Details and
-alternatives (including LangGraph's checkpointer): [ADR 0011](decisions/0011-conversation-threads.md),
-[ADR 0012](decisions/0012-conversation-storage-dynamodb.md).
+alternatives (including LangGraph's checkpointer): [decisions §11](decisions.md#11-conversation-threads),
+[§12](decisions.md#12-conversation-storage-dynamodb).
 
 Services that receive data, and what they get:
 
@@ -54,4 +54,3 @@ Services that receive data, and what they get:
 | OpenAI | Questions, conversation history and tool results; recorded audio for transcription | Every answer; voice input |
 | ElevenLabs | Answer text to read aloud | Spoken answers, when its key is set |
 | AWS (eu-central-1) | Threads in DynamoDB; the hosted app on Lightsail | When `THREADS_TABLE` is set; the demo host |
-| AWS Bedrock (us-east-1) | The fixed golden-set questions only, no user data | `make eval-models`, run by hand |

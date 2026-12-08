@@ -4,23 +4,24 @@ A chat agent that helps analysts at a US airport-modernisation investor shortlis
 demand is pressing on terminal and airfield capacity. You ask in plain language, by text or voice,
 and follow up ("and what about Portland?"). The LLM chooses the analysis and explains it; every
 number comes from deterministic, tested Python over public BTS, DOT, FAA and OurAirports data,
-and each answer states its data period, method, assumptions and caveats. An investment answer
-goes in three steps: where demand presses on capacity (the score), whether a terminal is what
-binds (a feasibility screen and sourced legal limits, giving a terminal-fit shortlist), and
-whether it pays back (a payback screen from the investor's capex with the airport's filed
-revenue and margin). Project costs are never invented: they come from the investor.
+and each answer states its data period, method, assumptions and caveats. A congested airport
+is not necessarily a good terminal investment: the limit that binds may be runways, slots or a
+legal cap, which a bigger terminal does not lift. So an investment answer goes in three steps:
+where demand presses on capacity (the score), whether a terminal is what binds (a feasibility
+screen and sourced legal limits, giving a terminal-fit shortlist), and whether it pays back (a
+payback screen from the investor's capex with the airport's filed revenue and margin). Project
+costs are never invented: they come from the investor.
 
 **See the answers with no API key** (needs [uv](https://docs.astral.sh/uv/); the data is in the
 repository): `uv run airport-agent brief`.
 
-**Read next:** [design](docs/design.md) (about 7 minutes) · [setup](docs/setup.md) ·
+**Read next:** [design](docs/design.md) (about 6 minutes) · [setup](docs/setup.md) ·
 [evaluation](docs/evaluation.md) · [data and privacy](docs/data.md) ·
-[decisions (ADRs)](docs/decisions/)
+[decisions](docs/decisions.md)
 
 **Core and extras.** The core is what the brief asks for: a data snapshot, deterministic
 analytics, nine typed tools, a short agent loop, and the web chat and CLI on top. The rest is
-optional, off unless you run or configure it, and not needed to review the core: the MCP server
-(`make mcp`), DynamoDB threads (`THREADS_TABLE`; SQLite by default), spoken answers (ElevenLabs
+optional, off unless you run or configure it, and not needed to review the core: DynamoDB threads (`THREADS_TABLE`; SQLite by default), spoken answers (ElevenLabs
 keys), the eval harness (`make eval*`), the hosted demo and the ECS design in `deploy/` (not
 deployed).
 
@@ -35,16 +36,11 @@ deployed).
 
 Worked answers, with the component tables, weight sensitivity and formulas:
 [design-details §C](docs/design-details.md#c-the-briefs-four-questions-worked). The chat agent
-calls the same functions and quotes these numbers.
+calls the same functions and quotes these numbers, shows the tool results as tables and charts
+built from tool output (not from the model's text), a trace of tool calls, tokens and cost, and
+a warning if the answer contains a number no tool returned.
 
 ![The SFO unmet-demand answer: headroom deficit, monthly load factor against the 85% target, and the evidence as national percentiles](docs/images/unmet-demand-sfo.jpg)
-
-(Screenshot taken before the card's labels changed from "seat shortfall (lower bound)" to
-"headroom deficit"; the figures are the same.)
-
-Each answer shows the tool results as tables and charts built from tool output, not from the
-model's text, plus a trace of the tool calls, tokens, latency and cost, and the grounding check:
-a warning appears if the answer contains a number no tool returned.
 
 ## What the brief asks for, and where it is
 
@@ -55,70 +51,28 @@ a warning appears if the answer contains a number no tool returned.
 | Public APIs for aviation data | BTS T-100 and DOT airfares (Socrata APIs), FAA NAS Status (live); [sources](docs/data.md#sources-and-freshness) |
 | Rank or compare by defined KPIs | Expansion score, congestion index, long-haul share, unmet demand ([design §2](docs/design.md#2-scoring-methodology)) |
 | Deterministic scoring, not only LLM output | `src/airport_agent/analytics/`; the LLM never computes a number |
-| Clear reasoning, assumptions, uncertainty, scope | Every result carries period, assumptions and caveats; rankings report near ties ([design §5](docs/design.md#5-assumptions-uncertainty-and-scope)) |
+| Clear reasoning, assumptions, uncertainty, scope | Every result carries period, assumptions and caveats; rankings report near ties ([design §5](docs/design.md#5-assumptions-and-scope)) |
 | Conversational follow-ups | Conversation history per thread; follow-up cases in the evaluation |
 | Chat interface, voice as a bonus | Web chat; speech-to-text and read-aloud |
 | Short design document | [docs/design.md](docs/design.md): [scoring](docs/design.md#2-scoring-methodology), [trade-offs](docs/design.md#3-key-trade-offs), [where AI is used](docs/design.md#4-where-ai-is-used-and-where-it-is-not) |
 
 **Time.** Built over about ten hours (6-7 December 2026) with an AI coding assistant (see
-[How this was built](#how-this-was-built)); the core worked about four hours in, and each extra
-has its reason in an ADR. Not built: a demand forecast, project cost estimates, a complete survey of local operating limits, user
+[How this was built](#how-this-was-built)); the core worked about four hours in. Not built: a
+demand forecast, project cost estimates, a complete survey of local operating limits, user
 accounts, RAG over documents ([What I'd do next](docs/design-details.md#j-what-id-do-next)).
 
 ## How it works
 
-```mermaid
-flowchart LR
-    subgraph Clients
-        WEB[Web chat<br/>React]
-        CLI[CLI<br/>airport-agent]
-        MCPC[Any MCP client<br/>e.g. a desktop assistant]
-    end
-    subgraph App["Python service (one container)"]
-        API[FastAPI<br/>access codes, rate limits, SSE]
-        LOOP[Agent loop<br/>grounding check, trace]
-        TOOLS[9 typed tools]
-        MCPS[MCP server, stdio]
-        AN[Analytics<br/>DuckDB + Python, deterministic]
-    end
-    SNAP[("Parquet snapshot<br/>+ manifest")]
-    DB[("Threads + sessions<br/>SQLite or DynamoDB")]
-    REF[make refresh<br/>BTS, DOT, FAA, OurAirports] --> SNAP
-    WEB --> API --> LOOP --> TOOLS --> AN --> SNAP
-    API --> DB
-    LOOP --> LLM[OpenAI Responses API]
-    TOOLS --> FAA[FAA NAS Status, live]
-    CLI --> AN
-    MCPC --> MCPS --> TOOLS
-```
-
-- A batch job writes a dated Parquet snapshot with a provenance manifest. It is committed, so
-  everything runs offline and gives the same numbers.
-- The analytics compute KPIs, scores and estimates. The CLI, the agent's tools, the MCP server
-  and the evals all call the same functions.
-- The agent loop sends the question and tool schemas to OpenAI, runs the tools the model asks
-  for, and streams the answer. A grounding check flags any number in the answer that is not in
-  the conversation's tool output or the user's own message. Each turn has a trace: tool calls, tokens, cost and latency.
-
-One turn, what the model decides (purple) and what code does (blue):
-
-```mermaid
-flowchart TD
-    Q[Question + thread history] --> M{"LLM: answer now,<br/>or call tools?"}
-    M -->|tool calls| V["Code: validate arguments<br/>(strict schemas)"]
-    V --> R["Code: run the analysis<br/>(SQL + Python over the snapshot)"]
-    R --> M
-    M -->|answer| G["Code: grounding check<br/>(every number must be in tool output or the question)"]
-    G --> S[Stream answer, tables, trace to the chat]
-    M -.->|step 8: tools disabled| G
-    classDef ai fill:#f4e3ff,stroke:#7a3fb0,color:#222;
-    classDef code fill:#e3f0ff,stroke:#2563b0,color:#222;
-    class M ai;
-    class V,R,G,S code;
-```
-
-Deployed demo (Lightsail, DynamoDB, outside APIs): [design-details A2](docs/design-details.md#a2-deployed-demo-services-and-data-stores).
-Design questions (MCP vs CLI, LangGraph, RAG, scale, Dockerfile vs task definition): [design §6](docs/design.md#6-design-questions-and-where-they-are-answered).
+The LLM chooses the analysis and explains it; code computes every number. A batch job writes a
+dated Parquet snapshot of public data with a provenance manifest; deterministic analytics
+(DuckDB and Python) compute the KPIs and scores; nine typed tools expose them to a short agent
+loop on the OpenAI Responses API, and the same functions serve the CLI and the
+evals. Diagrams of the system and of one turn: [design §1](docs/design.md#1-architecture) and
+[§4](docs/design.md#4-where-ai-is-used-and-where-it-is-not). Deployed demo (Lightsail, DynamoDB,
+outside APIs): [design-details A2](docs/design-details.md#a2-deployed-demo-services-and-data-stores).
+Design questions (MCP vs CLI, LangChain vs LangGraph, RAG, many services and agents, AI
+engineering practices, Dockerfile vs ECS task definition):
+[design §6](docs/design.md#6-design-questions-and-where-they-are-answered).
 
 ## Evaluation in brief
 
@@ -156,7 +110,7 @@ make web && make serve       # chat on http://localhost:8000
 make check                   # lint, types, tests (offline)
 ```
 
-Other CLI commands, Docker, MCP and the project layout: [docs/setup.md](docs/setup.md).
+Other CLI commands, Docker and the project layout: [docs/setup.md](docs/setup.md).
 
 ## Assumptions and scope
 
@@ -187,7 +141,7 @@ Other CLI commands, Docker, MCP and the project layout: [docs/setup.md](docs/set
 | Scaling up (not built) | [design-details G](docs/design-details.md#g-scaling-out-not-built) |
 | Taking it to a client | [design-details I](docs/design-details.md#i-taking-it-to-a-client) |
 | What I'd do next | [design-details J](docs/design-details.md#j-what-id-do-next) |
-| Decisions, with the alternatives rejected | [docs/decisions/](docs/decisions/) |
+| Decisions, with the alternatives considered | [docs/decisions.md](docs/decisions.md) |
 | Changes since the 2026-12-07 version | [docs/releases/v2.md](docs/releases/v2.md) |
 
 ## How this was built

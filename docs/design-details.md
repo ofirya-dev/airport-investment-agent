@@ -23,7 +23,6 @@ flowchart LR
     AN --> TOOLS["Tool registry<br/>9 typed tools"]
     FAA[FAA NAS Status API<br/>live, shown not scored] --> TOOLS
     TOOLS --> LOOP["Agent loop<br/>OpenAI tool calling<br/>+ grounding check + trace"]
-    TOOLS --> MCP[MCP server, stdio]
     LOOP --> API["FastAPI<br/>SSE /api/chat, voice"]
     API --> UI["Web chat<br/>Vite + React"]
 ```
@@ -34,7 +33,7 @@ flowchart LR
   with the manifest). `manifest.json` records source URL, API or file, coverage period, row count
   and SHA-256 per table. Ingestion is split from serving so answers are fast and reproducible and
   the public APIs are not called on every question; in production the snapshot would become a
-  scheduled job writing to a warehouse table (ADR 0004). Sources, access and update dates: [data.md](data.md#sources-and-freshness),
+  scheduled job writing to a warehouse table (decisions §4). Sources, access and update dates: [data.md](data.md#sources-and-freshness),
   "Data sources".
 - **Tools:** `resolve_airports`, `list_region_airports`, `airport_profile`, `rank_airports`,
   `compare_congestion`, `long_haul_share`, `unmet_demand`, `live_airport_status`. Inputs are
@@ -57,7 +56,7 @@ flowchart LR
   again); if it is still over, the oldest whole turns are dropped, and at most 20 turns are
   kept. Threads are saved after every turn (SQLite locally, or
   DynamoDB when `THREADS_TABLE` is set, as on the demo) and can be purged 30 days after their last
-  activity (SQLite at startup and every 100 new threads; DynamoDB by TTL; ADRs 0011, 0012).
+  activity (SQLite at startup and every 100 new threads; DynamoDB by TTL; decisions §11-12).
 - **API and UI:** FastAPI streams events over SSE to a React chat that shows the answer, tables
   and charts built from tool output (not from the model's text), the trace and the grounding
   result. Optional access code on every `/api` route except health (the static UI is public), plus an optional second code for
@@ -65,8 +64,6 @@ flowchart LR
   a minute); voice routes have a tighter limit (6 a minute) and a shared daily budget (20,000
   spoken characters, 200 transcriptions). Rate limits, the busy-conversation lock and the session
   cache are in memory, per process.
-- **MCP server** (`make mcp`): the same registry over stdio, so an analyst can call the
-  deterministic tools from their own assistant. It is local and has no authentication.
 
 ## A2. Deployed demo: services and data stores
 
@@ -92,7 +89,7 @@ flowchart LR
   with DuckDB, so a question never waits on a public API. The only stored state is conversations:
   DynamoDB holds each thread (title, turns, access label) and the model context of each session,
   so a restart or a new deployment keeps them; every item expires 30 days after its last write.
-  Locally the same interfaces use SQLite (ADRs 0011, 0012).
+  Locally the same interfaces use SQLite (decisions §11-12).
 - **Who sees what.** Every `/api` route except health needs an access code. The main code and the
   optional reviewer code are separate users: each sees only the threads it started.
 - **Secrets.** The OpenAI, ElevenLabs and AWS keys and the access codes are environment variables
@@ -283,9 +280,10 @@ it checks expected values per airport and metric, and counts method constants th
 ## E. Model choice and evaluation method
 
 The model is set by `OPENAI_MODEL`; the docs use `gpt-6.2-sol` at reasoning effort low. Every
-OpenAI model tried passes all 24 cases as the agent, so the choice rests on cost, latency and
-headroom, not on these cases; Luna is the first candidate to switch to after a held-out set and
-repeat runs (ADR 0002, [eval-models.md](eval-models.md)). `temperature` is sent only when set,
+OpenAI model tried passed all 24 cases as the agent (four models, in the 2026-12-07 version's
+model comparison), so the choice rests on cost, latency and headroom, not on these cases; Luna is
+the first candidate to switch to after a held-out set and repeat runs (decisions §2,
+[evaluation.md](evaluation.md)). `temperature` is sent only when set,
 because current reasoning models reject it. The loop speaks the OpenAI Responses API through an
 `LLMClient` interface; a second provider would be a second adapter, not built.
 
@@ -294,7 +292,7 @@ compute, so checking it is exact, cheap and repeatable. The cost is that explana
 not scored; it is reviewed by reading answers. A judged rubric would earn its place for
 open-ended output (memos, document summaries). Both no-tools runs of GPT-6.2 Sol use the same
 neutral analyst prompt (`evals/baseline.py`): 2/24 in [eval-results.md](eval-results.md) and
-3/24 in [eval-models.md](eval-models.md). The main run leaves the baseline's reasoning effort at
+3/24 in the 2026-12-07 version's model comparison. The main run leaves the baseline's reasoning effort at
 the model's default and the comparison sets it to low; with one run each, a one-case difference
 is within run-to-run variation.
 
@@ -344,7 +342,7 @@ runs: 0.5 vCPU, 1 GB, port 8000, a health check on `/api/health`, secrets from S
 Store, and a task role limited to the conversations table. It has not been deployed. The demo
 runs the same image on a Lightsail container service because it took about an hour and costs
 about USD 7 a month; the cost of that choice is keys as plain environment variables, no WAF and
-one small node ([ADR 0010](decisions/0010-hosting.md), [deploy/README.md](../deploy/README.md)).
+one small node ([decisions §10](decisions.md#10-hosting), [deploy/README.md](../deploy/README.md)).
 
 ## I. Taking it to a client
 

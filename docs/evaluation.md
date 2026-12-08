@@ -1,11 +1,10 @@
 # Testing and evaluation
 
-Generated reports: [golden set, agent vs. no tools](eval-results.md) · [by model](eval-models.md) · [with web search and code](eval-research.md) · [regression set](eval-regression.md). Method: [ADR 0008](decisions/0008-evaluation.md).
+Generated reports: [golden set, agent vs. no tools](eval-results.md) · [regression set](eval-regression.md). Method: [decisions §8](decisions.md#8-evaluation).
 
 ```bash
 make check   # ruff, ruff format --check, mypy --strict, pytest (offline, no keys)
 make eval          # needs OPENAI_API_KEY; writes docs/eval-results.md
-make eval-models   # the same cases on other models, with and without tools; docs/eval-models.md
 make eval-charts   # redraw the charts from the saved results (no API calls)
 ```
 
@@ -16,7 +15,7 @@ responses and a scripted fake LLM, so they need no network.
 prompts) through the agent and through the same model with no tools. Both are scored
 deterministically against the analytics output: right tools, correct numbers, no unsupported
 numbers, refusals where expected, latency and cost. See
-[ADR 0008](decisions/0008-evaluation.md).
+[decisions §8](decisions.md#8-evaluation).
 
 Latest run (2026-12-07, `gpt-6.2-sol` at reasoning effort low, 24 cases; full table in
 [docs/eval-results.md](eval-results.md)):
@@ -43,36 +42,29 @@ against this data), and it cannot compute the scores, shares or shortfalls at al
 100,000-passenger cutoff and the 0-100 scale; the eval counts them strictly, while the app's
 grounding check accepts a number found in the conversation's tool output or the user's message.
 
-**By model.** `make eval-models` runs the same cases on other models and sets each result beside
-its public BenchLM agentic score ([docs/eval-models.md](eval-models.md)). Our agent passes
-24/24 on all four OpenAI models, including GPT-6 Luna, ranked 44th, at $0.04 for the run. The
-models alone, without tools, pass 1 to 4 of 24: the four OpenAI models and six open-weight models
-and Amazon Nova Pro on AWS Bedrock (GLM-5, Kimi K2.5, MiniMax M2.5, DeepSeek V3.2, Mistral
-Large 3, GPT-OSS 120B, Nova Pro). GPT-6.2 Sol alone passes 3/24 there and 2/24 in the main run
-above: the same prompt in two runs, a one-case difference within run-to-run variation. Given OpenAI's web search and code interpreter on the six data
-questions ([docs/eval-research.md](eval-research.md), USD 0.75 in all), Sol, Terra and Luna
-each pass 1 of 6. Claude and Gemini are listed but not run (model access and a Google key are
-pending).
-
-![Golden-set cases passed: our agent on four models against the same and other models alone, with and without web search](images/eval-models.svg)
-
-The models alone also quote figures with no source. Counting numbers in an answer that appear
-neither in our data nor in the question (lower is better), the agent quotes 0.5 to 0.8 per answer (mostly method constants); the
-open-weight models on Bedrock quote 2.8 to 23.8.
-
-![Unsupported numbers per answer: our agent against each model alone, OpenAI and AWS Bedrock](images/eval-unsupported.svg)
+**Other models (2026-12-07 version).** The 2026-12-07 version also ran the golden set on other
+models. Our agent passed 24/24 on each of four OpenAI models (GPT-6.2 Astra, GPT-6.2 Sol,
+GPT-6.1 Terra and GPT-6 Luna, ranked 44th on BenchLM's agentic surface, at $0.04 for the run).
+The same four models without tools passed 2 to 4 of 24. Seven models on AWS Bedrock without
+tools, six open-weight (GLM-5, Kimi K2.5, MiniMax M2.5, DeepSeek V3.2, Mistral Large 3, GPT-OSS
+120B) and Amazon Nova Pro, passed 1 to 3 of 24 and quoted 2.6 to 23.8 numbers per answer that
+appear neither in our data nor in the question (the agent: 0.5 to 0.8, mostly method constants).
+Given OpenAI's hosted web search and code interpreter on the six data questions (USD 0.75 in
+all), Sol, Terra and Luna each passed 1 of 6. That multi-model harness was removed from this
+version to keep the scope small; its results and code remain in the 2026-12-07 version
+(`4b1f05e`: `docs/eval-models.md`, `docs/eval-research.md`, `src/airport_agent/evals/models.py`).
 
 **What these numbers do and do not show.** They show what the tools add: with tools over the
-data, even a small model passes every case here, and a stronger model alone does not close the
+data, even a small model passed every case, and a stronger model alone did not close the
 gap. They are not a model benchmark.
 The 24 cases are a regression set: the prompt and the scorer were adjusted while reading
 answers to these same cases (every change is in the history with the answer that prompted it),
-each row is one run, and every agent row now passes, so the set no longer separates models. A
+each row is one run, and every agent row passed, so the set no longer separates models. A
 held-out set written after the prompt is frozen, and three runs per case, are the next step.
 The recorded runs were not repeated after the last prompt change (the near-tie rule, which
 changes only how ranking answers word a close result); the numbers are those runs, re-scored.
-`python -m airport_agent.evals.rescore` re-scores the saved answers offline (the four agent rows predate per-case saving; the main run above was re-scored), and CI fails if a
-scorer change would move a published number.
+`python -m airport_agent.evals.rescore` re-scores the saved answers offline (the main run above
+was re-scored), and CI fails if a scorer change would move a published number.
 
 ## Regression set
 

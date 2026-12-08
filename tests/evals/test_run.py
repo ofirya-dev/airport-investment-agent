@@ -245,26 +245,6 @@ def test_openai_baseline_records_errors() -> None:
     assert record.cost_usd is None
 
 
-def test_research_baseline_sends_hosted_tools_and_counts_their_use() -> None:
-    from airport_agent.evals.baseline import RESEARCH_TOOLS
-
-    class Searching(FakeResponses):
-        def create(self, **kwargs: Any) -> Any:
-            response = super().create(**kwargs)
-            kinds = ["web_search_call", "web_search_call", "code_interpreter_call", "message"]
-            response.output = [SimpleNamespace(type=k) for k in kinds]
-            return response
-
-    responses = Searching()
-    baseline = OpenAIBaseline(
-        SimpleNamespace(responses=responses), "m", tools=RESEARCH_TOOLS, max_tool_calls=3
-    )
-    record = baseline.answer("c", ["first", "second"])
-    assert (record.web_searches, record.code_sessions) == (4, 2)
-    assert responses.calls[0]["tools"] == RESEARCH_TOOLS
-    assert responses.calls[0]["max_tool_calls"] == 3
-
-
 def test_numbers_inside_tool_text_are_recorded() -> None:
     class TextAgent:
         def run(self, session_id: str, message: str) -> Iterator[object]:

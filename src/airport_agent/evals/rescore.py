@@ -25,10 +25,6 @@ from pathlib import Path
 from airport_agent.analytics.kpis import KpiTable
 from airport_agent.analytics.store import Store
 from airport_agent.evals.golden import Case, load_cases
-from airport_agent.evals.models import DEFAULT_JSON as MODELS_JSON
-from airport_agent.evals.models import DEFAULT_MD as MODELS_MD
-from airport_agent.evals.models import ModelsReport
-from airport_agent.evals.models import render_markdown as render_models
 from airport_agent.evals.run import (
     DEFAULT_JSON,
     DEFAULT_MD,
@@ -80,27 +76,6 @@ def rescore_report(
     return report.model_copy(update={"results": results, "summaries": summaries}), changes
 
 
-def rescore_models(report: ModelsReport, table: KpiTable) -> tuple[ModelsReport, list[str]]:
-    """Rows saved with their per-case results are re-scored; older rows are left as they are."""
-    rows, changes = [], []
-    for row in report.results:
-        if not row.results:
-            rows.append(row)
-            continue
-        results, row_changes = _rescore(row.results, table, f"{row.candidate.model}/{row.system}")
-        changes += row_changes
-        rows.append(
-            row.model_copy(
-                update={
-                    "results": results,
-                    "summary": summarise(row.system, results),
-                    "failed_cases": [r.case.id for r in results if not r.score.passed],
-                }
-            )
-        )
-    return report.model_copy(update={"results": rows}), changes
-
-
 def main(argv: Sequence[str] | None = None, table: KpiTable | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m airport_agent.evals.rescore", description=__doc__.splitlines()[0]
@@ -108,8 +83,6 @@ def main(argv: Sequence[str] | None = None, table: KpiTable | None = None) -> in
     parser.add_argument("--write", action="store_true", help="rewrite the reports")
     parser.add_argument("--results-json", type=Path, default=DEFAULT_JSON)
     parser.add_argument("--results-md", type=Path, default=DEFAULT_MD)
-    parser.add_argument("--models-json", type=Path, default=MODELS_JSON)
-    parser.add_argument("--models-md", type=Path, default=MODELS_MD)
     parser.add_argument(
         "--cases", type=Path, help="score against these case definitions (matched by id)"
     )
@@ -133,15 +106,6 @@ def main(argv: Sequence[str] | None = None, table: KpiTable | None = None) -> in
                 json.dumps(report.model_dump(mode="json"), indent=2), encoding="utf-8"
             )
             args.results_md.write_text(render_markdown(report), encoding="utf-8")
-    if args.models_json.exists():
-        models = ModelsReport.model_validate_json(args.models_json.read_text(encoding="utf-8"))
-        models, found = rescore_models(models, table)
-        changes += found
-        if args.write and found:
-            args.models_json.write_text(
-                json.dumps(models.model_dump(mode="json"), indent=2), encoding="utf-8"
-            )
-            args.models_md.write_text(render_models(models), encoding="utf-8")
     for line in changes:
         print(line)
     print(f"{len(changes)} verdict(s) change", file=sys.stderr)
