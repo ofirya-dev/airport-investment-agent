@@ -420,6 +420,12 @@ class PaybackScreenInput(BaseModel):
         description="Share of revenue kept after operating costs, 0-1; null = the airport's "
         "Form 127 margin before depreciation.",
     )
+    target_payback_years: float | None = Field(
+        None,
+        gt=0,
+        description="Payback period in years the user wants, from the user. With capex, returns "
+        "the added passengers a year needed to meet it. Never pick one yourself.",
+    )
 
 
 def _payback(args: PaybackScreenInput, ctx: ToolContext) -> PaybackScreen:
@@ -431,6 +437,7 @@ def _payback(args: PaybackScreenInput, ctx: ToolContext) -> PaybackScreen:
         added_annual_enplanements=args.added_annual_enplanements,
         revenue_per_enplanement=args.revenue_per_enplanement,
         operating_margin=args.operating_margin,
+        target_payback_years=args.target_payback_years,
     )
     if result is None:  # pragma: no cover - _require_known already checked
         raise ToolError(f"{code} is not in the data snapshot")
@@ -596,7 +603,9 @@ TOOLS: list[Tool[Any]] = [
             "operating margin from its FAA Form 127 filing (overridable). Undiscounted, with a "
             "+/-20% range. If capex or added passengers are missing it returns 'needs' and "
             "reference points: ask the user for them, never invent them. At an airport with a "
-            "sourced passenger or gate cap it returns no payback and the cap instead. Use for "
+            "sourced passenger or gate cap it returns no payback and the cap instead. Given capex "
+            "and the user's target payback years instead of added passengers, it returns the "
+            "added passengers a year required and their share of current traffic. Use for "
             "'most profitable', 'payback' or 'is it worth it' questions."
         ),
         input_model=PaybackScreenInput,

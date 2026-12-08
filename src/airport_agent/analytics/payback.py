@@ -14,6 +14,10 @@ enplanement together by +/-20%. When an input is missing the result names it and
 points from the data instead of a figure. At an airport with a sourced passenger or gate cap no
 payback is computed: whether the added passengers would be allowed is not known, so the result
 states the cap instead.
+
+Given a target payback period instead of a traffic figure, the screen runs the same formula
+backwards: the added enplanements a year the project would need to carry to pay back in that
+period, and their share of the airport's current traffic. A requirement, not a forecast.
 """
 
 from __future__ import annotations
@@ -79,6 +83,13 @@ class PaybackScreen(BaseModel):
     # With capex but no traffic input: the payback if the project carried last year's passenger
     # growth again each year. A scenario from the data, not a forecast; the user's figure wins.
     scenarios: list[Scenario] = []
+    # With capex and the user's target payback period: the added enplanements a year needed to
+    # meet it (capex / (target x revenue per enplanement x margin)). Range on revenue per
+    # enplanement only (+/-20%), as (low, high); share is of T12M enplanements.
+    target_payback_years: float | None = None
+    required_added_annual_enplanements: int | None = None
+    required_range: tuple[int, int] | None = None
+    required_share_of_t12m: float | None = None
     # Sourced passenger or gate caps; when present no payback is computed (see module docstring).
     not_computed_because: list[str] = []
     assumptions: list[str] = ASSUMPTIONS
@@ -119,8 +130,11 @@ def payback_screen(
     added_annual_enplanements: int | None = None,
     revenue_per_enplanement: float | None = None,
     operating_margin: float | None = None,
+    target_payback_years: float | None = None,
 ) -> PaybackScreen | None:
     """Simple payback for one airport, or None if the airport is not in the snapshot."""
+    if target_payback_years is not None and target_payback_years <= 0:
+        raise ValueError("target_payback_years must be greater than 0")
     kpis = table.get(airport)
     if kpis is None:
         return None
@@ -175,6 +189,25 @@ def payback_screen(
             span = (round(fast, 1), round(slow, 1))
         cash = round(cash, 0)
 
+    required = required_range = share = None
+    if (
+        not caps
+        and capex_usd is not None
+        and target_payback_years is not None
+        and rpe is not None
+        and margin is not None
+        and rpe * margin > 0
+    ):
+        need = capex_usd / (target_payback_years * rpe * margin)
+        required = round(need)
+        required_range = (
+            round(need / (1 + SENSITIVITY)),
+            round(need / (1 - SENSITIVITY)),
+        )
+        share = round(need / kpis.passengers_t12m, 3) if kpis.passengers_t12m else None
+        if added_annual_enplanements is None:  # the figure is computed, so not asked for
+            needs = [n for n in needs if not n.startswith("added_annual_enplanements")]
+
     growth = (
         kpis.passengers_t12m - kpis.passengers_prior_t12m
         if kpis.passengers_prior_t12m is not None
@@ -215,6 +248,10 @@ def payback_screen(
         needs=needs,
         scenarios=scenarios,
         not_computed_because=caps,
+        target_payback_years=target_payback_years,
+        required_added_annual_enplanements=required,
+        required_range=required_range,
+        required_share_of_t12m=share,
         reference=ReferencePoints(
             enplanements_t12m=kpis.passengers_t12m,
             passenger_growth_t12m=growth,

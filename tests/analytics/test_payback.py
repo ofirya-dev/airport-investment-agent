@@ -91,3 +91,79 @@ def test_no_payback_where_a_sourced_cap_may_forbid_the_added_passengers(
 def test_an_uncapped_airport_keeps_its_payback() -> None:
     r = payback_screen("BOS", REAL, capex_usd=5e8, added_annual_enplanements=500_000)
     assert r is not None and r.not_computed_because == [] and r.payback_years is not None
+
+
+def test_target_payback_round_trips_to_the_required_passengers() -> None:
+    r = payback_screen("PVD", REAL, capex_usd=200e6, target_payback_years=20)
+    assert r is not None and r.required_added_annual_enplanements is not None
+    assert r.needs == []  # the traffic figure is the output, so it is not asked for
+    back = payback_screen(
+        "PVD", REAL, capex_usd=200e6, added_annual_enplanements=r.required_added_annual_enplanements
+    )
+    assert back is not None and back.payback_years == pytest.approx(20, abs=0.05)
+    low, high = r.required_range or (0, 0)
+    required = r.required_added_annual_enplanements
+    assert low == pytest.approx(required / (1 + SENSITIVITY), abs=1)
+    assert high == pytest.approx(required / (1 - SENSITIVITY), abs=1)
+
+
+def test_same_capex_and_target_ask_far_more_of_a_small_airport() -> None:
+    bos, pwm = (
+        payback_screen(c, REAL, capex_usd=200e6, target_payback_years=20) for c in ("BOS", "PWM")
+    )
+    assert bos is not None and pwm is not None
+    for r in (bos, pwm):
+        assert r.required_added_annual_enplanements is not None
+        assert r.revenue_per_enplanement is not None and r.operating_margin is not None
+        assert r.required_added_annual_enplanements == pytest.approx(
+            200e6 / (20 * r.revenue_per_enplanement * r.operating_margin), rel=1e-2
+        )
+        assert r.required_share_of_t12m == pytest.approx(
+            r.required_added_annual_enplanements / r.reference.enplanements_t12m, abs=1e-3
+        )
+    assert bos.required_share_of_t12m is not None and pwm.required_share_of_t12m is not None
+    assert bos.required_share_of_t12m < 0.05 < 0.5 < pwm.required_share_of_t12m
+
+
+@pytest.mark.parametrize(
+    ("airport", "margin", "why"),
+    [("SNA", None, "cap"), ("BGR", None, "thin margin"), ("BGR", 0.4, "user margin")],
+)
+def test_target_refuses_where_the_payback_does(
+    airport: str, margin: float | None, why: str
+) -> None:
+    r = payback_screen(
+        airport, REAL, capex_usd=200e6, target_payback_years=20, operating_margin=margin
+    )
+    assert r is not None and r.target_payback_years == 20
+    if why == "user margin":  # the user's margin unlocks the figure at a break-even airport
+        assert r.required_added_annual_enplanements is not None
+        return
+    assert r.required_added_annual_enplanements is None and r.required_range is None
+    assert r.required_share_of_t12m is None
+    assert any(n.startswith("added_annual_enplanements") for n in r.needs)
+    if why == "cap":
+        assert r.not_computed_because[0].startswith("passenger cap")
+    else:
+        assert any(n.startswith("operating_margin: the filed margin") for n in r.needs)
+
+
+def test_no_target_leaves_the_screen_as_it_was() -> None:
+    with_target = payback_screen(
+        "BOS", REAL, capex_usd=5e8, added_annual_enplanements=500_000, target_payback_years=20
+    )
+    without = payback_screen("BOS", REAL, capex_usd=5e8, added_annual_enplanements=500_000)
+    assert with_target is not None and without is not None
+    new = {
+        "target_payback_years",
+        "required_added_annual_enplanements",
+        "required_range",
+        "required_share_of_t12m",
+    }
+    assert all(getattr(without, f) is None for f in new)
+    assert with_target.model_dump(exclude=new) == without.model_dump(exclude=new)
+
+
+def test_target_must_be_positive() -> None:
+    with pytest.raises(ValueError, match="greater than 0"):
+        payback_screen("BOS", REAL, capex_usd=200e6, target_payback_years=0)

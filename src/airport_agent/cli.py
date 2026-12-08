@@ -32,6 +32,7 @@ from airport_agent.analytics.geography import (
 )
 from airport_agent.analytics.kpis import KpiTable
 from airport_agent.analytics.long_haul import DEFAULT_THRESHOLD_MI, LongHaulShare, long_haul_share
+from airport_agent.analytics.payback import PaybackScreen, payback_screen
 from airport_agent.analytics.scoring import Ranking, Weights, rank_airports
 from airport_agent.analytics.store import Store
 from airport_agent.analytics.unmet_demand import (
@@ -225,6 +226,22 @@ def render_unmet(r: UnmetDemand) -> str:
     return "\n".join(lines)
 
 
+def render_payback(r: PaybackScreen) -> str:
+    lines = [f"Payback screen for {r.airport} {r.name}"]
+    if r.payback_years is not None:
+        lines.append(f"  Payback {r.payback_years} years (range {r.payback_years_range})")
+    if r.required_added_annual_enplanements is not None:
+        lines.append(
+            f"  Needs {r.required_added_annual_enplanements:,} added passengers a year "
+            f"({_pct(r.required_share_of_t12m)} of current traffic; range {r.required_range}) "
+            f"to pay back in {r.target_payback_years} years"
+        )
+    lines += [f"  Not computed: {x}" for x in r.not_computed_because]
+    lines += [f"  Needs input: {x}" for x in r.needs]
+    lines += [f"Assumption: {x}" for x in r.assumptions]
+    return "\n".join(lines)
+
+
 def render_resolution(r: Resolution) -> str:
     lines = [f'"{r.query}": {r.note}']
     lines += [
@@ -274,6 +291,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     unmet.add_argument("airport")
     unmet.add_argument("--target-load-factor", type=float, default=DEFAULT_TARGET_LOAD_FACTOR)
+
+    payback = sub.add_parser("payback", help="simple payback, or passengers needed for a target")
+    payback.add_argument("airport")
+    payback.add_argument("--capex", type=float)
+    payback.add_argument("--added", type=int)
+    payback.add_argument("--target-payback-years", type=float)
 
     resolve = sub.add_parser("resolve", help="find airports by name, city or code")
     resolve.add_argument("query")
@@ -355,6 +378,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "unmet-demand":
         result = unmet_demand(args.airport, table, args.target_load_factor)
         return _emit(result, render_unmet, as_json)
+    if args.command == "payback":
+        result_p = payback_screen(
+            args.airport,
+            table,
+            args.capex,
+            args.added,
+            target_payback_years=args.target_payback_years,
+        )
+        return _emit(result_p, render_payback, as_json)
     if args.command == "resolve":
         return _emit(resolve_airport(args.query, table), render_resolution, as_json)
 

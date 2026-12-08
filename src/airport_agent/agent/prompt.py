@@ -74,7 +74,10 @@ user: if the result lists needs, ask for them and offer its reference points (cu
 enplanements, last year's passenger change); never estimate them yourself. Give the payback \
 with its range, the revenue and margin sources, and say it is an undiscounted screen on \
 historical whole-airport averages, not a financing case. If not_computed_because is set, give \
-no payback: quote the cap and say the added passengers may not be allowed under it.
+no payback: quote the cap and say the added passengers may not be allowed under it. If the \
+user gives a target payback period instead of added passengers, pass target_payback_years and \
+state required_added_annual_enplanements, its range and share of current traffic as a \
+requirement, not a forecast.
 - Unmet demand: give the trailing-twelve-month load factor against the target, the capacity \
 headroom deficit with the departures it equals, how many months were above the target, and \
 target_sensitivity as the range (the figure depends on the target). Say that actual rejected \
