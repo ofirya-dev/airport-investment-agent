@@ -15,6 +15,13 @@ repository): `uv run airport-agent brief`.
 [evaluation](docs/evaluation.md) · [data and privacy](docs/data.md) ·
 [decisions (ADRs)](docs/decisions/)
 
+**Core and extras.** The core is what the brief asks for: a data snapshot, deterministic
+analytics, eight typed tools, a short agent loop, and the web chat and CLI on top. The rest is
+optional, off unless you run or configure it, and not needed to review the core: the MCP server
+(`make mcp`), DynamoDB threads (`THREADS_TABLE`; SQLite by default), spoken answers (ElevenLabs
+keys), the eval harness (`make eval*`), the hosted demo and the ECS design in `deploy/` (not
+deployed).
+
 ## The brief's four questions
 
 | Brief question | Answer (T-100 to 2026-08, On-Time to 2026-09) |
@@ -50,11 +57,9 @@ a warning appears if the answer contains a number no tool returned.
 | Chat interface, voice as a bonus | Web chat; speech-to-text and read-aloud |
 | Short design document | [docs/design.md](docs/design.md): [scoring](docs/design.md#2-scoring-methodology), [trade-offs](docs/design.md#3-key-trade-offs), [where AI is used](docs/design.md#4-where-ai-is-used-and-where-it-is-not) |
 
-**Time and scope.** Built over about ten hours (6-7 December 2026) with an AI coding assistant
-(see [How this was built](#how-this-was-built)). The core (analytics, tools, agent loop, chat,
-CLI) worked about four hours in. Added after that, each optional at run time and each with its
-reason in an ADR: evaluation harness, MCP server, saved threads, live FAA status, voice, hosted
-demo. Not built: a demand forecast, airport finances, slot and curfew rules as data, user
+**Time.** Built over about ten hours (6-7 December 2026) with an AI coding assistant (see
+[How this was built](#how-this-was-built)); the core worked about four hours in, and each extra
+has its reason in an ADR. Not built: a demand forecast, airport finances, slot and curfew rules as data, user
 accounts, RAG over documents ([What I'd do next](docs/design-details.md#j-what-id-do-next)).
 
 ## How it works
