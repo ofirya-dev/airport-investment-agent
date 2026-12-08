@@ -1,0 +1,54 @@
+"""Payback screen: the investor's inputs, the airport's filed revenue base, nothing invented."""
+
+import pytest
+
+from airport_agent.analytics.kpis import KpiTable
+from airport_agent.analytics.payback import SENSITIVITY, payback_screen
+from airport_agent.analytics.store import Store
+from airport_agent.evals.golden import REPO_ROOT
+
+REAL = KpiTable(Store(REPO_ROOT / "data" / "snapshot"))
+
+
+def test_missing_inputs_are_asked_for_not_estimated() -> None:
+    r = payback_screen("PWM", REAL)
+    assert r is not None
+    assert r.payback_years is None and r.annual_operating_cash_usd is None
+    assert [n.split(":")[0] for n in r.needs] == ["capex_usd", "added_annual_enplanements"]
+    # The data still offers its revenue base and reference points to ask about.
+    assert r.revenue_per_enplanement == pytest.approx(27.03)
+    assert r.reference.enplanements_t12m > 1_000_000
+
+
+def test_payback_from_filed_revenue_and_margin() -> None:
+    r = payback_screen("BOS", REAL, capex_usd=1.5e9, added_annual_enplanements=1_500_000)
+    assert r is not None and r.needs == []
+    assert r.revenue_per_enplanement is not None and r.operating_margin is not None
+    assert r.annual_operating_cash_usd is not None and r.payback_years is not None
+    # BOS FY2025 Form 127: $1,062,670,431 revenue, $520,417,507 operating cost before depreciation.
+    assert r.operating_margin == pytest.approx(1 - 520_417_507 / 1_062_670_431, abs=1e-3)
+    assert r.annual_operating_cash_usd == pytest.approx(
+        1_500_000 * r.revenue_per_enplanement * r.operating_margin, rel=1e-3
+    )
+    assert r.payback_years == pytest.approx(1.5e9 / r.annual_operating_cash_usd, abs=0.05)
+    fast, slow = r.payback_years_range or (0, 0)
+    assert fast == pytest.approx(r.payback_years / (1 + SENSITIVITY) ** 2, abs=0.15)
+    assert slow == pytest.approx(r.payback_years / (1 - SENSITIVITY) ** 2, abs=0.15)
+
+
+def test_user_overrides_win_and_are_labelled() -> None:
+    r = payback_screen(
+        "PWM",
+        REAL,
+        capex_usd=100e6,
+        added_annual_enplanements=200_000,
+        revenue_per_enplanement=40.0,
+        operating_margin=0.5,
+    )
+    assert r is not None
+    assert (r.revenue_source, r.margin_source) == ("user", "user")
+    assert r.payback_years == pytest.approx(100e6 / (200_000 * 40.0 * 0.5), abs=0.05)
+
+
+def test_unknown_airport() -> None:
+    assert payback_screen("ZZZ", REAL) is None

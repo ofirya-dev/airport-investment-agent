@@ -48,7 +48,7 @@ docker run --rm -p 8000:8000 --env-file .env airport-agent
 
 ## 4. MCP
 
-`make mcp` serves the same eight tools to any MCP client over stdio. It runs on
+`make mcp` serves the same nine tools to any MCP client over stdio. It runs on
 your machine from this clone, needs no API key (the client's own model does the reasoning) and
 opens no network port. To use it from an MCP client such as Claude Desktop, add to its config:
 

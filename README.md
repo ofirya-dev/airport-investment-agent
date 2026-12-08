@@ -17,7 +17,7 @@ repository): `uv run airport-agent brief`.
 [decisions (ADRs)](docs/decisions/)
 
 **Core and extras.** The core is what the brief asks for: a data snapshot, deterministic
-analytics, eight typed tools, a short agent loop, and the web chat and CLI on top. The rest is
+analytics, nine typed tools, a short agent loop, and the web chat and CLI on top. The rest is
 optional, off unless you run or configure it, and not needed to review the core: the MCP server
 (`make mcp`), DynamoDB threads (`THREADS_TABLE`; SQLite by default), spoken answers (ElevenLabs
 keys), the eval harness (`make eval*`), the hosted demo and the ECS design in `deploy/` (not
@@ -49,6 +49,7 @@ a warning appears if the answer contains a number no tool returned.
 
 | The brief asks for | Where it is |
 |---|---|
+| The goal: find the most profitable airports | Revenue per enplanement from FAA filings beside the score; `payback_screen` turns the investor's capex and added passengers into a payback range; costs and traffic are asked for, never invented |
 | Answers to the four example questions | The table above; [worked answers](docs/design-details.md#c-the-briefs-four-questions-worked); `uv run airport-agent brief`; the chat |
 | Public APIs for aviation data | BTS T-100 and DOT airfares (Socrata APIs), FAA NAS Status (live); [sources](docs/data.md#sources-and-freshness) |
 | Rank or compare by defined KPIs | Expansion score, congestion index, long-haul share, unmet demand ([design §2](docs/design.md#2-scoring-methodology)) |
@@ -75,7 +76,7 @@ flowchart LR
     subgraph App["Python service (one container)"]
         API[FastAPI<br/>access codes, rate limits, SSE]
         LOOP[Agent loop<br/>grounding check, trace]
-        TOOLS[8 typed tools]
+        TOOLS[9 typed tools]
         MCPS[MCP server, stdio]
         AN[Analytics<br/>DuckDB + Python, deterministic]
     end

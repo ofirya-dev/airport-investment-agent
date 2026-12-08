@@ -30,6 +30,7 @@ EXPECTED_TOOLS = [
     "compare_congestion",
     "long_haul_share",
     "unmet_demand",
+    "payback_screen",
     "live_airport_status",
 ]
 
@@ -66,7 +67,7 @@ def _objects(node: Any) -> list[dict[str, Any]]:
     return found
 
 
-def test_registry_exposes_the_eight_contract_tools(registry: ToolRegistry) -> None:
+def test_registry_exposes_the_nine_contract_tools(registry: ToolRegistry) -> None:
     assert [t.name for t in registry.tools()] == EXPECTED_TOOLS
     assert all(len(t.description) > 80 for t in registry.tools())
 
@@ -237,3 +238,9 @@ def test_model_text_is_compact_and_rounded(registry: ToolRegistry) -> None:
     assert all(round(v, 4) == v for v in values)
     error = registry.call("airport_profile", "{}").model_text()
     assert json.loads(error)["ok"] is False
+
+
+def test_payback_asks_for_what_the_data_cannot_supply(registry: ToolRegistry) -> None:
+    out = _call(registry, "payback_screen", airport="BOS")
+    assert out["payback_years"] is None
+    assert any(n.startswith("capex_usd") for n in out["needs"])

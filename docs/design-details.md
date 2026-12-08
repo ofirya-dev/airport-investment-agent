@@ -20,7 +20,7 @@ flowchart LR
     Ingestion --> SNAP[("data/snapshot<br/>Parquet + manifest.json")]
     SNAP --> AN["Analytics (DuckDB SQL + Python)<br/>KPIs, score, congestion,<br/>long-haul, unmet demand"]
     AN --> CLI[CLI: airport-agent]
-    AN --> TOOLS["Tool registry<br/>8 typed tools"]
+    AN --> TOOLS["Tool registry<br/>9 typed tools"]
     FAA[FAA NAS Status API<br/>live, shown not scored] --> TOOLS
     TOOLS --> LOOP["Agent loop<br/>OpenAI tool calling<br/>+ grounding check + trace"]
     TOOLS --> MCP[MCP server, stdio]
@@ -75,7 +75,7 @@ flowchart LR
     U[Browser<br/>React chat] -->|HTTPS, X-Access-Code| LB[Lightsail container service<br/>public HTTPS endpoint]
     subgraph C["Container (one, image from ECR)"]
         API["FastAPI + uvicorn<br/>guard: access codes, rate limits<br/>SSE chat, threads, voice"]
-        AG[Agent loop + 8 tools]
+        AG[Agent loop + 9 tools]
         SNAP[("Parquet snapshot<br/>baked into the image")]
         API --> AG --> SNAP
     end

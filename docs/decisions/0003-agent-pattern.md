@@ -21,6 +21,7 @@ region, compare congestion, long-haul share, unmet demand, airport profile.
 Tool calling with eight tools: `resolve_airports`, `list_region_airports`, `airport_profile`,
 `rank_airports`, `compare_congestion`, `long_haul_share`, `unmet_demand`,
 `live_airport_status`. Tool inputs use strict JSON schemas generated from Pydantic models.
+A ninth, `payback_screen`, was added on 2026-12-08 (v2) for the profitability question.
 
 ## Consequences
 

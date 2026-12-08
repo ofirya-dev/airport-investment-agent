@@ -26,7 +26,7 @@ flowchart LR
     subgraph App["Python service (one container)"]
         API[FastAPI<br/>access codes, rate limits, SSE]
         LOOP[Agent loop<br/>grounding check, trace]
-        TOOLS[8 typed tools]
+        TOOLS[9 typed tools]
         MCPS[MCP server, stdio]
         AN[Analytics<br/>DuckDB + Python, deterministic]
     end
@@ -44,7 +44,7 @@ flowchart LR
 - **Snapshot and analytics.** A batch job writes five public sources to Parquet with a
   provenance manifest, committed so the app, tests and evals run offline on the same numbers.
   The analytics are pure functions over it; `uv run airport-agent brief` needs no key.
-- **Tools:** eight wrappers with strict input schemas; results carry period, method and caveats.
+- **Tools:** nine wrappers with strict input schemas; results carry period, method and caveats.
 - **Agent loop** (`agent/core.py`, 261 lines): send prompt, history and tool schemas, run the
   requested tools, repeat; the last step forbids tools so the model must answer. Every turn is
   traced.
@@ -72,7 +72,11 @@ Growth and utilisation lead because they measure demand against capacity directl
 airfield weigh least because they are weaker proxies. Beside the score, not in it, each airport
 shows its operating revenue per enplanement from its FAA Form 127 filing (FY2025, 221 of 228
 universe airports): the historical revenue base, a whole-airport average. No project cost or
-terminal revenue is in the data, so neither the score nor this figure estimates return.
+terminal revenue is in the data, so neither the score nor this figure estimates return. For
+"most profitable", `payback_screen` gives a simple payback from the investor's own capex and
+added passengers, with the airport's filed revenue per enplanement and operating margin before
+depreciation (overridable): undiscounted, with a ±20% range. Missing inputs are asked for, never
+estimated.
 
 **Uncertainty and feasibility,** in brief (full rules and New England figures in
 [design-details B2](design-details.md#b2-score-details-missing-data-robustness-feasibility)):
@@ -103,7 +107,7 @@ away, and it moves a lot with the target (SFO: 67,382 seats at 85%, 850,127 at 8
 |---|---|---|---|---|
 | National percentiles, fixed stated weights | Min-max within the question; hub-class peers; fitted weights | Same meaning in every question; no outcome data to fit weights | A small fast grower can outrank a large hub; weights are judgement, not back-tested | Data on past expansions; investors who compare within a hub class |
 | Own short loop on the OpenAI Responses API | LangChain (model and tool abstractions); LangGraph (checkpointed state graph); OpenAI Agents SDK | State is a message list; every step is visible in one file | We maintain loop, persistence and tracing; a crash mid-turn loses the turn; one provider (a second is another `LLMClient` adapter) | Flows that must resume after a crash or wait for human approval |
-| Eight typed tools, called in-process, also served over MCP (stdio) | Agent running the CLI in a shell; text-to-SQL | Typed arguments, output with caveats, no shell to sandbox | Only what the tools cover; schemas cost tokens per call; MCP is local, no auth | A sandboxed coding agent (a CLI costs no schema tokens); many ad-hoc questions: read-only SQL, labelled exploratory |
+| Nine typed tools, called in-process, also served over MCP (stdio) | Agent running the CLI in a shell; text-to-SQL | Typed arguments, output with caveats, no shell to sandbox | Only what the tools cover; schemas cost tokens per call; MCP is local, no auth | A sandboxed coding agent (a CLI costs no schema tokens); many ad-hoc questions: read-only SQL, labelled exploratory |
 | No RAG | Embed documents and retrieve | The questions are about structured statistics | Cannot say whether an expansion is funded | Master plans and FAA capital programmes as a source: one more tool, with citations |
 | Committed snapshot of free public data | Public APIs per question; OAG or Cirium | Reproducible, fast, offline tests; free and citable | As old as the last refresh; no forward schedules | Daily data: a scheduled warehouse job; a client licence for forward capacity |
 | One process | Several instances | Simple to run and reason about | Rate limits, busy lock and session cache are per process | Real users: move those to shared state first |
@@ -171,7 +175,7 @@ Detail: [evaluation.md](evaluation.md).
 | Question | Short answer | Detail |
 |---|---|---|
 | MCP or a CLI as the agents' interface? | Both, over one tool registry: MCP for agents, the CLI for people and scripts; the in-app agent calls the tools in process. | [ADR 0009](decisions/0009-tool-exposure.md) |
-| LangChain or LangGraph? | Neither: a 261-line loop is enough for one model, eight tools and short turns. LangGraph once a flow must branch, wait for a human or resume after a crash; LangChain's main gain here, a second provider, is one adapter. | [ADR 0002](decisions/0002-llm-provider-and-orchestration.md), section 3 |
+| LangChain or LangGraph? | Neither: a 261-line loop is enough for one model, nine tools and short turns. LangGraph once a flow must branch, wait for a human or resume after a crash; LangChain's main gain here, a second provider, is one adapter. | [ADR 0002](decisions/0002-llm-provider-and-orchestration.md), section 3 |
 | RAG? | Not for numbers, which come from SQL. RAG would be one more tool over documents (master plans). | [design-details F](design-details.md#f-if-rag-were-added-not-built) |
 | Many services and agents on shared models? | Tokens and spend are scarce: an AI gateway with per-team quotas, queues for batch work, deploys gated on evals. | [design-details G](design-details.md#g-scaling-out-not-built) |
 | Which AI engineering practices are used? | Strict tool schemas, a grounding check, deterministic evals against a no-tools baseline, per-turn traces, a cacheable prompt, context trimming. | Section 4, [design-details A](design-details.md#a-data-flow-and-runtime) |

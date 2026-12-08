@@ -39,6 +39,8 @@ MONEY_COLUMNS = {
     "non_aeronautical_revenue_usd": "Total Non-Aeronautical Revenue",
     "passenger_airline_revenue_usd": "Total Passenger Airline Aeronautical Revenue",
     "operating_expenses_usd": "Total Operating Expenses",
+    # Before depreciation: the cash operating cost, the basis for a payback on new capex.
+    "operating_expenses_before_depreciation_usd": "Subtotal - Operating Expenses",
 }
 COLUMNS = (
     "airport",
@@ -137,7 +139,8 @@ def load(con: duckdb.DuckDBPyConnection, raw_dir: Path) -> SourceInfo:
             fiscal_year INTEGER, fiscal_year_end DATE, date_filed DATE,
             operating_revenue_usd BIGINT, aeronautical_revenue_usd BIGINT,
             non_aeronautical_revenue_usd BIGINT, passenger_airline_revenue_usd BIGINT,
-            operating_expenses_usd BIGINT, enplanements BIGINT,
+            operating_expenses_usd BIGINT, operating_expenses_before_depreciation_usd BIGINT,
+            enplanements BIGINT,
             revenue_per_enplanement DOUBLE, airline_cost_per_enplanement DOUBLE
         )
         """

@@ -62,6 +62,11 @@ it is a whole-airport average, not a terminal's revenue or a payback (revenue_no
 it points the other way from the demand evidence. These are screening categories, not measured \
 bottlenecks. When an airport is provisional or listed in missing_data_overlap, say its score \
 rests on incomplete data and give its missing-data bounds (not a confidence interval).
+- For profitability ("most profitable", "payback", "is it worth it"), use payback_screen. Capex \
+and added passengers come only from the user: if the result lists needs, ask for them and offer \
+its reference points (current enplanements, last year's passenger change); never estimate them \
+yourself. Give the payback with its range, the revenue and margin sources, and say it is an \
+undiscounted screen on historical whole-airport averages, not a financing case.
 - For unmet demand, give the trailing-twelve-month load factor against the target, the capacity \
 headroom deficit with the departures it equals, and how many months were above the target. Say \
 that actual rejected demand is not observable: the deficit measures how full flights ran against \

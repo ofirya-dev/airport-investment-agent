@@ -1,4 +1,4 @@
-"""The eight tools the agent can call, each a thin, typed wrapper over the deterministic analytics.
+"""The nine tools the agent can call, each a thin, typed wrapper over the deterministic analytics.
 
 Descriptions are written for the model: when to use the tool, what it returns and what the
 numbers mean. Outputs carry the data period, assumptions and caveats from the analytics, and are
@@ -21,6 +21,7 @@ from airport_agent.analytics.geography import (
 )
 from airport_agent.analytics.kpis import UNIVERSE_MIN_PASSENGERS, KpiTable
 from airport_agent.analytics.long_haul import DEFAULT_THRESHOLD_MI, LongHaulShare, long_haul_share
+from airport_agent.analytics.payback import PaybackScreen, payback_screen
 from airport_agent.analytics.scoring import (
     AirportScore,
     Excluded,
@@ -395,6 +396,47 @@ def _unmet(args: UnmetDemandInput, ctx: ToolContext) -> UnmetDemand:
     return result
 
 
+# --- payback_screen ---------------------------------------------------------------------------
+
+
+class PaybackScreenInput(BaseModel):
+    airport: AirportCode
+    capex_usd: float | None = Field(
+        None, gt=0, description="Project capital cost in USD, from the user. Never estimate it."
+    )
+    added_annual_enplanements: int | None = Field(
+        None,
+        gt=0,
+        description="Extra passengers a year the project would carry, from the user. Never "
+        "estimate it; the result gives reference points from the data to ask about.",
+    )
+    revenue_per_enplanement: float | None = Field(
+        None, gt=0, description="USD; null = the airport's FAA Form 127 figure."
+    )
+    operating_margin: float | None = Field(
+        None,
+        gt=0,
+        le=1,
+        description="Share of revenue kept after operating costs, 0-1; null = the airport's "
+        "Form 127 margin before depreciation.",
+    )
+
+
+def _payback(args: PaybackScreenInput, ctx: ToolContext) -> PaybackScreen:
+    code = _require_known(args.airport, ctx.table)
+    result = payback_screen(
+        code,
+        ctx.table,
+        capex_usd=args.capex_usd,
+        added_annual_enplanements=args.added_annual_enplanements,
+        revenue_per_enplanement=args.revenue_per_enplanement,
+        operating_margin=args.operating_margin,
+    )
+    if result is None:  # pragma: no cover - _require_known already checked
+        raise ToolError(f"{code} is not in the data snapshot")
+    return result
+
+
 # --- live_airport_status ----------------------------------------------------------------------
 
 
@@ -541,6 +583,19 @@ TOOLS: list[Tool[Any]] = [
         ),
         input_model=UnmetDemandInput,
         handler=_unmet,
+    ),
+    Tool(
+        name="payback_screen",
+        description=(
+            "Simple payback of a terminal investment at one airport from the user's own capex "
+            "and added passengers a year, with the airport's revenue per enplanement and "
+            "operating margin from its FAA Form 127 filing (overridable). Undiscounted, with a "
+            "+/-20% range. If capex or added passengers are missing it returns 'needs' and "
+            "reference points: ask the user for them, never invent them. Use for 'most "
+            "profitable', 'payback' or 'is it worth it' questions."
+        ),
+        input_model=PaybackScreenInput,
+        handler=_payback,
     ),
     Tool(
         name="live_airport_status",
