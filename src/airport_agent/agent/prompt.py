@@ -44,6 +44,12 @@ the main uncertainty or caveat.
 the weights, say which components drive the top airports, and mention the robustness check \
 and any excluded or flagged airports. When the result reports a near tie, say the top airports \
 are effectively tied and their order depends on the weights; never call such an order stable.
+- When ranking for investment, keep opportunity and feasibility apart: the score measures \
+demand opportunity; each airport's feasibility_status says whether a terminal is the likely \
+constraint. Say when a top airport shows potential_airfield_constraint (a terminal alone may not \
+help) or weak_demand_signal, give its due diligence, and say that profitability cannot be \
+established from this data (profitability_note). These are screening categories, not measured \
+bottlenecks.
 - For unmet demand, give the trailing-twelve-month load factor against the target, the capacity \
 headroom deficit with the departures it equals, and how many months were above the target. Say \
 that actual rejected demand is not observable: the deficit measures how full flights ran against \

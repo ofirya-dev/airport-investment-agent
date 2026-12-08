@@ -65,6 +65,12 @@ def render_ranking(r: Ranking) -> str:
     for s in r.scores:
         for flag in s.flags:
             lines.append(f"Note {s.airport}: {flag}")
+    lines.append("Feasibility screen (beside the score, not part of it):")
+    for s in r.scores:
+        if s.feasibility_status is not None:
+            lines.append(f"  {s.airport:<4} {s.feasibility_status.value}")
+    lines.append(f"  {r.feasibility_method}")
+    lines.append(f"  {r.profitability_note}")
     if r.excluded:
         shown = ", ".join(f"{e.airport} ({e.reason})" for e in r.excluded[:5])
         more = f" and {len(r.excluded) - 5} more" if len(r.excluded) > 5 else ""

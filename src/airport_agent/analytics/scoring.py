@@ -12,6 +12,15 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field, model_validator
 
+from airport_agent.analytics.feasibility import (
+    LOW_PAX_PER_DEPARTURE,
+    PROFITABILITY_NOTE,
+    FeasibilityStatus,
+    assess,
+)
+from airport_agent.analytics.feasibility import (
+    METHOD as FEASIBILITY_METHOD,
+)
 from airport_agent.analytics.kpis import UNIVERSE_MIN_PASSENGERS, AirportKpis, KpiTable
 
 # component -> (KPI field, why it matters for terminal investment)
@@ -24,7 +33,6 @@ COMPONENTS: dict[str, tuple[str, str]] = {
 }
 NEUTRAL_PERCENTILE = 0.5  # used, and flagged, when a KPI is unavailable for an airport
 SENSITIVITY_STEP = 0.10
-LOW_PAX_PER_DEPARTURE = 30.0
 
 
 class Weights(BaseModel):
@@ -68,6 +76,11 @@ class AirportScore(BaseModel):
     score: float
     components: list[Component]
     flags: list[str]
+    # Feasibility screen beside the score (it does not change the score or the order).
+    feasibility_status: FeasibilityStatus | None = None
+    constraint_signals: list[str] = []  # e.g. 'airfield taxi_out_min p91 elevated'
+    investment_implication: str | None = None
+    required_due_diligence: list[str] = []
 
 
 class Excluded(BaseModel):
@@ -95,6 +108,8 @@ class Ranking(BaseModel):
     period: str
     method: str
     assumptions: list[str]
+    feasibility_method: str = FEASIBILITY_METHOD
+    profitability_note: str = PROFITABILITY_NOTE
 
 
 def _score(
@@ -192,6 +207,7 @@ def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None 
         else:
             candidates.append(kpis)
 
+    feasibility = {k.airport: assess(k, table) for k in candidates}
     scored = []
     for kpis in candidates:
         score, components = _score(kpis, table, normalised)
@@ -209,6 +225,10 @@ def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None 
                 score=score,
                 components=components,
                 flags=_flags(kpis, components),
+                feasibility_status=feasibility[kpis.airport].status,
+                constraint_signals=[x.summary() for x in feasibility[kpis.airport].signals],
+                investment_implication=feasibility[kpis.airport].implication,
+                required_due_diligence=feasibility[kpis.airport].due_diligence,
             )
             for i, (score, kpis, components) in enumerate(scored, start=1)
         ],

@@ -300,6 +300,8 @@ class RankAirportsOutput(BaseModel):
     period: str
     method: str
     assumptions: list[str]
+    feasibility_method: str
+    profitability_note: str
 
 
 def _rank(args: RankAirportsInput, ctx: ToolContext) -> RankAirportsOutput:
@@ -322,6 +324,8 @@ def _rank(args: RankAirportsInput, ctx: ToolContext) -> RankAirportsOutput:
         period=ranking.period,
         method=ranking.method,
         assumptions=ranking.assumptions,
+        feasibility_method=ranking.feasibility_method,
+        profitability_note=ranking.profitability_note,
     )
 
 
@@ -482,7 +486,11 @@ TOOLS: list[Tool[Any]] = [
             "airport score with each component's value, percentile and points, the weights, a "
             "robustness check (do the top 3 or their order change if any weight moves +/-10 "
             "points; how often each airport comes first; a near tie within 3 points), and "
-            "airports excluded for having under 100k passengers. Use for 'which airports are "
+            "airports excluded for having under 100k passengers. Each airport also carries a "
+            "feasibility screen beside the score (it does not change it): feasibility_status "
+            "(investigate_terminal_expansion, potential_airfield_constraint, weak_demand_signal, "
+            "insufficient_evidence), the demand and airfield signals behind it, the investment "
+            "implication and the due diligence it calls for. Use for 'which airports are "
             "strong candidates for terminal expansion' questions."
         ),
         input_model=RankAirportsInput,
