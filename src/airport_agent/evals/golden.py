@@ -26,6 +26,10 @@ class Check(BaseModel):
     threshold: int | None = None
     target_load_factor: float | None = None
     weights: dict[str, float] | None = None
+    # payback.* only: the investor's inputs passed to the payback screen.
+    capex_usd: float | None = None
+    added_annual_enplanements: int | None = None
+    target_payback_years: float | None = None
     n: int = Field(3, ge=1)
     tolerance: float = Field(0.02, ge=0)
 

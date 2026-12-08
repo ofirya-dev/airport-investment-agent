@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
 from airport_agent.analytics.kpis import KpiTable
-from airport_agent.evals.rescore import rescore_report
+from airport_agent.evals.golden import REGRESSION_PATH
+from airport_agent.evals.rescore import main, rescore_report
 from airport_agent.evals.run import DEFAULT_JSON, Report
 
 
@@ -30,3 +35,30 @@ def test_cases_option_scores_against_current_definitions(real_table: KpiTable) -
             assert r.case.mentions == corrected.mentions
         else:
             assert r.case == s.case
+
+
+def test_a_case_with_no_saved_answer_is_reported_and_changes_nothing(
+    real_table: KpiTable, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saved = REGRESSION_PATH.parent / "results" / "regression.json"
+    copy = tmp_path / "regression.json"
+    copy.write_bytes(saved.read_bytes())
+    md = tmp_path / "regression.md"
+    cases = tmp_path / "cases.yaml"  # the current cases plus one added after the saved run
+    cases.write_text(
+        REGRESSION_PATH.read_text(encoding="utf-8")
+        + "\n- {id: reg-not-run-yet, category: regression, turns: [hi]}\n",
+        encoding="utf-8",
+    )
+
+    args = ["--write", "--cases", str(cases), "--results-json", str(copy), "--results-md", str(md)]
+    code = main(args, real_table)
+
+    out = capsys.readouterr()
+    assert code == 0
+    assert out.out == ""  # no saved verdict changes
+    assert "0 verdict(s) change" in out.err
+    assert "no saved answer (not re-scored): " in out.err
+    assert "reg-not-run-yet" in out.err
+    assert copy.read_bytes() == saved.read_bytes()
+    assert not md.exists()

@@ -83,6 +83,7 @@ def main(argv: Sequence[str] | None = None, table: KpiTable | None = None) -> in
     cases = {c.id: c for c in load_cases(args.cases)} if args.cases else None
 
     changes: list[str] = []
+    unanswered: list[str] = []
     if args.results_json.exists():
         report = Report.model_validate_json(args.results_json.read_text(encoding="utf-8"))
         report, found = rescore_report(report, table, cases)
@@ -97,8 +98,12 @@ def main(argv: Sequence[str] | None = None, table: KpiTable | None = None) -> in
                 json.dumps(report.model_dump(mode="json"), indent=2), encoding="utf-8"
             )
             args.results_md.write_text(render_markdown(report), encoding="utf-8")
+        # A case added after the saved run has no answer to re-score; it is left for the next run.
+        unanswered = sorted(set(cases or {}) - {r.case.id for r in report.results})
     for line in changes:
         print(line)
+    if unanswered:
+        print(f"no saved answer (not re-scored): {', '.join(unanswered)}", file=sys.stderr)
     print(f"{len(changes)} verdict(s) change", file=sys.stderr)
     return 0
 

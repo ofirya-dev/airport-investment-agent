@@ -20,10 +20,10 @@ repository): `uv run airport-agent brief`.
 
 | Brief question | Answer (T-100 to 2026-08, On-Time to 2026-09) |
 |---|---|
-| New England airports for terminal expansion | The answer is the terminal-fit shortlist; the score only orders demand pressure and is one input to it. PWM, BDL and BTV are candidates for terminal due diligence (full planes, airfield signals normal); BOS has the demand but shows a potential airfield constraint, which a terminal alone may not fix; BGR has the top demand score (65.7, a near tie with BOS 64.0 and PWM 63.6) but its lead rests on growth from a small base, not full planes. Gate counts, as evidence only (throughput, not measured use): BDL 22 contact gates as of FY2025, about 145,000 passengers a year per gate, though three more gates opened in January 2026; BOS 105 contact gates, about 200,000; PWM 14 gates counting ground-loaded ones, so not comparable with those. MHT, ORH and BTV have no sourced count |
-| LA vs Santa Ana congestion | LAX 66.4 vs SNA 53.6 of 100, driven by taxi-out time and load factor, then departures per runway. The two are congested differently: LAX's congestion shows on the airfield; SNA's binding limit is regulatory, a settlement agreement that caps it at 12.2 million passengers a year and 95 daily departures, with a curfew (sourced constraints table). The index measures the first, not the second |
-| Long-haul share out of Anchorage | Depends on the definition. Counted route by route (T-100 segments, all carriers): at 3,000 miles, 29.2% of all departures, cargo included, but 2.7% of passenger-service departures and 4.9% of domestic passenger flights; at 4,000 km (2,485 miles), 41.1%, 9.5% and 17.8%. About 96% of long-haul departures are cargo service (24,527 of 25,608) |
-| Unmet demand at SFO, and why | Why: taxi-out time at the 97th percentile, fares at the 87th and full planes (87th) point to a constrained airfield; SFO is also an IATA Level 2 (schedule-facilitated) airport. Which constraint binds is a hypothesis, not measured. Rejected demand is not observable; the proxy is a capacity headroom deficit that depends on the assumed load-factor target: 850,127 seats a year at 80%, 67,382 at 85% (about 396 flights), none at 90%. A spill model would give turned-away passengers as a range, but needs a demand variability that no public data gives, so the target sensitivity is shown instead |
+| New England airports for terminal expansion | **PWM, BDL, BTV, in that order**: candidates for terminal due diligence (demand scores 63.6, 56.1, 54.5; full planes, airfield signals normal). BOS (64.0) has the demand but shows a potential airfield constraint, which a terminal alone may not fix. BGR has the top score (65.7), but from growth on a small base, not full planes, so it screens as a weak demand signal. One ordering: feasibility status first, then demand score within it. Gate counts are supporting evidence only (BDL about 145,000 passengers a year per contact gate, BOS about 200,000) |
+| LA vs Santa Ana congestion | **LAX is more congested: index 66.4 vs 53.6 of 100**, driven by taxi-out time and load factor, then departures per runway. SNA's binding limit is regulatory, not in the index: a settlement agreement caps it at 12.2 million passengers a year and 95 daily departures, with a curfew |
+| Long-haul share out of Anchorage | **29.2% of all departures at 3,000 miles or more**, cargo included (T-100 segments, all carriers); 2.7% of passenger-service departures and 4.9% of domestic passenger flights. At 4,000 km (2,485 miles): 41.1%, 9.5% and 17.8%. About 96% of long-haul departures are cargo service (24,527 of 25,608) |
+| Unmet demand at SFO, and why | **About 67,400 seats a year (about 396 flights) above the default 85% load-factor target**; 850,127 seats at an 80% target and none at 90% (sensitivity). This is a capacity headroom deficit: rejected demand is not observable. Why: full planes (87th percentile), fares at the 87th and taxi-out time at the 97th point to constrained supply, and SFO is an IATA Level 2 (schedule-facilitated) airport. Which constraint binds is a hypothesis, not measured |
 
 Worked answers, with the component tables, weight sensitivity and formulas:
 [appendix §C](docs/appendix.md#c-the-briefs-four-questions-worked). The chat agent
@@ -88,10 +88,9 @@ make web && make serve       # chat on http://localhost:8000
 make check                   # lint, types, tests (offline)
 ```
 
-Docker, the `payback` command and the project layout: [docs/setup.md](docs/setup.md). Design
-questions (MCP vs CLI, LangChain vs LangGraph, RAG, scaling, Dockerfile vs ECS):
-[appendix](docs/appendix.md#design-questions), which also covers
-[taking it to a client](docs/appendix.md#i-taking-it-to-a-client).
+Docker, the `payback` command and the project layout: [docs/setup.md](docs/setup.md). Engineering
+choices (MCP vs CLI, LangChain vs LangGraph, RAG, scaling, Dockerfile vs ECS):
+[appendix](docs/appendix.md#engineering-choices-behind-this-build); [taking it to a client](docs/appendix.md#i-taking-it-to-a-client).
 
 ## License
 

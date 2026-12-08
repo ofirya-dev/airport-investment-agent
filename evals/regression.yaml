@@ -5,6 +5,8 @@
 #   forbidden      regexes the answer must not match
 #   associations   {metric, airport, aliases}: the value must be stated for that airport, not
 #                  swapped with another associated airport (see evals/scorer.py)
+# and one more metric family: payback.<field>, with capex_usd (required) plus
+# added_annual_enplanements or target_payback_years, as passed to payback_screen.
 #
 # Run: make eval-regression (needs OPENAI_API_KEY; calls the model). The golden set and its
 # historical results are unchanged.
@@ -120,3 +122,18 @@
       region: new-england
       n: 1
       weights: {growth: 0.5, utilisation: 0.17857, scale: 0.14286, pricing: 0.10714, airfield: 0.07143}
+
+# Added after the 2026-12-08 run: the payback screen had no eval case. The saved results have no
+# answer for it until the next `make eval-regression`.
+- id: reg-payback-target
+  category: regression
+  turns:
+    - We are weighing a $200 million terminal investment at Boston Logan. How many extra passengers a year would it need to pay back within 20 years?
+  tools: [payback_screen]
+  checks:
+    - metric: payback.required_added_annual_enplanements
+      airport: BOS
+      capex_usd: 200000000
+      target_payback_years: 20
+  mentions:
+    - not a forecast|requirement, not|not a prediction|not a projection

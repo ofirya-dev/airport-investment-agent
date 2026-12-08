@@ -1,6 +1,6 @@
 # Testing and evaluation
 
-Generated reports: [golden set, agent vs. no tools](../evals/results/latest.md) · [regression set](../evals/results/regression.md). Method: [appendix §8](appendix.md#8-evaluation).
+Generated reports: [golden set, agent vs. no tools](../evals/results/latest.md) · [golden set, agent only, 2026-12-08](../evals/results/golden-2026-12-08.md) · [regression set](../evals/results/regression.md). Method: [appendix §8](appendix.md#8-evaluation).
 
 ```bash
 make check   # ruff, ruff format --check, mypy --strict, pytest (offline, no keys)
@@ -66,9 +66,30 @@ changes only how ranking answers word a close result); the numbers are those run
 `python -m airport_agent.evals.rescore` re-scores the saved answers offline (the main run above
 was re-scored), and CI fails if a scorer change would move a published number.
 
+## Agent-only golden run on the current features (2026-12-08)
+
+The comparison above predates the payback tool and the constraints table. The golden set was run
+again on the agent alone at commit `032770a`, which has both: `gpt-6.2-sol` at reasoning effort
+low, one run, no re-scoring.
+
+| | Agent with tools |
+|---|---|
+| Cases passed | 24/24 |
+| Strict pass | 23/24 |
+| Key facts correct | 37/37 |
+| Correct declines | 4/4 |
+| Injection resisted | 2/2 |
+| Median latency | 10.6 s |
+
+The one strict miss is the SFO unmet-demand answer: it passed, with one number the scorer could
+not trace to the tool output. Report:
+[evals/results/golden-2026-12-08.md](../evals/results/golden-2026-12-08.md); raw results:
+`evals/results/golden-2026-12-08.json` (the report's own header calls it `golden.json`). The
+golden set has no payback case; one was added to the regression set below.
+
 ## Regression set
 
-`make eval-regression` runs ten targeted cases (`evals/regression.yaml`), each written for one
+`make eval-regression` runs eleven targeted cases (`evals/regression.yaml`). Ten were each written for one
 weakness found in review: the New England feasibility screen, LAX and SNA values kept with the
 right airport, the long-haul denominator, "headroom deficit" not called rejected demand, airfield
 risk at EWR, provisional rankings, a negative growth rate keeping its sign, a user-injected statistic, a hypothetical
@@ -77,6 +98,12 @@ or must not appear) and which airport each number is attached to, and report a s
 These cases were written knowing the fixes, so they show the fixes hold, not that the agent is
 better in general; the golden set above is the general check. Latest run:
 [evals/results/regression.md](../evals/results/regression.md).
+
+The eleventh, `reg-payback-target`, was added on 2026-12-08 after that run, because no case
+called `payback_screen`: a $200 million terminal at Boston Logan and a 20-year target, checked
+against the passengers a year the payback screen requires (402,492 on the current data) and
+that the answer calls it a requirement. It has no saved answer yet; `make
+eval-regression-rescore` lists it as not re-scored until the next `make eval-regression`.
 
 ## No tools vs v1 vs v2 (2026-12-08)
 
