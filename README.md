@@ -5,8 +5,9 @@ demand is pressing on terminal and airfield capacity. You ask in plain language,
 and follow up ("and what about Portland?"). The LLM chooses the analysis and explains it; every
 number comes from deterministic, tested Python over public BTS, DOT, FAA and OurAirports data,
 and each answer states its data period, method, assumptions and caveats. It is not a profit
-model: no airport finances or project costs are in the data, so the score is a first screen of
-demand pressure.
+model: no project costs or terminal revenue are in the data. Beside the score it shows each
+airport's historical operating revenue per enplanement (FAA Form 127), so the score is a first
+screen of demand pressure with the revenue base next to it.
 
 **See the answers with no API key** (needs [uv](https://docs.astral.sh/uv/); the data is in the
 repository): `uv run airport-agent brief`.
@@ -59,7 +60,7 @@ a warning appears if the answer contains a number no tool returned.
 
 **Time.** Built over about ten hours (6-7 December 2026) with an AI coding assistant (see
 [How this was built](#how-this-was-built)); the core worked about four hours in, and each extra
-has its reason in an ADR. Not built: a demand forecast, airport finances, slot and curfew rules as data, user
+has its reason in an ADR. Not built: a demand forecast, project costs or a payback model, slot and curfew rules as data, user
 accounts, RAG over documents ([What I'd do next](docs/design-details.md#j-what-id-do-next)).
 
 ## How it works
