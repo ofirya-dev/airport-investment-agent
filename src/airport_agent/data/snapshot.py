@@ -18,10 +18,12 @@ from pathlib import Path
 
 import duckdb
 
+from airport_agent.config import data_dir
 from airport_agent.data.http import Fetcher
 from airport_agent.data.sources import (
     SourceInfo,
     airfare,
+    cats,
     faa_boardings,
     ontime,
     ourairports,
@@ -41,6 +43,8 @@ def default_loaders() -> list[Loader]:
         lambda con, f, today: [airfare.load(con, f, today=today)],
         lambda con, f, today: [faa_boardings.load(con, f, today=today)],
         lambda con, f, _today: ourairports.load(con, f),
+        # CATS has no download API: the regional CSV exports are committed in data/raw/cats.
+        lambda con, _f, _today: [cats.load(con, data_dir() / "raw" / "cats")],
     ]
 
 

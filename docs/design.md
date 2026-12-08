@@ -69,8 +69,10 @@ component's value, percentile and points; a question can change the weights.
 | airfield | 10% | departures per open hard-surface runway | how hard the airfield is used |
 
 Growth and utilisation lead because they measure demand against capacity directly; pricing and
-airfield weigh least because they are weaker proxies. No airport revenue or project-cost data is
-ingested, so the score does not estimate return.
+airfield weigh least because they are weaker proxies. Beside the score, not in it, each airport
+shows its operating revenue per enplanement from its FAA Form 127 filing (FY2025, 221 of 228
+universe airports): the historical revenue base, a whole-airport average. No project cost or
+terminal revenue is in the data, so neither the score nor this figure estimates return.
 
 **Uncertainty and feasibility,** in brief (full rules and New England figures in
 [design-details B2](design-details.md#b2-score-details-missing-data-robustness-feasibility)):

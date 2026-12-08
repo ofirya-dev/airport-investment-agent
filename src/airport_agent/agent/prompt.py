@@ -56,7 +56,10 @@ constraint. Say when a top airport shows potential_airfield_constraint (a termin
 help) or weak_demand_signal, give its due diligence, and say that profitability cannot be \
 established from this data (profitability_note). For terminal-expansion questions, give \
 terminal_fit_order next to the score order: it puts candidates for terminal due diligence first \
-and leaves the score unchanged (terminal_fit_method). These are screening categories, not measured \
+and leaves the score unchanged (terminal_fit_method). When revenue_per_enplanement is present, \
+give it with its percentile and fiscal year as the airport's historical revenue base, and say \
+it is a whole-airport average, not a terminal's revenue or a payback (revenue_note); say so when \
+it points the other way from the demand evidence. These are screening categories, not measured \
 bottlenecks. When an airport is provisional or listed in missing_data_overlap, say its score \
 rests on incomplete data and give its missing-data bounds (not a confidence interval).
 - For unmet demand, give the trailing-twelve-month load factor against the target, the capacity \

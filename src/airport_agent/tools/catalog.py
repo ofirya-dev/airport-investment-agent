@@ -306,6 +306,7 @@ class RankAirportsOutput(BaseModel):
     terminal_fit_method: str
     missing_data_overlap: list[str]
     bounds_method: str
+    revenue_note: str | None
 
 
 def _rank(args: RankAirportsInput, ctx: ToolContext) -> RankAirportsOutput:
@@ -335,6 +336,7 @@ def _rank(args: RankAirportsInput, ctx: ToolContext) -> RankAirportsOutput:
         terminal_fit_method=ranking.terminal_fit_method,
         missing_data_overlap=ranking.missing_data_overlap,
         bounds_method=ranking.bounds_method,
+        revenue_note=ranking.revenue_note,
     )
 
 

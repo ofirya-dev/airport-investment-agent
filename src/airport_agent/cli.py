@@ -81,6 +81,14 @@ def render_ranking(r: Ranking) -> str:
         if s.feasibility_status is not None:
             lines.append(f"  {s.airport:<4} {s.feasibility_status.value}")
     lines.append(f"  {r.feasibility_method}")
+    if r.revenue_note:
+        for s in r.scores:
+            if s.revenue_per_enplanement is not None and s.revenue_percentile is not None:
+                lines.append(
+                    f"Revenue {s.airport}: ${s.revenue_per_enplanement:,.2f} per enplanement "
+                    f"(p{s.revenue_percentile * 100:.0f}, FY{s.revenue_fiscal_year})"
+                )
+        lines.append(f"  {r.revenue_note}")
     if r.terminal_fit_order:
         lines.append(f"Terminal-fit order: {', '.join(r.terminal_fit_order)}")
         lines.append(f"  {r.terminal_fit_method}")

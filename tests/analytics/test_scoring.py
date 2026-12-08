@@ -142,3 +142,26 @@ def test_overlapping_provisional_bounds_are_reported(table: KpiTable) -> None:
 
 def test_complete_data_never_reports_an_overlap(table: KpiTable) -> None:
     assert rank_airports(["BOS", "PVD"], table).missing_data_overlap == []
+
+
+def test_revenue_per_enplanement_sits_beside_the_score() -> None:
+    from airport_agent.analytics.store import Store
+    from airport_agent.evals.golden import REPO_ROOT
+
+    table = KpiTable(Store(REPO_ROOT / "data" / "snapshot"))
+    ranking = rank_airports(["BGR", "BOS", "PWM"], table)
+    by_code = {s.airport: s for s in ranking.scores}
+    # Values as filed on FAA Form 127, FY2025 (BOS checked against the CATS report page).
+    assert by_code["BOS"].revenue_per_enplanement == pytest.approx(48.69)
+    assert by_code["PWM"].revenue_per_enplanement == pytest.approx(27.03)
+    assert by_code["BGR"].revenue_fiscal_year == 2025
+    assert by_code["BGR"].revenue_percentile is not None
+    assert ranking.revenue_note is not None and "not part of it" in ranking.revenue_note
+    # The score does not use it: same scores as without the revenue data.
+    assert [s.score for s in ranking.scores] == [65.7, 64.0, 63.6]
+
+
+def test_no_revenue_without_cats_data(table: KpiTable) -> None:
+    ranking = rank_airports(["BOS", "LAX"], table)
+    assert ranking.revenue_note is None
+    assert all(s.revenue_per_enplanement is None for s in ranking.scores)

@@ -26,6 +26,12 @@ from airport_agent.analytics.feasibility import (
     METHOD as FEASIBILITY_METHOD,
 )
 from airport_agent.analytics.kpis import UNIVERSE_MIN_PASSENGERS, AirportKpis, KpiTable
+from airport_agent.analytics.revenue import (
+    RevenueComparison,
+    compare_revenue,
+    financials_by_airport,
+)
+from airport_agent.data.sources.cats import TABLE as REVENUE_TABLE
 
 # component -> (KPI field, why it matters for terminal investment)
 COMPONENTS: dict[str, tuple[str, str]] = {
@@ -94,6 +100,11 @@ class AirportScore(BaseModel):
     constraint_signals: list[str] = []  # e.g. 'airfield taxi_out_min p91 elevated'
     investment_implication: str | None = None
     required_due_diligence: list[str] = []
+    # Shown beside the score, not part of it: the whole airport's operating revenue per
+    # enplanement from its FAA Form 127 filing, and its percentile in the universe.
+    revenue_per_enplanement: float | None = None
+    revenue_percentile: float | None = None
+    revenue_fiscal_year: int | None = None
 
 
 class Excluded(BaseModel):
@@ -134,6 +145,7 @@ class Ranking(BaseModel):
     profitability_note: str = PROFITABILITY_NOTE
     terminal_fit_order: list[str] = []
     terminal_fit_method: str = TERMINAL_FIT_METHOD
+    revenue_note: str | None = None  # set when revenue per enplanement is available
 
 
 def terminal_fit_order(scores: list[AirportScore]) -> list[str]:
@@ -251,6 +263,40 @@ def _robustness(candidates: list[AirportKpis], table: KpiTable, base: Weights) -
     )
 
 
+def _revenue(codes: list[str], table: KpiTable) -> RevenueComparison | None:
+    """Revenue per enplanement for these airports, or None in a snapshot without CATS data."""
+    if not codes or REVENUE_TABLE not in {t["table"] for t in table.store.manifest["tables"]}:
+        return None
+    year, financials = financials_by_airport(table.store)
+    return compare_revenue(codes, table, financials, year)
+
+
+def _rev_value(revenue: RevenueComparison | None, code: str) -> float | None:
+    hit = next((a for a in revenue.airports if a.airport == code), None) if revenue else None
+    return (
+        None
+        if hit is None or hit.revenue_per_enplanement is None
+        else round(hit.revenue_per_enplanement, 2)
+    )
+
+
+def _rev_pct(revenue: RevenueComparison | None, code: str) -> float | None:
+    hit = next((a for a in revenue.airports if a.airport == code), None) if revenue else None
+    return hit.percentile if hit else None
+
+
+def _revenue_note(revenue: RevenueComparison | None) -> str | None:
+    if revenue is None:
+        return None
+    return (
+        f"Revenue per enplanement: each airport's total operating revenue divided by its "
+        f"enplanements, FY{revenue.fiscal_year}, as filed on FAA Form 5100-127 (CATS); "
+        f"{revenue.universe_with_data} of {revenue.universe_size} universe airports have a "
+        "value. Shown beside the score, not part of it. It is a whole-airport historical "
+        "average: not terminal-specific, not a forecast and not a payback estimate."
+    )
+
+
 def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None = None) -> Ranking:
     """Score and rank the given airports. Airports below the universe size are excluded."""
     weights = weights or Weights()
@@ -277,6 +323,7 @@ def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None 
             candidates.append(kpis)
 
     feasibility = {k.airport: assess(k, table) for k in candidates}
+    revenue = _revenue([k.airport for k in candidates], table)
     scored = []
     for kpis in candidates:
         score, components = _score(kpis, table, normalised)
@@ -300,6 +347,9 @@ def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None 
                 constraint_signals=[x.summary() for x in feasibility[kpis.airport].signals],
                 investment_implication=feasibility[kpis.airport].implication,
                 required_due_diligence=feasibility[kpis.airport].due_diligence,
+                revenue_per_enplanement=_rev_value(revenue, kpis.airport),
+                revenue_percentile=_rev_pct(revenue, kpis.airport),
+                revenue_fiscal_year=revenue.fiscal_year if revenue else None,
                 weighted_coverage=coverage,
                 score_lower_bound=lower,
                 score_upper_bound=upper,
@@ -312,6 +362,7 @@ def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None 
         excluded=excluded,
         missing_data_overlap=_overlaps(scores, min(3, len(scores))),
         terminal_fit_order=terminal_fit_order(scores),
+        revenue_note=_revenue_note(revenue),
         weights={k: round(v, 4) for k, v in normalised.items()},
         robustness=_robustness(candidates, table, weights)
         if candidates

@@ -72,6 +72,18 @@
       "file": "runways.parquet",
       "rows": 3441,
       "sha256": "9ff957bcfbfd767c04479adb9a10da0143cacf1f8879436140c591a3ddf080e4"
+    },
+    {
+      "table": "cats_financials",
+      "title": "CATS Form 127: Operating and Financial Summary (Individual Airports)",
+      "url": "https://cats.airports.faa.gov/reports",
+      "kind": "file",
+      "coverage": "FY2025 (annual, sponsor fiscal years; 434 airport filings)",
+      "publisher": "Federal Aviation Administration",
+      "updated": "2026-11-24",
+      "file": "cats_financials.parquet",
+      "rows": 434,
+      "sha256": "7c7a13ff08372cd7010fd4a0c6ff14a68896fa9c165e09ef32f947f71775eb17"
     }
   ]
 }

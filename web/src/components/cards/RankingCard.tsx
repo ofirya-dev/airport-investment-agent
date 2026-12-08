@@ -40,6 +40,7 @@ export function RankingCard({ data }: { data: Ranking }) {
   const nearTie = data.robustness.near_tie ?? [];
   const fitOrder = data.terminal_fit_order ?? [];
   const showFit = data.scores.some((s) => s.feasibility_status);
+  const showRevenue = data.scores.some((s) => s.revenue_per_enplanement != null);
   const leaders = Object.entries(data.robustness.leaders ?? {})
     .map(([airport, n]) => `${airport} ${n}`)
     .join(", ");
@@ -73,6 +74,11 @@ export function RankingCard({ data }: { data: Ranking }) {
               {showFit && (
                 <th scope="col" className="px-1.5 py-2 text-left font-medium" title="Feasibility screen, beside the score">
                   Terminal fit
+                </th>
+              )}
+              {showRevenue && (
+                <th scope="col" className="px-1.5 py-2 text-right font-medium" title="Operating revenue per enplanement, whole airport, FAA Form 127">
+                  Revenue/pax
                 </th>
               )}
               {columns.map((c) => (
@@ -121,6 +127,14 @@ export function RankingCard({ data }: { data: Ranking }) {
                     {s.feasibility_status ? FIT_LABEL[s.feasibility_status] : ""}
                   </td>
                 )}
+                {showRevenue && (
+                  <td className="px-1.5 py-2 text-right font-mono text-xs tabular-nums">
+                    {s.revenue_per_enplanement != null ? `$${s.revenue_per_enplanement.toFixed(0)}` : "n/a"}
+                    {s.revenue_percentile != null && (
+                      <span className="block text-muted-foreground">p{Math.round(s.revenue_percentile * 100)}</span>
+                    )}
+                  </td>
+                )}
                 {columns.map((c) => {
                   const comp = s.components.find((x) => x.name === c);
                   return comp ? (
@@ -146,6 +160,7 @@ export function RankingCard({ data }: { data: Ranking }) {
               Terminal-fit order (score unchanged): {fitOrder.join(", ")}
             </li>
           )}
+          {data.revenue_note && <li>{data.revenue_note}</li>}
           {data.profitability_note && <li>{data.profitability_note}</li>}
           {anyImputed && <li>* unavailable, treated as the median.</li>}
           {leaders && (

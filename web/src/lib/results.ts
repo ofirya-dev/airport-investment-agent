@@ -35,6 +35,9 @@ export interface AirportScore {
   provisional?: boolean;
   score_lower_bound?: number | null;
   score_upper_bound?: number | null;
+  /** Whole-airport operating revenue per enplanement (FAA Form 127), beside the score. */
+  revenue_per_enplanement?: number | null;
+  revenue_percentile?: number | null;
 }
 
 export type FeasibilityStatus =
@@ -59,6 +62,7 @@ export interface Ranking extends Notes {
   };
   terminal_fit_order?: string[];
   profitability_note?: string;
+  revenue_note?: string | null;
 }
 
 export interface Indicator {
