@@ -15,7 +15,7 @@ import pytest
 from airport_agent.analytics.kpis import KpiTable
 from airport_agent.analytics.long_haul import long_haul_share
 from airport_agent.evals.baseline import OpenAIBaseline, Prices
-from airport_agent.evals.golden import Case, load_cases
+from airport_agent.evals.golden import REPO_ROOT, Case, load_cases
 from airport_agent.evals.run import AgentLike, main, run_agent_case
 from airport_agent.evals.scorer import RunRecord
 
@@ -288,3 +288,10 @@ def test_agent_only_report_names_its_own_suite(
     assert "vs. the same model without tools" not in markdown
     assert "golden.yaml`" in markdown and "r.json`" in markdown
     assert "| Strict pass (targeted checks, no unsupported numbers) |" in markdown
+
+
+def test_report_paths_outside_the_repo_keep_only_the_file_name(tmp_path: Path) -> None:
+    from airport_agent.evals.run import repo_path
+
+    assert repo_path(tmp_path / "private" / "v2.json") == "v2.json"
+    assert repo_path(REPO_ROOT / "evals" / "results" / "latest.json") == "evals/results/latest.json"

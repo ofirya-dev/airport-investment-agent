@@ -340,11 +340,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def repo_path(path: Path) -> str:
-    """The path as the report should name it: relative to the repo when inside it."""
+    """The path as the report should name it: relative to the repo when inside it, else the
+    file name only, so a committed report never carries a local directory or user name."""
     try:
         return path.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
     except ValueError:
-        return path.as_posix()
+        return path.name
 
 
 def _fail(message: str) -> int:
