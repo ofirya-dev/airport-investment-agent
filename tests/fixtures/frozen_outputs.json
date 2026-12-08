@@ -1,0 +1,418 @@
+{
+  "ranking": [
+    {
+      "airport": "BGR",
+      "rank": 1,
+      "score": 65.7,
+      "components": [
+        [
+          "growth",
+          0.9452,
+          false
+        ],
+        [
+          "utilisation",
+          0.7215,
+          false
+        ],
+        [
+          "scale",
+          0.3662,
+          false
+        ],
+        [
+          "pricing",
+          0.434,
+          false
+        ],
+        [
+          "airfield",
+          0.5504,
+          false
+        ]
+      ],
+      "feasibility_status": "weak_demand_signal"
+    },
+    {
+      "airport": "BOS",
+      "rank": 2,
+      "score": 64.0,
+      "components": [
+        [
+          "growth",
+          0.2829,
+          false
+        ],
+        [
+          "utilisation",
+          0.8092,
+          false
+        ],
+        [
+          "scale",
+          0.932,
+          false
+        ],
+        [
+          "pricing",
+          0.5104,
+          false
+        ],
+        [
+          "airfield",
+          0.8969,
+          false
+        ]
+      ],
+      "feasibility_status": "potential_airfield_constraint"
+    },
+    {
+      "airport": "PWM",
+      "rank": 3,
+      "score": 63.6,
+      "components": [
+        [
+          "growth",
+          0.4276,
+          false
+        ],
+        [
+          "utilisation",
+          0.875,
+          false
+        ],
+        [
+          "scale",
+          0.5855,
+          false
+        ],
+        [
+          "pricing",
+          0.7604,
+          false
+        ],
+        [
+          "airfield",
+          0.5811,
+          false
+        ]
+      ],
+      "feasibility_status": "investigate_terminal_expansion"
+    },
+    {
+      "airport": "BDL",
+      "rank": 4,
+      "score": 56.1,
+      "components": [
+        [
+          "growth",
+          0.125,
+          false
+        ],
+        [
+          "utilisation",
+          0.8618,
+          false
+        ],
+        [
+          "scale",
+          0.761,
+          false
+        ],
+        [
+          "pricing",
+          0.5521,
+          false
+        ],
+        [
+          "airfield",
+          0.7259,
+          false
+        ]
+      ],
+      "feasibility_status": "investigate_terminal_expansion"
+    },
+    {
+      "airport": "BTV",
+      "rank": 5,
+      "score": 54.5,
+      "components": [
+        [
+          "growth",
+          0.2171,
+          false
+        ],
+        [
+          "utilisation",
+          0.8004,
+          false
+        ],
+        [
+          "scale",
+          0.4759,
+          false
+        ],
+        [
+          "pricing",
+          0.9271,
+          false
+        ],
+        [
+          "airfield",
+          0.4583,
+          false
+        ]
+      ],
+      "feasibility_status": "investigate_terminal_expansion"
+    },
+    {
+      "airport": "HVN",
+      "rank": 6,
+      "score": 44.5,
+      "components": [
+        [
+          "growth",
+          0.5768,
+          false
+        ],
+        [
+          "utilisation",
+          0.4846,
+          false
+        ],
+        [
+          "scale",
+          0.4846,
+          false
+        ],
+        [
+          "pricing",
+          0.0243,
+          false
+        ],
+        [
+          "airfield",
+          0.4978,
+          false
+        ]
+      ],
+      "feasibility_status": "insufficient_evidence"
+    },
+    {
+      "airport": "ACK",
+      "rank": 7,
+      "score": 44.0,
+      "components": [
+        [
+          "growth",
+          0.7259,
+          false
+        ],
+        [
+          "utilisation",
+          0.011,
+          false
+        ],
+        [
+          "scale",
+          0.1031,
+          false
+        ],
+        [
+          "pricing",
+          0.9757,
+          false
+        ],
+        [
+          "airfield",
+          0.5241,
+          false
+        ]
+      ],
+      "feasibility_status": "weak_demand_signal"
+    },
+    {
+      "airport": "PVD",
+      "rank": 8,
+      "score": 43.2,
+      "components": [
+        [
+          "growth",
+          0.1996,
+          false
+        ],
+        [
+          "utilisation",
+          0.5241,
+          false
+        ],
+        [
+          "scale",
+          0.682,
+          false
+        ],
+        [
+          "pricing",
+          0.2535,
+          false
+        ],
+        [
+          "airfield",
+          0.6645,
+          false
+        ]
+      ],
+      "feasibility_status": "weak_demand_signal"
+    },
+    {
+      "airport": "ORH",
+      "rank": 9,
+      "score": 38.2,
+      "components": [
+        [
+          "growth",
+          0.9013,
+          false
+        ],
+        [
+          "utilisation",
+          0.1031,
+          false
+        ],
+        [
+          "scale",
+          0.0373,
+          false
+        ],
+        [
+          "pricing",
+          0.5,
+          true
+        ],
+        [
+          "airfield",
+          0.0329,
+          false
+        ]
+      ],
+      "feasibility_status": "weak_demand_signal"
+    },
+    {
+      "airport": "MHT",
+      "rank": 10,
+      "score": 34.2,
+      "components": [
+        [
+          "growth",
+          0.2697,
+          false
+        ],
+        [
+          "utilisation",
+          0.2478,
+          false
+        ],
+        [
+          "scale",
+          0.4539,
+          false
+        ],
+        [
+          "pricing",
+          0.4062,
+          false
+        ],
+        [
+          "airfield",
+          0.4715,
+          false
+        ]
+      ],
+      "feasibility_status": "weak_demand_signal"
+    }
+  ],
+  "terminal_fit_order": [
+    "PWM",
+    "BDL",
+    "BTV",
+    "BOS",
+    "HVN",
+    "BGR",
+    "ACK",
+    "PVD",
+    "ORH",
+    "MHT"
+  ],
+  "near_tie": [
+    "BGR",
+    "BOS",
+    "PWM"
+  ],
+  "congestion": {
+    "LAX": 66.4,
+    "SNA": 53.6
+  },
+  "sfo": {
+    "seat_shortfall_t12m": 67382,
+    "months_above_target": 1,
+    "target_sensitivity": [
+      [
+        0.8,
+        850127
+      ],
+      [
+        0.85,
+        67382
+      ],
+      [
+        0.9,
+        0
+      ]
+    ]
+  },
+  "payback": {
+    "PWM": {
+      "payback_years": 79.4,
+      "payback_years_range": [
+        55.1,
+        124.1
+      ],
+      "annual_operating_cash_usd": 2518872.0,
+      "needs": [],
+      "capped": false
+    },
+    "BOS": {
+      "payback_years": 40.2,
+      "payback_years_range": [
+        28.0,
+        62.9
+      ],
+      "annual_operating_cash_usd": 12422617.0,
+      "needs": [],
+      "capped": false
+    },
+    "SNA": {
+      "payback_years": null,
+      "payback_years_range": null,
+      "annual_operating_cash_usd": null,
+      "needs": [],
+      "capped": true
+    },
+    "DAL": {
+      "payback_years": null,
+      "payback_years_range": null,
+      "annual_operating_cash_usd": null,
+      "needs": [],
+      "capped": true
+    },
+    "BGR": {
+      "payback_years": null,
+      "payback_years_range": null,
+      "annual_operating_cash_usd": null,
+      "needs": [
+        "operating_margin: the filed margin (0.5%) is too thin to fund capex from operations; give the margin the project would earn"
+      ],
+      "capped": false
+    }
+  }
+}
