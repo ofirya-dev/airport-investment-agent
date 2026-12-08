@@ -119,7 +119,7 @@ without tools, 2/24 ([evaluation.md](evaluation.md)). Known weaknesses:
 - **The golden set was tuned on its answers,** so 24/24 shows what the tools add, not general
   accuracy. The agent-vs-no-tools report is the 2026-12-07 run, one run per side; an agent-only
   rerun on the current features (2026-12-08) also passes 24/24, and a regression case now covers
-  `payback_screen`, not yet run ([evaluation.md](evaluation.md)).
+  `payback_screen` and passed on its first run (2026-12-08, [evaluation.md](evaluation.md)).
 - **Equivalent departures count cargo departures too,** moving SFO's figure by about 1%.
 - **Not analysed:** delay and cancellation patterns, a demand forecast, project costs.
 

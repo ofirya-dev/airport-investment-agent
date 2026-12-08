@@ -102,8 +102,11 @@ better in general; the golden set above is the general check. Latest run:
 The eleventh, `reg-payback-target`, was added on 2026-12-08 after that run, because no case
 called `payback_screen`: a $200 million terminal at Boston Logan and a 20-year target, checked
 against the passengers a year the payback screen requires (402,492 on the current data) and
-that the answer calls it a requirement. It has no saved answer yet; `make
-eval-regression-rescore` lists it as not re-scored until the next `make eval-regression`.
+that the answer calls it a requirement. First live run (2026-12-08, `160f8ca`, `gpt-6.2-sol` at
+effort low): all 11 cases passed, key facts 10/10, the payback figure correct; 8/11 strict: the
+payback and SFO answers each added a number no tool returned ("12", "0.3%"), and the New England
+answer named none of "profitab", "return" or "capex". The saved results in `evals/results/` are
+the earlier run.
 
 ## No tools vs v1 vs v2 (2026-12-08)
 
