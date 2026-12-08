@@ -19,20 +19,15 @@ def test_scores_are_the_weighted_sum_of_percentiles(table: KpiTable) -> None:
     assert growth.points == pytest.approx(100 * 0.30 * 7.5 / 8, abs=0.01)
 
 
-def test_ranking_is_sorted_and_excludes_small_airports(table: KpiTable) -> None:
-    ranking = rank_airports(NEW_ENGLAND, table)
+def test_ranking_is_sorted_and_reports_small_and_unknown_airports(table: KpiTable) -> None:
+    ranking = rank_airports([*NEW_ENGLAND, "ZZZ"], table)
 
     assert [s.rank for s in ranking.scores] == [1, 2, 3]
     assert [s.score for s in ranking.scores] == sorted(
         (s.score for s in ranking.scores), reverse=True
     )
-    assert [e.airport for e in ranking.excluded] == ["XSM"]
+    assert [e.airport for e in ranking.excluded] == ["XSM", "ZZZ"]  # reported, not dropped
     assert "below the 100,000 threshold" in ranking.excluded[0].reason
-
-
-def test_unknown_airports_are_reported_not_dropped(table: KpiTable) -> None:
-    ranking = rank_airports(["BOS", "ZZZ"], table)
-    assert ranking.excluded[0].airport == "ZZZ"
 
 
 def test_complete_data_has_point_bounds_and_no_overlap(table: KpiTable) -> None:

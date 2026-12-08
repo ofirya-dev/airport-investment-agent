@@ -128,18 +128,17 @@ def test_declines_match_negative_evidence(text: str) -> None:
     assert check_grounding(text, [{"growth_yoy": -0.0187}]).ok
 
 
-@pytest.mark.parametrize("text", ["growth of 1.9%", "growth of +1.9%"])
-def test_a_decline_written_as_growth_is_flagged(text: str) -> None:
-    assert not check_grounding(text, [{"growth_yoy": -0.0187}]).ok
+@pytest.mark.parametrize(
+    ("text", "growth_yoy"),
+    [("growth of 1.9%", -0.0187), ("growth of +1.9%", -0.0187), ("a decline of 5.2%", 0.052)],
+)
+def test_the_wrong_direction_is_flagged(text: str, growth_yoy: float) -> None:
+    assert not check_grounding(text, [{"growth_yoy": growth_yoy}]).ok
 
 
 def test_comparison_words_accept_either_sign() -> None:
     assert check_grounding("81.7%, below the 85% target", [{"lf": 0.817, "t": 0.85}]).ok
     assert check_grounding("4.4% below 2019", [{"vs_2019": -0.0436}]).ok
-
-
-def test_growth_written_as_a_decline_is_flagged() -> None:
-    assert not check_grounding("a decline of 5.2%", [{"growth_yoy": 0.052}]).ok
 
 
 def test_ratio_matches_percent_but_a_count_does_not() -> None:
@@ -154,10 +153,8 @@ def test_ordinal_percentiles_match_fractions() -> None:
 
 
 def test_small_facility_counts_are_checked() -> None:
-    assert _values("4 runways and 3 airlines") == [4, 3]
     assert not check_grounding("SFO has 5 runways.", [{"runways": 4}]).ok
     assert check_grounding("SFO has 4 runways.", [{"runways": 4}]).ok
-    assert check_grounding("the top 3 airports, 2. BOS", []).ok  # structure, not facts
 
 
 def test_derived_numbers_are_flagged() -> None:

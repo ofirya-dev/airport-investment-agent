@@ -49,14 +49,11 @@ def test_weak_demand_with_complete_data() -> None:
     assert "even though growth is high" in result.implication
 
 
-def test_growth_and_fare_premium_together_count_as_high_demand() -> None:
-    result = classify(pcts(load_factor=LOW, growth_yoy=HIGH, fare_premium=HIGH))
-    assert result.status is FeasibilityStatus.INVESTIGATE_TERMINAL_EXPANSION
-
-
-def test_fare_premium_alone_is_only_supporting_evidence() -> None:
-    result = classify(pcts(load_factor=LOW, fare_premium=HIGH))
-    assert result.status is FeasibilityStatus.WEAK_DEMAND_SIGNAL
+def test_fare_premium_counts_as_high_demand_only_together_with_growth() -> None:
+    both = classify(pcts(load_factor=LOW, growth_yoy=HIGH, fare_premium=HIGH))
+    fare_only = classify(pcts(load_factor=LOW, fare_premium=HIGH))  # only supporting evidence
+    assert both.status is FeasibilityStatus.INVESTIGATE_TERMINAL_EXPANSION
+    assert fare_only.status is FeasibilityStatus.WEAK_DEMAND_SIGNAL
 
 
 def test_missing_airfield_signals_give_insufficient_evidence() -> None:

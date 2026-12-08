@@ -128,6 +128,7 @@ def test_optional_settings_are_sent_only_when_set() -> None:
         ),
         (SimpleNamespace(type="response.failed", response=None), "response_failed"),
         (SimpleNamespace(type="error", message="boom"), "response_failed"),
+        (SimpleNamespace(type="response.output_text.delta", delta="x"), "stream_ended"),
     ],
 )
 def test_failed_streams_raise_safe_errors(event: Any, kind: str) -> None:
@@ -135,12 +136,6 @@ def test_failed_streams_raise_safe_errors(event: Any, kind: str) -> None:
     with pytest.raises(LLMError) as info:
         list(client.stream(REQUEST))
     assert info.value.kind == kind
-
-
-def test_stream_without_completion_is_an_error() -> None:
-    client, _ = _client([SimpleNamespace(type="response.output_text.delta", delta="x")])
-    with pytest.raises(LLMError, match="ended unexpectedly"):
-        list(client.stream(REQUEST))
 
 
 HTTP_REQUEST = httpx2.Request("POST", "https://api.openai.com/v1/responses")

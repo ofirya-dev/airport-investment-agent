@@ -196,10 +196,8 @@ sourced rows: JFK, LGA, DCA, EWR, ORD, LAX, SFO, SNA, DAL, LGB, SAN).
 5. **Effect:** the check runs after the answer has streamed; the result (ok, unsupported numbers,
    numbers checked) is shown in the UI and never withholds the answer.
 
-Known limit: membership, not binding. Swapping LAX's and SNA's values would pass, and a number the
-user typed is accepted; a next version would bind (airport, metric, value). The eval scorer
-(`evals/scorer.py`) is stricter (expected values per airport and metric; quoted method constants
-such as the 100,000-passenger cutoff count as unsupported, hence 0.8 "unsupported numbers per answer").
+The eval scorer (`evals/scorer.py`) is stricter (expected values per airport and metric; quoted method
+constants such as the 100,000-passenger cutoff count as unsupported, hence 0.8 "unsupported numbers per answer").
 
 ## E. Model choice and evaluation method
 
@@ -422,7 +420,7 @@ Actions, Conventional Commits; hand-computed fixtures and a scripted fake LLM). 
   Secrets Manager (SSM Parameter Store, SecureString, instead).
 - Min-max normalisation and hub-class peer groups ([B](#b-kpi-formulas)), RAG, an AI gateway,
   a queue, an orchestrator and OpenTelemetry traces ([design questions](#design-questions)).
-- Not built: route-level data, a gate inventory, FAA capacity benchmarks, user auth.
+- Not built: FAA capacity benchmarks (the rest is in [J](#j-what-id-do-next)).
 
 ## Design questions
 

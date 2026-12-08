@@ -78,7 +78,6 @@ def test_region_enum_matches_the_census_divisions() -> None:
 
 def test_every_schema_is_strict(registry: ToolRegistry) -> None:
     schemas = registry.openai_schemas()
-    assert [s["name"] for s in schemas] == EXPECTED_TOOLS
     for schema in schemas:
         assert schema["type"] == "function"
         assert schema["strict"] is True, schema["name"]

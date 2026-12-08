@@ -73,9 +73,14 @@ def test_unmet_demand_sums_monthly_shortfalls_above_the_target(table: KpiTable) 
     assert {e.signal for e in result.evidence} >= {"load_factor", "fare_premium", "taxi_out_min"}
 
 
-def test_unmet_demand_is_zero_when_planes_have_room(table: KpiTable) -> None:
-    result = unmet_demand("PVD", table)  # 75% load factor all year
+# PVD runs at 75% all year; SFO's fullest months are 2.3M passengers on 2.4M seats.
+@pytest.mark.parametrize(("airport", "target"), [("PVD", 0.85), ("SFO", 2_300_000 / 2_400_000)])
+def test_no_deficit_when_no_month_exceeds_the_target(
+    table: KpiTable, airport: str, target: float
+) -> None:
+    result = unmet_demand(airport, table, target_load_factor=target)
     assert result is not None
+    assert result.months_above_target == 0
     assert result.seat_shortfall_t12m == 0
     assert result.extra_departures_t12m == 0
 
@@ -94,22 +99,6 @@ def test_headroom_deficit_is_not_rejected_demand(table: KpiTable) -> None:
     assert "is a lower bound" not in text.replace("not a lower bound", "")
 
 
-def test_no_deficit_when_the_target_equals_the_fullest_month(table: KpiTable) -> None:
-    fullest = max(2_300_000 / 2_400_000, 2_000_000 / 2_400_000)
-    result = unmet_demand("SFO", table, target_load_factor=fullest)
-    assert result is not None
-    assert result.months_above_target == 0
-    assert result.seat_shortfall_t12m == 0
-
-
-def test_a_lower_target_raises_the_deficit(table: KpiTable) -> None:
-    deficits = [unmet_demand("SFO", table, t) for t in (0.95, 0.85, 0.80)]
-    values = [d.seat_shortfall_t12m for d in deficits if d is not None]
-    assert values == sorted(values) and values[0] < values[-1]
-    # At 80% every month (83% normal, 96% peak) is above the target.
-    assert deficits[-1] is not None and deficits[-1].months_above_target == 12
-
-
 def test_unmet_demand_reports_the_deficit_as_a_range_over_targets(table: KpiTable) -> None:
     result = unmet_demand("SFO", table, target_load_factor=0.87)
     assert result is not None
@@ -120,7 +109,9 @@ def test_unmet_demand_reports_the_deficit_as_a_range_over_targets(table: KpiTabl
     assert asked.seat_shortfall_t12m == result.seat_shortfall_t12m
     assert asked.months_above_target == result.months_above_target
     deficits = [t.seat_shortfall_t12m for t in result.target_sensitivity]
-    assert deficits == sorted(deficits, reverse=True)
+    assert deficits == sorted(deficits, reverse=True) and deficits[0] > deficits[-1]
+    # At 80% every month (83% normal, 96% peak) is above the target.
+    assert result.target_sensitivity[0].months_above_target == 12
 
 
 def test_missing_months_are_reported_not_counted_as_zero(

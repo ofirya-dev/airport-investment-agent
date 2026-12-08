@@ -121,22 +121,20 @@ def test_parallel_tool_calls_all_run_before_the_next_step(registry: ToolRegistry
     assert _final(events).trace.tool_calls == ["compare_congestion", "long_haul_share"]
 
 
-def test_tool_errors_go_back_to_the_model(registry: ToolRegistry) -> None:
-    agent = _agent([[tool_call("airport_profile", airport="ZZZ")], "Not found."], registry)
+@pytest.mark.parametrize(
+    ("arguments", "hint"), [({"airport": "ZZZ"}, "resolve_airports"), ({}, "")]
+)
+def test_tool_errors_go_back_to_the_model(
+    registry: ToolRegistry, arguments: dict[str, str], hint: str
+) -> None:
+    """An unknown airport and missing arguments both come back as a failed result, not a crash."""
+    agent = _agent([[tool_call("airport_profile", **arguments)], "Not found."], registry)
     events = list(agent.run("s1", "ZZZ?"))
     result = next(e for e in events if isinstance(e, ToolResultEvent))
-    assert not result.ok and result.error and "resolve_airports" in result.error
+    assert not result.ok and result.error and hint in result.error
     sent = next(i for i in _llm(agent).requests[1].input if i.get("type") == "function_call_output")
     assert json.loads(sent["output"])["ok"] is False
     assert isinstance(events[-1], FinalEvent)
-
-
-def test_malformed_arguments_do_not_crash(registry: ToolRegistry) -> None:
-    llm_output = FakeResponse(tool_calls=[tool_call("airport_profile")])
-    agent = _agent([llm_output, "ok"], registry)
-    events = list(agent.run("s1", "x"))
-    result = next(e for e in events if isinstance(e, ToolResultEvent))
-    assert not result.ok
 
 
 def test_prompt_and_tools_form_a_stable_prefix(registry: ToolRegistry) -> None:

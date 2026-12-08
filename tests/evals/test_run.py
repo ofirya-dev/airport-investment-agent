@@ -145,6 +145,10 @@ def test_only_and_no_baseline(
     data = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
     assert [s["system"] for s in data["summaries"]] == ["agent"]
     assert [r["case"]["id"] for r in data["results"]] == ["anc"]
+    markdown = (tmp_path / "r.md").read_text(encoding="utf-8")  # agent-only: names its own suite
+    assert "vs. the same model without tools" not in markdown
+    assert "golden.yaml`" in markdown and "r.json`" in markdown
+    assert "| Strict pass (targeted checks, no unsupported numbers) |" in markdown
     assert _main(tmp_path, golden, real_table, "--only", "nope") == 2
 
 
@@ -257,17 +261,6 @@ def test_numbers_inside_tool_text_are_recorded() -> None:
     case = Case(id="t", category="brief", turns=["q"])
     record = run_agent_case(TextAgent(), case)
     assert 100_000 in record.tool_values
-
-
-def test_agent_only_report_names_its_own_suite(
-    tmp_path: Path, golden: Path, real_table: KpiTable, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
-    assert _main(tmp_path, golden, real_table, "--no-baseline") == 0
-    markdown = (tmp_path / "r.md").read_text(encoding="utf-8")
-    assert "vs. the same model without tools" not in markdown
-    assert "golden.yaml`" in markdown and "r.json`" in markdown
-    assert "| Strict pass (targeted checks, no unsupported numbers) |" in markdown
 
 
 def test_report_paths_outside_the_repo_keep_only_the_file_name(tmp_path: Path) -> None:

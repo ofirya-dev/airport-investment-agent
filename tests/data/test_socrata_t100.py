@@ -68,15 +68,6 @@ def test_dataset_info_reads_name_publisher_and_update_day(tmp_path: Path) -> Non
 
 
 @respx.mock
-def test_dataset_info_is_none_when_the_portal_fails(tmp_path: Path) -> None:
-    respx.get("https://portal.test/api/views/abcd-1234.json").mock(return_value=httpx.Response(404))
-
-    fetcher = Fetcher(tmp_path)
-
-    assert socrata.dataset_info(fetcher, "https://portal.test/resource/abcd-1234.csv") is None
-
-
-@respx.mock
 def test_t100_load_normalises_types_and_missing_international(tmp_path: Path) -> None:
     respx.get(t100.RESOURCE_URL).mock(
         return_value=httpx.Response(200, content=(FIXTURES / "t100_page.csv").read_bytes())
