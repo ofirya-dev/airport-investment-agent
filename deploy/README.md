@@ -4,7 +4,7 @@
 
 **This ECS design has not been deployed**, and the commands below have not been run. The live demo
 runs the same image on a Lightsail container service, with conversations in DynamoDB
-([decisions §10](../docs/decisions.md#10-hosting), [§12](../docs/decisions.md#12-conversation-storage-dynamodb)).
+([appendix §10](../docs/appendix.md#10-hosting), [§12](../docs/appendix.md#12-conversation-storage-dynamodb)).
 Replace `<ACCOUNT_ID>`, `<REGION>` and `<IMAGE_TAG>` before using anything.
 
 | File | What it is |
@@ -73,7 +73,7 @@ Use the git commit SHA as `<IMAGE_TAG>` so each running task maps to a commit.
   AWS WAF web ACL to the ALB with a rate-based rule.
 - **Voice budget.** Voice routes have a tighter per-client limit and a daily budget for the whole service
   (`VOICE_RATE_LIMIT_PER_MINUTE`, `VOICE_DAILY_CHARS`, `VOICE_DAILY_TRANSCRIPTIONS`; see
-  [decisions §7](../docs/decisions.md#7-voice)). Set them to match the plan's quota; 0 turns a limit off.
+  [appendix §7](../docs/appendix.md#7-voice)). Set them to match the plan's quota; 0 turns a limit off.
 - **Spend caps.** Use a separate OpenAI project for the demo with its own API key and a monthly budget limit set
   in the OpenAI dashboard, and a separate ElevenLabs key with a character quota on the plan. If voice is not
   needed, leave `ELEVENLABS_API_KEY` out: the app returns 501 for speech and the browser speaks instead. Add an

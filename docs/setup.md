@@ -5,20 +5,17 @@ How to run every part of the project. The [README](../README.md) has the short v
 Requires [uv](https://docs.astral.sh/uv/) and GNU Make. The chat app also needs Node.js to build
 the frontend.
 
-## 1. Deterministic CLI (no API key, no network)
+## 1. Offline CLI: `brief` and `payback` (no API key, no network)
 
 It answers from the committed data snapshot:
 
 ```bash
 make install
-uv run airport-agent brief                       # the brief's four questions
-uv run airport-agent rank --region new-england   # add --weights growth=0.4,scale=0.3,...
-uv run airport-agent congestion LAX SNA
-uv run airport-agent long-haul ANC --threshold 3000
-uv run airport-agent unmet-demand SFO --target-load-factor 0.85
+uv run airport-agent brief     # the brief's four questions
+uv run airport-agent payback BOS --capex 200e6 --target-payback-years 20
 ```
 
-Add `--json` for machine-readable output.
+Add `--json` before `payback` for machine-readable output. Other analyses run through the chat.
 
 ## 2. Chat app
 
@@ -29,7 +26,6 @@ Copy `.env.example` to `.env` and set `OPENAI_API_KEY` and `OPENAI_MODEL`
 ```bash
 make web                     # build the frontend into web/dist
 make serve                   # FastAPI + chat UI on http://localhost:8000
-uv run airport-agent chat    # or talk to the agent in the terminal
 ```
 
 Without the ElevenLabs keys, spoken answers use the browser's voice.
@@ -51,7 +47,7 @@ docker run --rm -p 8000:8000 --env-file .env airport-agent
 The 2026-12-07 version also served the nine tools to MCP clients over stdio
 (`airport-agent-mcp`, about 165 lines over the same tool registry). It was removed here to keep
 the scope to what the brief asks for; the reasoning, and why MCP over HTTP would need real
-identity, per-user rate limits and an audit log, is in [decisions §9](decisions.md#9-tool-exposure).
+identity, per-user rate limits and an audit log, is in [appendix §9](appendix.md#9-tool-exposure).
 
 ## Project layout
 
@@ -59,8 +55,8 @@ identity, per-user rate limits and an audit log, is in [decisions §9](decisions
 data/snapshot/       committed Parquet snapshot + provenance manifest
 src/airport_agent/   data ingestion, analytics, tools, agent, API, evals
 web/                 React chat frontend
-evals/               golden question set
-deploy/              ECS task definition (production design; the demo runs on Lightsail, decisions §10)
+evals/               golden and regression question sets, generated reports in results/
+deploy/              ECS task definition (production design; the demo runs on Lightsail, appendix §10)
 tests/               test suite
-docs/                design, decisions, plan, eval results
+docs/                design, appendix (details and decisions), evaluation, data, setup
 ```

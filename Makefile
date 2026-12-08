@@ -26,14 +26,14 @@ check: lint typecheck test ## Everything CI runs
 refresh: ## Rebuild data/snapshot from the public sources (downloads ~400 MB, takes minutes)
 	uv run python -m airport_agent.data.refresh
 
-eval: ## Compare the agent with a no-tools baseline (needs OPENAI_API_KEY; writes docs/eval-results.md)
+eval: ## Compare the agent with a no-tools baseline (needs OPENAI_API_KEY; writes evals/results/latest.md)
 	uv run python -m airport_agent.evals.run
 
-eval-regression: ## Targeted regression cases, agent only (needs OPENAI_API_KEY; writes docs/eval-regression.md)
-	uv run python -m airport_agent.evals.run --golden evals/regression.yaml --no-baseline --out-md docs/eval-regression.md --out-json evals/results/regression.json
+eval-regression: ## Targeted regression cases, agent only (needs OPENAI_API_KEY; writes evals/results/regression.md)
+	uv run python -m airport_agent.evals.run --golden evals/regression.yaml --no-baseline --out-md evals/results/regression.md --out-json evals/results/regression.json
 
 eval-regression-rescore: ## Re-score the saved regression answers with the current scorer and cases (no API calls)
-	uv run python -m airport_agent.evals.rescore --write --cases evals/regression.yaml --results-json evals/results/regression.json --results-md docs/eval-regression.md
+	uv run python -m airport_agent.evals.rescore --write --cases evals/regression.yaml --results-json evals/results/regression.json --results-md evals/results/regression.md
 
 web: ## Build the chat UI into web/dist (needs Node 22+)
 	cd web && npm ci && npm run build

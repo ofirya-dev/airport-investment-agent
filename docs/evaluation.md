@@ -1,10 +1,10 @@
 # Testing and evaluation
 
-Generated reports: [golden set, agent vs. no tools](eval-results.md) · [regression set](eval-regression.md). Method: [decisions §8](decisions.md#8-evaluation).
+Generated reports: [golden set, agent vs. no tools](../evals/results/latest.md) · [regression set](../evals/results/regression.md). Method: [appendix §8](appendix.md#8-evaluation).
 
 ```bash
 make check   # ruff, ruff format --check, mypy --strict, pytest (offline, no keys)
-make eval          # needs OPENAI_API_KEY; writes docs/eval-results.md
+make eval          # needs OPENAI_API_KEY; writes evals/results/latest.md
 ```
 
 `make check` also runs in GitHub Actions on pushes to `main` and on every pull request. Tests use recorded API
@@ -14,10 +14,10 @@ responses and a scripted fake LLM, so they need no network.
 prompts) through the agent and through the same model with no tools. Both are scored
 deterministically against the analytics output: right tools, correct numbers, no unsupported
 numbers, refusals where expected, latency and cost. See
-[decisions §8](decisions.md#8-evaluation).
+[appendix §8](appendix.md#8-evaluation).
 
 Latest run (2026-12-07, `gpt-6.2-sol` at reasoning effort low, 24 cases; full table in
-[docs/eval-results.md](eval-results.md)):
+[evals/results/latest.md](../evals/results/latest.md)):
 
 ![Golden-set cases passed by category: the agent passes every category; the same model without tools passes only the out-of-scope cases](images/eval-categories.svg)
 
@@ -75,7 +75,7 @@ parameter and a follow-up re-rank. Besides the usual checks they test wording (p
 or must not appear) and which airport each number is attached to, and report a strict verdict.
 These cases were written knowing the fixes, so they show the fixes hold, not that the agent is
 better in general; the golden set above is the general check. Latest run:
-[docs/eval-regression.md](eval-regression.md).
+[evals/results/regression.md](../evals/results/regression.md).
 
 ## No tools vs v1 vs v2 (2026-12-08)
 

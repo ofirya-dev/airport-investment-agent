@@ -1,49 +1,29 @@
 """Command-line access to the deterministic analytics, no LLM and no API key required.
 
     airport-agent brief                     # the four example questions from the brief
-    airport-agent rank --region new-england
-    airport-agent congestion LAX SNA
-    airport-agent long-haul ANC --threshold 3000
-    airport-agent unmet-demand SFO --target-load-factor 0.85
-    airport-agent resolve "Santa Ana"
-    airport-agent chat                      # talk to the LLM agent (needs OPENAI_API_KEY)
+    airport-agent payback BOS --capex 200e6 --target-payback-years 20
 
-Add --json to any command for machine-readable output. The chat agent calls the same functions,
-so this is also the ground truth its answers are evaluated against.
+Add --json to payback for machine-readable output. The chat agent calls the same functions, so
+this is also the ground truth its answers are evaluated against.
 """
 
 from __future__ import annotations
 
 import argparse
-import secrets
 import sys
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING, NoReturn
+from typing import NoReturn
 
 from pydantic import BaseModel
 
 from airport_agent.analytics.congestion import CongestionComparison, compare_congestion
-from airport_agent.analytics.geography import (
-    REGIONS,
-    Resolution,
-    airports_in_states,
-    region_states,
-    resolve_airport,
-)
+from airport_agent.analytics.geography import airports_in_states, region_states
 from airport_agent.analytics.kpis import KpiTable
-from airport_agent.analytics.long_haul import DEFAULT_THRESHOLD_MI, LongHaulShare, long_haul_share
+from airport_agent.analytics.long_haul import LongHaulShare, long_haul_share
 from airport_agent.analytics.payback import PaybackScreen, payback_screen
-from airport_agent.analytics.scoring import Ranking, Weights, rank_airports
+from airport_agent.analytics.scoring import Ranking, rank_airports
 from airport_agent.analytics.store import Store
-from airport_agent.analytics.unmet_demand import (
-    DEFAULT_TARGET_LOAD_FACTOR,
-    UnmetDemand,
-    unmet_demand,
-)
-from airport_agent.config import load_env_file
-
-if TYPE_CHECKING:
-    from airport_agent.agent import Agent
+from airport_agent.analytics.unmet_demand import UnmetDemand, unmet_demand
 
 
 def _pct(value: float | None, digits: int = 1) -> str:
@@ -242,15 +222,6 @@ def render_payback(r: PaybackScreen) -> str:
     return "\n".join(lines)
 
 
-def render_resolution(r: Resolution) -> str:
-    lines = [f'"{r.query}": {r.note}']
-    lines += [
-        f"  {c.airport}  {c.name}, {c.city}, {c.state}  ({c.passengers_t12m:,} passengers T12M)"
-        for c in r.candidates
-    ]
-    return "\n".join(lines)
-
-
 def _emit[M: BaseModel](result: M | None, render: Callable[[M], str], as_json: bool) -> int:
     if result is None:
         print("Airport not found in the snapshot.", file=sys.stderr)
@@ -259,38 +230,10 @@ def _emit[M: BaseModel](result: M | None, render: Callable[[M], str], as_json: b
     return 0
 
 
-def _parse_weights(text: str | None) -> Weights | None:
-    if not text:
-        return None
-    pairs = (item.split("=", 1) for item in text.split(","))
-    return Weights(**{k.strip(): float(v) for k, v in pairs})
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="airport-agent", description=__doc__.splitlines()[0])
     parser.add_argument("--json", action="store_true", help="print JSON instead of text")
     sub = parser.add_subparsers(dest="command", required=True)
-
-    rank = sub.add_parser("rank", help="rank airports by expansion opportunity")
-    rank.add_argument("airports", nargs="*", help="airport codes")
-    rank.add_argument("--region", choices=sorted(REGIONS), help="US Census division")
-    rank.add_argument("--states", help="comma-separated state codes, e.g. MA,CT")
-    rank.add_argument(
-        "--weights", help="e.g. growth=0.4,utilisation=0.3,scale=0.1,pricing=0.1,airfield=0.1"
-    )
-
-    congestion = sub.add_parser("congestion", help="compare congestion indicators")
-    congestion.add_argument("airports", nargs="+")
-
-    long_haul = sub.add_parser("long-haul", help="share of long-haul departures")
-    long_haul.add_argument("airport")
-    long_haul.add_argument("--threshold", type=int, default=DEFAULT_THRESHOLD_MI)
-
-    unmet = sub.add_parser(
-        "unmet-demand", help="capacity headroom deficit (unmet-demand proxy) with evidence"
-    )
-    unmet.add_argument("airport")
-    unmet.add_argument("--target-load-factor", type=float, default=DEFAULT_TARGET_LOAD_FACTOR)
 
     payback = sub.add_parser("payback", help="simple payback, or passengers needed for a target")
     payback.add_argument("airport")
@@ -298,97 +241,23 @@ def build_parser() -> argparse.ArgumentParser:
     payback.add_argument("--added", type=int)
     payback.add_argument("--target-payback-years", type=float)
 
-    resolve = sub.add_parser("resolve", help="find airports by name, city or code")
-    resolve.add_argument("query")
-
     sub.add_parser("brief", help="answer the four example questions from the brief")
-
-    chat = sub.add_parser("chat", help="talk to the LLM agent in the terminal")
-    chat.add_argument("message", nargs="?", help="ask one question and exit")
     return parser
-
-
-def chat_turn(agent: Agent, session_id: str, message: str) -> bool:
-    """Stream one agent turn to stdout. Returns False when the turn ended in an error."""
-    for event in agent.run(session_id, message):
-        if event.type == "tool_call":
-            print(f"\n  [tool] {event.name} {event.arguments}", flush=True)
-        elif event.type == "text_delta":
-            print(event.text, end="", flush=True)
-        elif event.type == "final":
-            t = event.trace
-            cost = "n/a" if t.cost_usd is None else f"${t.cost_usd:.4f}"
-            print(
-                f"\n  [{t.model} | {t.steps} steps | {t.input_tokens:,} in / "
-                f"{t.output_tokens:,} out tokens | {t.latency_ms:,} ms | cost {cost}]"
-            )
-            if not event.grounding.ok:
-                unsupported = ", ".join(event.grounding.unsupported_numbers)
-                print(f"  [warning] numbers not found in any tool result: {unsupported}")
-        elif event.type == "error":
-            print(f"\n  [error] {event.message}", file=sys.stderr)
-            return False
-    return True
-
-
-def _chat(question: str | None) -> int:
-    from airport_agent.agent import ConfigError, build_agent
-
-    load_env_file()  # entry point only; library code never reads .env
-    try:
-        agent = build_agent()
-    except ConfigError as exc:
-        print(f"{exc} (see .env.example)", file=sys.stderr)
-        return 2
-    session_id = secrets.token_urlsafe(24)
-    if question:
-        return 0 if chat_turn(agent, session_id, question) else 1
-    print("Ask about US airport investment. Empty line or Ctrl+C to quit.")
-    try:
-        while line := input("\nyou> ").strip():
-            chat_turn(agent, session_id, line)
-    except (EOFError, KeyboardInterrupt):
-        print()
-    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.command == "chat":
-        return _chat(args.message)
     table = KpiTable(Store())
-    as_json: bool = args.json
 
-    if args.command == "rank":
-        states = region_states(args.region) if args.region else None
-        if args.states:
-            states = [s.strip() for s in args.states.split(",")]
-        airports = list(args.airports) + (airports_in_states(states, table) if states else [])
-        if not airports:
-            print("Give airport codes, --region or --states.", file=sys.stderr)
-            return 2
-        ranking = rank_airports(airports, table, _parse_weights(args.weights))
-        return _emit(ranking, render_ranking, as_json)
-    if args.command == "congestion":
-        return _emit(compare_congestion(args.airports, table), render_congestion, as_json)
-    if args.command == "long-haul":
-        return _emit(
-            long_haul_share(args.airport, table, args.threshold), render_long_haul, as_json
-        )
-    if args.command == "unmet-demand":
-        result = unmet_demand(args.airport, table, args.target_load_factor)
-        return _emit(result, render_unmet, as_json)
     if args.command == "payback":
-        result_p = payback_screen(
+        result = payback_screen(
             args.airport,
             table,
             args.capex,
             args.added,
             target_payback_years=args.target_payback_years,
         )
-        return _emit(result_p, render_payback, as_json)
-    if args.command == "resolve":
-        return _emit(resolve_airport(args.query, table), render_resolution, as_json)
+        return _emit(result, render_payback, args.json)
 
     # brief: the four example questions, answered from data only
     new_england = airports_in_states(region_states("new-england") or [], table)

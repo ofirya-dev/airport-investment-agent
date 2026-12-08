@@ -1,8 +1,8 @@
 # Design: Airport Investment Intelligence Agent
 
 Date: 2026-12-08. Data: T-100 to 2026-08, On-Time to 2026-09, DOT fares to 2026-Q1. Reads on its
-own; appendices: [design-details.md](design-details.md) (formulas, worked answers, grounding
-rules, runtime) and [decisions.md](decisions.md) (every alternative considered).
+own; [appendix.md](appendix.md) has the formulas, worked answers, grounding rules, runtime and
+every alternative considered.
 
 ## Summary
 
@@ -47,7 +47,7 @@ the result as passengers per gate: throughput evidence, never scored.
 **Uncertainty.** A missing KPI counts as the median and is flagged, with the score at that
 component's 0 and 100 (bounds, not a confidence interval); under 80% weighted coverage the score
 is provisional. Each weight moves ±10 points and the result reports order changes and near ties
-(within 3 points): New England's BGR, BOS and PWM are one (design-details B2).
+(within 3 points): New England's BGR, BOS and PWM are one ([appendix B2](appendix.md#b2-score-details-missing-data-robustness-feasibility)).
 
 **Payback.** Each airport shows its operating revenue per enplanement from its FAA Form 127
 filing (FY2025), a whole-airport average. `payback_screen` = capex / (added enplanements ×
@@ -79,7 +79,7 @@ was turned away.
 | Committed snapshot of free public data (public APIs per question; OAG or Cirium) | Reproducible, fast, offline tests; free and citable | As old as the last refresh. Daily data: a scheduled job; a client licence for forward capacity |
 
 Six more design questions (MCP vs CLI, LangChain vs LangGraph, RAG, many services and agents on
-shared models, AI practices, Dockerfile vs ECS): [decisions appendix](decisions.md#appendix-design-questions).
+shared models, AI practices, Dockerfile vs ECS): [appendix](appendix.md#design-questions).
 
 ## 3. Where AI is used, and where it is not
 
@@ -98,7 +98,7 @@ repeats, with tools disabled at step 8; code then runs the grounding check and s
 
 **Guardrails.** The grounding check finds every number of the answer in the session's tool output
 (signs and percentages checked; user-typed numbers shown as unverified). It warns, cannot block,
-and cannot tell that a number belongs to the right airport (design-details D). The agent declines
+and cannot tell that a number belongs to the right airport ([appendix D](appendix.md#d-grounding-rules-agentgroundingpy)). The agent declines
 non-US, non-airport and buy-or-sell questions; injection is resisted by the same tool-only rule.
 
 **Runtime.** `make refresh` writes BTS, DOT, FAA and OurAirports data to a committed Parquet

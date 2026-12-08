@@ -4,7 +4,7 @@
     uv run python -m airport_agent.evals.run --only brief-sfo-unmet-demand --no-baseline
 
 Needs OPENAI_API_KEY (and OPENAI_MODEL or --model); calls the real API, so it is not part of
-`make check`. Writes docs/eval-results.md and evals/results/latest.json. Exits 1 if the agent's
+`make check`. Writes evals/results/latest.md and latest.json. Exits 1 if the agent's
 pass rate is below --min-pass-rate, 2 if it cannot run.
 """
 
@@ -33,7 +33,7 @@ from airport_agent.evals.golden import GOLDEN_PATH, REPO_ROOT, Case, load_cases
 from airport_agent.evals.scorer import CaseScore, RunRecord, score
 from airport_agent.evals.truth import Truth, case_truth, numbers_in
 
-DEFAULT_MD = REPO_ROOT / "docs" / "eval-results.md"
+DEFAULT_MD = REPO_ROOT / "evals" / "results" / "latest.md"
 DEFAULT_JSON = REPO_ROOT / "evals" / "results" / "latest.json"
 
 

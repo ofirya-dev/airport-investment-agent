@@ -14,7 +14,7 @@ Project costs are never invented: they come from the investor.
 repository): `uv run airport-agent brief`.
 
 **Read next:** [design](docs/design.md) (about 6 minutes) · [setup](docs/setup.md) ·
-[evaluation](docs/evaluation.md) · [data and privacy](docs/data.md) · [decisions](docs/decisions.md)
+[evaluation](docs/evaluation.md) · [data and privacy](docs/data.md) · [appendix](docs/appendix.md) (details, decisions)
 
 ## The brief's four questions
 
@@ -26,7 +26,7 @@ repository): `uv run airport-agent brief`.
 | Unmet demand at SFO, and why | Why: taxi-out time at the 97th percentile, fares at the 87th and full planes (87th) point to a constrained airfield; SFO is also an IATA Level 2 (schedule-facilitated) airport. Which constraint binds is a hypothesis, not measured. Rejected demand is not observable; the proxy is a capacity headroom deficit that depends on the assumed load-factor target: 850,127 seats a year at 80%, 67,382 at 85% (about 396 flights), none at 90%. A spill model would give turned-away passengers as a range, but needs a demand variability that no public data gives, so the target sensitivity is shown instead |
 
 Worked answers, with the component tables, weight sensitivity and formulas:
-[design-details §C](docs/design-details.md#c-the-briefs-four-questions-worked). The chat agent
+[appendix §C](docs/appendix.md#c-the-briefs-four-questions-worked). The chat agent
 calls the same functions, shows tool results as tables and charts built from tool output (not
 from the model's text), a trace of tool calls, tokens and cost, and a warning if the answer
 contains a number no tool returned.
@@ -38,7 +38,7 @@ contains a number no tool returned.
 | The brief asks for | Where it is |
 |---|---|
 | The goal: find the most profitable airports | Revenue per enplanement from FAA filings beside the score; `payback_screen` turns the investor's capex and added passengers into a payback range; costs and traffic are asked for, never invented |
-| Answers to the four example questions | The table above; [worked answers](docs/design-details.md#c-the-briefs-four-questions-worked); `uv run airport-agent brief`; the chat |
+| Answers to the four example questions | The table above; [worked answers](docs/appendix.md#c-the-briefs-four-questions-worked); `uv run airport-agent brief`; the chat |
 | Public APIs for aviation data | BTS T-100 and DOT airfares (Socrata APIs), FAA NAS Status (live); [sources](docs/data.md#sources-and-freshness) |
 | Rank or compare by defined KPIs | Expansion score, congestion index, long-haul share, unmet demand ([design §1](docs/design.md#1-scoring-methodology)) |
 | Deterministic scoring, not only LLM output | `src/airport_agent/analytics/`; the LLM never computes a number |
@@ -63,9 +63,9 @@ configured. All of `src/`: 8,694 lines (`git ls-files` and `wc -l`, 2026-12-08).
 
 **Extras, off by default:** DynamoDB threads (`THREADS_TABLE`), access codes and rate limits,
 ElevenLabs voice, the eval harness (`make eval`, needs a key) and `deploy/` (optional deployment
-material, [design-details A2](docs/design-details.md#a2-deployed-demo-services-and-data-stores)).
-Cut on purpose: an MCP server and an eleven-model comparison ([decisions §8](docs/decisions.md#8-evaluation)).
-Not built: a demand forecast, project costs, user accounts, RAG ([next](docs/design-details.md#j-what-id-do-next)).
+material, [appendix A2](docs/appendix.md#a2-deployed-demo-services-and-data-stores)).
+Cut on purpose: an MCP server and an eleven-model comparison ([appendix §8](docs/appendix.md#8-evaluation)).
+Not built: a demand forecast, project costs, user accounts, RAG ([next](docs/appendix.md#j-what-id-do-next)).
 
 ## Evaluation in brief
 
@@ -74,7 +74,7 @@ prompts) through the agent and through the same model (`gpt-6.2-sol`, reasoning 
 no tools, scored by fixed rules; no LLM grades another LLM. Agent 24/24 cases and 37/37 key facts;
 no tools 2/24 and 3/37. Rerun on this version (2026-12-08): 24/24. The cases and the scorer were
 adjusted while reading answers, so this is a regression set, not a benchmark; each scorer
-correction is listed with the raw and re-scored results ([docs/evaluation.md](docs/evaluation.md), [regression set](docs/eval-regression.md)).
+correction is listed with the raw and re-scored results ([docs/evaluation.md](docs/evaluation.md), [regression set](evals/results/regression.md)).
 
 ## Run it
 
@@ -88,11 +88,10 @@ make web && make serve       # chat on http://localhost:8000
 make check                   # lint, types, tests (offline)
 ```
 
-Other CLI commands, Docker and the project layout: [docs/setup.md](docs/setup.md). Design
+Docker, the `payback` command and the project layout: [docs/setup.md](docs/setup.md). Design
 questions (MCP vs CLI, LangChain vs LangGraph, RAG, scaling, Dockerfile vs ECS):
-[decisions appendix](docs/decisions.md#appendix-design-questions). Scaling and taking it to a
-client: [design-details G](docs/design-details.md#g-scaling-out-not-built) and
-[I](docs/design-details.md#i-taking-it-to-a-client).
+[appendix](docs/appendix.md#design-questions), which also covers
+[taking it to a client](docs/appendix.md#i-taking-it-to-a-client).
 
 ## License
 

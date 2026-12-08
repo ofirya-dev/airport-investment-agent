@@ -23,7 +23,7 @@ self-reported by airport sponsors; a few report a figure far from their peers (L
 per enplanement, from 24,185 filed enplanements), which the percentile keeps from distorting
 the comparison. No source needs a key. The snapshot was built on 2026-12-07; `make refresh` rebuilds it
 (downloads about 400 MB). Sources considered and rejected are in
-[decisions §5](decisions.md#5-data-sources).
+[appendix §5](appendix.md#5-data-sources).
 
 Limitations:
 - BTS data lags by about three months.
@@ -45,8 +45,8 @@ in SQLite by default (`THREADS_DB`, default `.cache/threads.sqlite`) or in Dynam
 `THREADS_TABLE` is set, for hosts without a persistent disk. Removing a thread hides it; every
 thread can be purged 30 days after its last activity (SQLite at startup and every 100 new
 threads; DynamoDB by TTL, usually within days). No account or email is collected. Details and
-alternatives (including LangGraph's checkpointer): [decisions §11](decisions.md#11-conversation-threads),
-[§12](decisions.md#12-conversation-storage-dynamodb).
+alternatives (including LangGraph's checkpointer): [appendix §11](appendix.md#11-conversation-threads),
+[§12](appendix.md#12-conversation-storage-dynamodb).
 
 Services that receive data, and what they get:
 
