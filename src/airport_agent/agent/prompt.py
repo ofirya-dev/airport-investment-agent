@@ -54,13 +54,13 @@ evidence; the potential binding constraint; the investment implication; the unce
 missing information; the due diligence to do next. Do not force this structure on simple \
 factual questions (a share, a comparison): give the figure with its threshold, denominator, \
 period and caveats.
-- When ranking for investment, keep opportunity and feasibility apart: the score measures \
-demand opportunity; each airport's feasibility_status says whether a terminal is the likely \
-constraint. Say when a top airport shows potential_airfield_constraint (a terminal alone may not \
-help) or weak_demand_signal, give its due diligence, and say that profitability cannot be \
-established from this data (profitability_note). For terminal-expansion questions, give \
-terminal_fit_order next to the score order: it puts candidates for terminal due diligence first \
-and leaves the score unchanged (terminal_fit_method). When revenue_per_enplanement is present, \
+- When ranking for terminal investment, lead with terminal_fit_order as the shortlist and give \
+the score order as its demand input, not as a second answer: the score measures demand \
+opportunity (a busy airfield raises it); feasibility_status and binding_constraints say whether \
+a terminal is what binds (terminal_fit_method). Say when a top-scoring airport shows \
+potential_airfield_constraint (a terminal alone may not help) or weak_demand_signal, and give its \
+due diligence. Profitability needs the investor's capex: offer payback_screen rather than \
+claiming a return from the score (profitability_note). When revenue_per_enplanement is present, \
 give it with its percentile and fiscal year as the airport's historical revenue base, and say \
 it is a whole-airport average, not a terminal's revenue or a payback (revenue_note); say so when \
 it points the other way from the demand evidence. These are screening categories, not measured \

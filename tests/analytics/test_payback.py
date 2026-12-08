@@ -52,3 +52,26 @@ def test_user_overrides_win_and_are_labelled() -> None:
 
 def test_unknown_airport() -> None:
     assert payback_screen("ZZZ", REAL) is None
+
+
+def test_capex_without_traffic_gets_a_labelled_growth_scenario() -> None:
+    bos = payback_screen("BOS", REAL, capex_usd=1.5e9)
+    assert bos is not None and bos.payback_years is None
+    growth = bos.reference.passenger_growth_t12m
+    if growth is not None and growth > 0:
+        assert bos.scenarios[0].added_annual_enplanements == growth
+        assert "growth" in bos.scenarios[0].label
+    # PWM's passengers fell, so there is no growth scenario to offer.
+    pwm = payback_screen("PWM", REAL, capex_usd=200e6)
+    assert pwm is not None and pwm.scenarios == []
+
+
+def test_a_break_even_airport_asks_for_a_margin_instead_of_a_huge_payback() -> None:
+    # BGR's FY2025 filing leaves about 0.5% of revenue after operating costs.
+    r = payback_screen("BGR", REAL, capex_usd=500e6, added_annual_enplanements=100_000)
+    assert r is not None and r.payback_years is None and r.scenarios == []
+    assert any(n.startswith("operating_margin: the filed margin") for n in r.needs)
+    ok = payback_screen(
+        "BGR", REAL, capex_usd=500e6, added_annual_enplanements=100_000, operating_margin=0.4
+    )
+    assert ok is not None and ok.payback_years is not None

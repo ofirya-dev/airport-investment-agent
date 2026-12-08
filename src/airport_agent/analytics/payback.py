@@ -26,6 +26,9 @@ from airport_agent.analytics.store import Store
 from airport_agent.data.sources.cats import TABLE as CATS_TABLE
 
 SENSITIVITY = 0.20
+# Below this filed margin the airport runs near break-even (207 of 434 FY2025 filings), so a
+# payback on it would be meaningless; the investor's own margin assumption is asked for instead.
+MIN_FILED_MARGIN = 0.05
 
 ASSUMPTIONS = [
     "Capex and added enplanements are the investor's inputs, not estimates from the data.",
@@ -48,6 +51,14 @@ class ReferencePoints(BaseModel):
     filed_enplanements: int | None  # as filed on Form 127 for the fiscal year
 
 
+class Scenario(BaseModel):
+    """A payback computed on an added-passenger figure taken from the data, labelled as such."""
+
+    label: str
+    added_annual_enplanements: int
+    payback_years: float | None
+
+
 class PaybackScreen(BaseModel):
     airport: str
     name: str
@@ -62,6 +73,9 @@ class PaybackScreen(BaseModel):
     payback_years_range: tuple[float, float] | None  # (fast end, slow end)
     needs: list[str]  # inputs to ask the investor for; empty when the figure is computed
     reference: ReferencePoints
+    # With capex but no traffic input: the payback if the project carried last year's passenger
+    # growth again each year. A scenario from the data, not a forecast; the user's figure wins.
+    scenarios: list[Scenario] = []
     assumptions: list[str] = ASSUMPTIONS
 
 
@@ -109,7 +123,8 @@ def payback_screen(
     filed_rpe = filing.revenue_per_enplanement if filing else None
     filed_margin = filing.margin if filing else None
     rpe = revenue_per_enplanement if revenue_per_enplanement is not None else filed_rpe
-    margin = operating_margin if operating_margin is not None else filed_margin
+    thin = operating_margin is None and filed_margin is not None and filed_margin < MIN_FILED_MARGIN
+    margin = operating_margin if operating_margin is not None else (None if thin else filed_margin)
     rpe_source = "user" if revenue_per_enplanement is not None else f"FAA Form 127 FY{year}"
     margin_source = (
         "user"
@@ -125,7 +140,12 @@ def payback_screen(
     if rpe is None:
         needs.append("revenue_per_enplanement: no Form 127 figure for this airport")
     if margin is None:
-        needs.append("operating_margin: no Form 127 figure for this airport")
+        needs.append(
+            f"operating_margin: the filed margin ({filed_margin:.1%}) is too thin to fund capex "
+            "from operations; give the margin the project would earn"
+            if thin and filed_margin is not None
+            else "operating_margin: no Form 127 figure for this airport"
+        )
 
     cash = years = span = None
     if (
@@ -147,6 +167,23 @@ def payback_screen(
         if kpis.passengers_prior_t12m is not None
         else None
     )
+    scenarios = []
+    if (
+        capex_usd is not None
+        and added_annual_enplanements is None
+        and growth is not None
+        and growth > 0
+        and rpe is not None
+        and margin is not None
+    ):
+        cash_g = growth * rpe * margin
+        scenarios.append(
+            Scenario(
+                label="last year's passenger growth, carried again each year",
+                added_annual_enplanements=growth,
+                payback_years=round(capex_usd / cash_g, 1) if cash_g > 0 else None,
+            )
+        )
     return PaybackScreen(
         airport=kpis.airport,
         name=kpis.name,
@@ -154,12 +191,15 @@ def payback_screen(
         added_annual_enplanements=added_annual_enplanements,
         revenue_per_enplanement=None if rpe is None else round(rpe, 2),
         revenue_source=rpe_source,
-        operating_margin=None if margin is None else round(margin, 3),
+        operating_margin=round(margin, 3)
+        if margin is not None
+        else (round(filed_margin, 3) if filed_margin is not None else None),
         margin_source=margin_source,
         annual_operating_cash_usd=cash,
         payback_years=years,
         payback_years_range=span,
         needs=needs,
+        scenarios=scenarios,
         reference=ReferencePoints(
             enplanements_t12m=kpis.passengers_t12m,
             passenger_growth_t12m=growth,

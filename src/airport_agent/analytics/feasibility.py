@@ -42,8 +42,9 @@ AIRFIELD_SIGNALS = {
 PROFITABILITY_NOTE = (
     "Demand opportunity is not profitability. Project capex, operating costs, the share of extra "
     "traffic the airport would capture as revenue, and actual terminal and gate capacity are not "
-    "in the data, and extra throughput is not guaranteed, so project profitability cannot be "
-    "established here."
+    "in the data, and extra throughput is not guaranteed, so the score alone cannot establish "
+    "project profitability; payback_screen gives a simple payback from the investor's capex "
+    "and the airport's filed revenue and margin."
 )
 
 METHOD = (

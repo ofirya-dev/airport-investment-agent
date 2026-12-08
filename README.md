@@ -4,10 +4,11 @@ A chat agent that helps analysts at a US airport-modernisation investor shortlis
 demand is pressing on terminal and airfield capacity. You ask in plain language, by text or voice,
 and follow up ("and what about Portland?"). The LLM chooses the analysis and explains it; every
 number comes from deterministic, tested Python over public BTS, DOT, FAA and OurAirports data,
-and each answer states its data period, method, assumptions and caveats. It is not a profit
-model: no project costs or terminal revenue are in the data. Beside the score it shows each
-airport's historical operating revenue per enplanement (FAA Form 127), so the score is a first
-screen of demand pressure with the revenue base next to it.
+and each answer states its data period, method, assumptions and caveats. An investment answer
+goes in three steps: where demand presses on capacity (the score), whether a terminal is what
+binds (a feasibility screen and sourced legal limits, giving a terminal-fit shortlist), and
+whether it pays back (a payback screen from the investor's capex with the airport's filed
+revenue and margin). Project costs are never invented: they come from the investor.
 
 **See the answers with no API key** (needs [uv](https://docs.astral.sh/uv/); the data is in the
 repository): `uv run airport-agent brief`.

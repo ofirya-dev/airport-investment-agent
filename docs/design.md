@@ -76,7 +76,8 @@ terminal revenue is in the data, so neither the score nor this figure estimates 
 "most profitable", `payback_screen` gives a simple payback from the investor's own capex and
 added passengers, with the airport's filed revenue per enplanement and operating margin before
 depreciation (overridable): undiscounted, with a ±20% range. Missing inputs are asked for, never
-estimated.
+estimated. Where the filed margin is under 5% (207 of 434 FY2025 filings: many airports run near
+break-even), it asks for the investor's margin rather than report a payback of centuries.
 
 **Uncertainty and feasibility,** in brief (full rules and New England figures in
 [design-details B2](design-details.md#b2-score-details-missing-data-robustness-feasibility)):
@@ -88,7 +89,9 @@ estimated.
 - A feasibility screen sits beside the score and does not change it: high demand with an
   elevated airfield (taxi-out, delays, departures per runway) reads as a potential airfield
   constraint, where a terminal alone may not help; high demand without it, as a candidate for
-  terminal due diligence. Thresholds are stated and uncalibrated.
+  terminal due diligence. Thresholds are stated and uncalibrated. Sourced legal limits (slots,
+  passenger or gate caps) feed the same screen. For a terminal question the answer leads with the
+  resulting terminal-fit shortlist; the score order is its demand input, not a second answer.
 
 | Other measure | Definition | Brief answer |
 |---|---|---|
