@@ -23,9 +23,9 @@ repository): `uv run airport-agent brief`.
 
 | Brief question | Answer (T-100 to 2026-08, On-Time to 2026-09) |
 |---|---|
-| New England airports for terminal expansion | Terminal-fit shortlist: PWM, BDL and BTV are candidates for terminal due diligence (full planes, airfield signals normal); BOS has the demand but shows a potential airfield constraint, which a terminal alone may not fix; BGR has the top demand score (65.7, a near tie with BOS 64.0 and PWM 63.6) but its lead rests on growth from a small base, not full planes |
+| New England airports for terminal expansion | Terminal-fit shortlist: PWM, BDL and BTV are candidates for terminal due diligence (full planes, airfield signals normal); BOS has the demand but shows a potential airfield constraint, which a terminal alone may not fix; BGR has the top demand score (65.7, a near tie with BOS 64.0 and PWM 63.6) but its lead rests on growth from a small base, not full planes. Gate counts, as evidence only: PWM 14 gates, about 91,000 passengers a year per gate; BDL 22 contact gates, 145,000; BOS 105 contact gates, 200,000 (throughput, not measured use; MHT, ORH and BTV not sourced) |
 | LA vs Santa Ana congestion | LAX 66.4 vs SNA 53.6 of 100, driven by taxi-out time and load factor, then departures per runway. The two are congested differently: LAX's congestion shows on the airfield; SNA's binding limit is regulatory, a settlement agreement that caps it at 12.2 million passengers a year and 95 daily departures, with a curfew (sourced constraints table). The index measures the first, not the second |
-| Long-haul share out of Anchorage | Depends on the definition: at 3,000 miles, 4.9% of domestic passenger flights and about 18.5% of all departures (international and cargo included); at 4,000 km (2,485 miles), 17.8% and about 29.6%. Many departures are freighters (31.9 passengers per departure) |
+| Long-haul share out of Anchorage | Depends on the definition. Counted route by route (T-100 segments, all carriers): at 3,000 miles, 29.2% of all departures, cargo included, but 2.7% of passenger-service departures and 4.9% of domestic passenger flights; at 4,000 km (2,485 miles), 41.1%, 9.5% and 17.8%. Most long-haul departures are freighters (51.6% of cargo departures are long-haul) |
 | Unmet demand at SFO, and why | Why: taxi-out time at the 97th percentile, fares at the 87th and full planes (87th) point to a constrained airfield; SFO is also an IATA Level 2 (schedule-facilitated) airport. Which constraint binds is a hypothesis, not measured. Rejected demand is not observable; the proxy is a capacity headroom deficit that depends on the assumed load-factor target: 850,127 seats a year at 80%, 67,382 at 85% (about 396 flights), none at 90% |
 
 Worked answers, with the component tables, weight sensitivity and formulas:
@@ -43,12 +43,12 @@ a warning if the answer contains a number no tool returned.
 | The goal: find the most profitable airports | Revenue per enplanement from FAA filings beside the score; `payback_screen` turns the investor's capex and added passengers into a payback range; costs and traffic are asked for, never invented |
 | Answers to the four example questions | The table above; [worked answers](docs/design-details.md#c-the-briefs-four-questions-worked); `uv run airport-agent brief`; the chat |
 | Public APIs for aviation data | BTS T-100 and DOT airfares (Socrata APIs), FAA NAS Status (live); [sources](docs/data.md#sources-and-freshness) |
-| Rank or compare by defined KPIs | Expansion score, congestion index, long-haul share, unmet demand ([design §2](docs/design.md#2-scoring-methodology)) |
+| Rank or compare by defined KPIs | Expansion score, congestion index, long-haul share, unmet demand ([design §1](docs/design.md#1-scoring-methodology)) |
 | Deterministic scoring, not only LLM output | `src/airport_agent/analytics/`; the LLM never computes a number |
-| Clear reasoning, assumptions, uncertainty, scope | Every result carries period, assumptions and caveats; rankings report near ties ([design §5](docs/design.md#5-assumptions-and-scope)) |
+| Clear reasoning, assumptions, uncertainty, scope | Every result carries period, assumptions and caveats; rankings report near ties ([design §5](docs/design.md#5-assumptions)) |
 | Conversational follow-ups | Conversation history per thread; follow-up cases in the evaluation |
 | Chat interface, voice as a bonus | Web chat; speech-to-text and read-aloud |
-| Short design document | [docs/design.md](docs/design.md): [scoring](docs/design.md#2-scoring-methodology), [trade-offs](docs/design.md#3-key-trade-offs), [where AI is used](docs/design.md#4-where-ai-is-used-and-where-it-is-not) |
+| Short design document | [docs/design.md](docs/design.md): [scoring](docs/design.md#1-scoring-methodology), [trade-offs](docs/design.md#2-key-trade-offs), [where AI is used](docs/design.md#3-where-ai-is-used-and-where-it-is-not) |
 
 **Time.** Built over about ten hours (6-7 December 2026) with an AI coding assistant (see
 [How this was built](#how-this-was-built)); the core worked about four hours in. Not built: a
@@ -75,10 +75,10 @@ asks for is in those files plus the data snapshot, the web chat and the CLI.
   not deployed.
 
 **Cut on purpose:** an MCP server and an eleven-model comparison, built in the 2026-12-07 version
-and removed to keep to the brief ([decisions §8-9](docs/decisions.md#8-evaluation)). **Missing,
-and the first thing to add:** gate and terminal inventory. Public federal data has none, so the
-terminal screen uses demand and airfield proxies
-([design-details J](docs/design-details.md#j-what-id-do-next)).
+and removed to keep to the brief ([decisions §8-9](docs/decisions.md#8-evaluation)). **Partly added:** terminal gate counts for 10 airports
+(`data/reference/terminal_gates.csv`, each from the operator's report, bond statement or master
+plan), shown as passengers per gate beside the result and never scored. Gate capacity and use
+are still missing ([design-details J](docs/design-details.md#j-what-id-do-next)).
 
 ## How it works
 
@@ -86,12 +86,12 @@ The LLM chooses the analysis and explains it; code computes every number. A batc
 dated Parquet snapshot of public data with a provenance manifest; deterministic analytics
 (DuckDB and Python) compute the KPIs and scores; nine typed tools expose them to a short agent
 loop on the OpenAI Responses API, and the same functions serve the CLI and the
-evals. Diagrams of the system and of one turn: [design §1](docs/design.md#1-architecture) and
-[§4](docs/design.md#4-where-ai-is-used-and-where-it-is-not). Deployed demo (Lightsail, DynamoDB,
+evals. Diagrams of the system and of one turn: [design §4](docs/design.md#4-architecture) and
+[§3](docs/design.md#3-where-ai-is-used-and-where-it-is-not). Deployed demo (Lightsail, DynamoDB,
 outside APIs): [design-details A2](docs/design-details.md#a2-deployed-demo-services-and-data-stores).
 Design questions (MCP vs CLI, LangChain vs LangGraph, RAG, many services and agents, AI
 engineering practices, Dockerfile vs ECS task definition):
-[design §6](docs/design.md#6-design-questions-and-where-they-are-answered).
+[design §6](docs/design.md#6-design-questions).
 
 ## Evaluation in brief
 
@@ -152,8 +152,8 @@ Other CLI commands, Docker and the project layout: [docs/setup.md](docs/setup.md
 
 | Topic | Where |
 |---|---|
-| Scoring method, weights, congestion index | [design §2](docs/design.md#2-scoring-methodology) |
-| Key trade-offs and where AI is used | [design §3-4](docs/design.md#3-key-trade-offs) |
+| Scoring method, weights, congestion index | [design §1](docs/design.md#1-scoring-methodology) |
+| Key trade-offs and where AI is used | [design §2-3](docs/design.md#2-key-trade-offs) |
 | Data sources, freshness and limitations | [data.md](docs/data.md#sources-and-freshness) |
 | Conversations, retention, services that receive data | [data.md](docs/data.md#conversations-and-data-kept) |
 | Deployed demo: services and data stores | [design-details A2](docs/design-details.md#a2-deployed-demo-services-and-data-stores) |

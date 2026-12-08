@@ -14,6 +14,7 @@ update date is what the publisher reports, recorded by `make refresh` in
 | [Passenger Boarding (Enplanement) and All-Cargo Data for U.S. Airports](https://www.faa.gov/airports/planning_capacity/passenger_allcargo_stats/passenger) (FAA) | XLSX file | CY2025 | 2026-09-28 | Hub class |
 | [OurAirports open data](https://ourairports.com/data/) (community, public domain) | CSV files | current | 2026-12-06 | Names, states, runways |
 | [CATS Form 127: Operating and Financial Summary](https://cats.airports.faa.gov/reports) (FAA) | CSV exports, by FAA region | FY2025 (sponsor fiscal years) | 2026-11-24 | Operating revenue per enplanement, beside the score |
+| [T-100 Segment (All Carriers)](https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FMG) (BTS) | Download form, monthly files | 2025-09 to 2026-08 | accessed 2026-12-08 | Long-haul share by route (supplementary: if missing, a labelled estimate) |
 | FAA NAS Status | API, live | at question time | live | Current delays, shown not scored |
 
 CATS has no download API: the nine regional CSV exports are committed in `data/raw/cats/`, and a

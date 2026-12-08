@@ -1,4 +1,4 @@
-# Decisions
+# Decisions (appendix to design.md)
 
 These are the decisions taken while building the agent, dated 2026-12-06 to 2026-12-08. Each
 records the choice, every alternative considered with the reason it was not taken, and what

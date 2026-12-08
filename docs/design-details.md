@@ -1,4 +1,4 @@
-# Design details
+# Design details (appendix to design.md)
 
 Date: 2026-12-07. Supporting detail for [design.md](design.md): the full data flow, exact
 formulas, worked answers for the brief's four questions, the grounding rules, the runtime limits,
@@ -217,12 +217,17 @@ are shown next to the index but not scored, because a single moment is noisy.
 
 **3. Long-haul share out of Anchorage** (threshold 3,000 statute miles, a parameter).
 - Domestic, exact for reporting passenger carriers: 990 of 20,199 On-Time departures = 4.9%.
-- International (T-100, all carriers, cargo included): 12,567 departures averaging 4,346 miles,
-  so they count as long-haul.
-- Combined estimate = (domestic share x domestic T-100 departures + international departures if
-  their average distance meets the threshold) / all T-100 departures = 18.5% of 87,705.
+- All carriers, counted route by route from T-100 segment records (2025-09 to 2026-08, 12 of 12
+  months): 25,608 of 87,705 departures = 29.2%; passenger service (classes F, L) 1,081 of 40,214
+  = 2.7%; cargo service (G, P) 24,527 of 47,491 = 51.6%; domestic 17.6%; international 98.7%.
+  The route totals match the airport-level T-100 table exactly (87,705; 75,138 domestic; 12,567
+  international), and a separate query over the raw files gives the same shares.
+- The earlier estimate (the passenger carriers' 4.9% applied to all domestic departures, plus
+  international departures by average distance) gave 18.5%: it missed the long domestic freighter
+  routes. It remains only as the labelled fallback when route data is missing.
 - The answer depends on the definition, so both common ones are reported: at 4,000 km
-  (2,485 miles), 17.8% of domestic passenger flights and 29.6% of all departures.
+  (2,485 miles), 17.8% of domestic passenger flights, 9.5% of passenger-service departures and
+  41.1% of all departures.
 - At 31.9 passengers per departure many departures are freighters, and the answer says so. The
   score's under-30 flag does not fire at ANC, so its airfield component is inflated by cargo
   without a flag.

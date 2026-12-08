@@ -61,8 +61,15 @@ def render_ranking(r: Ranking) -> str:
         for i, code in enumerate(r.terminal_fit_order, 1):
             s = by_code[code]
             status = s.feasibility_status.value if s.feasibility_status else "not screened"
-            lines.append(f"  {i:>2}. {code:<4} {status} (demand score {s.score:.1f})")
-        lines += [f"  {r.terminal_fit_method}", ""]
+            gate = (
+                f"; {s.gates} gates ({s.gate_basis}), {s.passengers_per_gate:,.0f} passengers/gate"
+                if s.gates and s.passengers_per_gate is not None
+                else ""
+            )
+            lines.append(f"  {i:>2}. {code:<4} {status} (demand score {s.score:.1f}{gate})")
+        lines += [f"  {r.terminal_fit_method}"]
+        lines += [f"  {r.gates_note}"] if r.gates_note else []
+        lines.append("")
     lines += ["Demand score (the input to the shortlist, not a second answer)", r.method, ""]
     header = f"{'#':>2}  {'Airport':<7} {'Score':>5}  " + "  ".join(f"{c:>11}" for c in r.weights)
     lines += [header, "-" * len(header)]
@@ -134,6 +141,8 @@ def render_congestion(c: CongestionComparison) -> str:
             )
             lines.append(f"  {i.metric:<22} {value:>10}   percentile {_pct(i.percentile, 0)}")
         lines += [f"  sourced limit: {x}" for x in c.binding_constraints.get(a.airport, [])]
+        if a.airport in c.gate_evidence:
+            lines.append(f"  gates: {c.gate_evidence[a.airport]}")
     lines += [f"Unknown airport: {u}" for u in c.unknown]
     lines += [f"Caveat: {x}" for x in c.caveats]
     return "\n".join(lines)
@@ -152,14 +161,29 @@ def render_long_haul(r: LongHaulShare) -> str:
         f"  All carriers incl. cargo (T-100): {r.all_carrier_departures:,} departures, "
         f"{r.international_departures:,} international averaging "
         f"{_num(r.international_avg_distance_mi, 0)} mi",
-        f"  Combined estimate: {_pct(r.combined_estimate_share)} of all departures",
+        f"  All departures: {_pct(r.all_departures_share)}, {r.method}"
+        + (
+            f"; the earlier estimate was {_pct(r.combined_estimate_share)}"
+            if r.method.startswith("direct")
+            else ""
+        ),
+        *(
+            f"    {p.population}: {p.long_haul_departures:,} of {p.departures:,} = {_pct(p.share)}"
+            for p in r.populations
+        ),
         "  The answer depends on the definition:",
         *(
             f"    >= {t.threshold_mi:,} mi{_km_label(t.threshold_mi)}: "
             f"{_pct(t.passenger_flights_share)} of domestic passenger flights, "
-            f"{_pct(t.all_departures_share)} of all departures incl. cargo"
+            + (
+                f"{_pct(t.passenger_service_share)} of passenger-service departures, "
+                if t.passenger_service_share is not None
+                else ""
+            )
+            + f"{_pct(t.all_departures_share)} of all departures incl. cargo"
             for t in r.by_definition
         ),
+        *([f"  Route data: {r.route_source}"] if r.route_source else []),
         f"  Passengers per departure: {_num(r.passengers_per_departure)}",
         "  Longest domestic routes: "
         + ", ".join(f"{t.dest} {t.distance_mi:,.0f} mi ({t.flights:,})" for t in r.top_long_routes),
@@ -182,6 +206,7 @@ def render_unmet(r: UnmetDemand) -> str:
             f"percentile {_pct(e.percentile, 0):>4}  {e.reading}"
         )
     lines += [f"    sourced limit: {x}" for x in r.binding_constraints]
+    lines += [f"    gates: {r.gate_evidence}"] if r.gate_evidence else []
     lines += [
         f"  Capacity headroom deficit: {r.seat_shortfall_t12m:,} seats "
         f"= about {r.extra_departures_t12m or 0:,} equivalent departures at "

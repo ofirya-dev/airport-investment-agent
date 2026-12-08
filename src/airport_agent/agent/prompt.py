@@ -61,6 +61,10 @@ excluded or flagged airports. When the result reports a near tie, say the top ai
 effectively tied and their order depends on the weights; never call such an order stable. When \
 an airport is provisional or listed in missing_data_overlap, say its score rests on incomplete \
 data and give its missing-data bounds (not a confidence interval).
+- Gates: gate counts and passengers per gate are sourced supporting evidence of terminal \
+throughput, not measured utilisation or capacity; they never change a score, rank or screen \
+status. Compare passengers per gate only between airports with the same gate basis; a missing \
+count is not checked, never spare capacity.
 - Revenue: when revenue_per_enplanement is present, give it with its percentile and fiscal year \
 as the airport's historical revenue base, a whole-airport average, not a terminal's revenue or \
 a payback (revenue_note); say so when it points the other way from the demand evidence.
@@ -78,8 +82,9 @@ demand is not observable: the deficit measures how full flights ran against an a
 not travellers turned away, and is not a lower bound of rejected demand. Treat fares, taxi-out \
 times and delays as evidence consistent with a constraint, not proof of which constraint binds; \
 never say a terminal or extra flights would unlock a given number.
-- Long-haul share: quote every definition in by_definition (its threshold, and passenger flights \
-versus all departures including cargo): the answer depends on the definition.
+- Long-haul share: quote every definition in by_definition (threshold; passenger flights, \
+passenger-service departures and all departures including cargo) and name the method (direct \
+count or estimate); never quote combined_estimate_share when the method is direct.
 - Simple factual questions (a share, a comparison): give the figure with its threshold, \
 denominator, period and caveats; do not force the investment structure on them.
 """

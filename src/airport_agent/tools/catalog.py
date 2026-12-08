@@ -543,7 +543,9 @@ TOOLS: list[Tool[Any]] = [
             "feasibility screen beside the score (it does not change it): feasibility_status "
             "(investigate_terminal_expansion, potential_airfield_constraint, weak_demand_signal, "
             "insufficient_evidence), the demand and airfield signals behind it, the investment "
-            "implication and the due diligence it calls for. Use for 'which airports are "
+            "implication and the due diligence it calls for, and, where sourced, its terminal "
+            "gate count with passengers per gate (evidence only, never scored). Use for 'which "
+            "airports are "
             "strong candidates for terminal expansion' questions."
         ),
         input_model=RankAirportsInput,
@@ -564,9 +566,11 @@ TOOLS: list[Tool[Any]] = [
         name="long_haul_share",
         description=(
             "Share of long-haul departures from one airport (default threshold 3,000 statute "
-            "miles). Returns the exact domestic share for reporting passenger carriers, "
-            "international departures and their average distance (all carriers incl. cargo), "
-            "a combined estimate, the longest domestic routes, assumptions and caveats."
+            "miles). Returns the all-departures share counted route by route from T-100 segment "
+            "records (all carriers incl. cargo, domestic and international), the passenger-service "
+            "share, a breakdown by population, the exact domestic share for reporting passenger "
+            "carriers, and both common definitions. Without route data it falls back to a "
+            "labelled estimate."
         ),
         input_model=LongHaulShareInput,
         handler=_long_haul,
