@@ -218,8 +218,9 @@ def render_markdown(report: Report) -> str:
     lines = [
         f"# Evaluation: {title}",
         "",
-        f"Generated {report.generated_at} with model `{report.model}` (reasoning effort "
-        f"{report.effort or 'default'}) on data for "
+        f"Generated {report.generated_at} with model `{report.model}` (agent reasoning effort "
+        f"{report.effort or 'default'}; a no-tools baseline runs at the model's default) "
+        f"on data for "
         f"{report.data_period}. Produced by `python -m airport_agent.evals.run`; cases in "
         f"`{report.cases_file}`, raw results in `{report.results_file}`. Expected values are "
         "computed from the analytics at run time and scored by fixed rules (see "

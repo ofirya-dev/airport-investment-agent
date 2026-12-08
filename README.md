@@ -70,8 +70,8 @@ Not built: a demand forecast, project costs, user accounts, RAG ([next](docs/app
 ## Evaluation in brief
 
 `make eval` runs 24 golden cases (the brief's questions, follow-ups, out-of-scope and adversarial
-prompts) through the agent and through the same model (`gpt-6.2-sol`, reasoning effort low) with
-no tools, scored by fixed rules; no LLM grades another LLM. Agent 24/24 cases and 37/37 key facts;
+prompts) through the agent (`gpt-6.2-sol`, reasoning effort low) and through the same model with
+no tools (at the model's default effort), scored by fixed rules; no LLM grades another LLM. Agent 24/24 cases and 37/37 key facts;
 no tools 2/24 and 3/37. Rerun on this version (2026-12-08): 24/24. The cases and the scorer were
 adjusted while reading answers, so this is a regression set, not a benchmark; each scorer
 correction is listed with the raw and re-scored results ([docs/evaluation.md](docs/evaluation.md), [regression set](evals/results/regression.md)).

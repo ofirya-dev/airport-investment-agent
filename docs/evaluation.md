@@ -16,7 +16,8 @@ deterministically against the analytics output: right tools, correct numbers, no
 numbers, refusals where expected, latency and cost. See
 [appendix §8](appendix.md#8-evaluation).
 
-Latest run (2026-12-07, `gpt-6.2-sol` at reasoning effort low, 24 cases; full table in
+Latest run (2026-12-07, `gpt-6.2-sol`: the agent at reasoning effort low, the no-tools baseline at
+the model's default effort, which the report header did not say; 24 cases; full table in
 [evals/results/latest.md](../evals/results/latest.md)):
 
 ![Golden-set cases passed by category: the agent passes every category; the same model without tools passes only the out-of-scope cases](images/eval-categories.svg)
@@ -80,8 +81,8 @@ better in general; the golden set above is the general check. Latest run:
 ## No tools vs v1 vs v2 (2026-12-08)
 
 The golden set run on the submitted agent (v1, `4b1f05e`), on v2 (`4ab3e46`, before the payback
-tool and the constraints table) and on the same model without tools: `gpt-6.2-sol`, reasoning
-effort low, one run each, all answers scored with the current scorer. Raw results:
+tool and the constraints table) and on the same model without tools: `gpt-6.2-sol`, the agents at
+reasoning effort low and the no-tools run at the model's default, one run each, all answers scored with the current scorer. Raw results:
 `evals/results/versions/`.
 
 ![Golden-set cases passed by category: the same model without tools, agent v1 and agent v2](images/eval-versions.svg)
