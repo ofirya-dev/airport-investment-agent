@@ -20,10 +20,10 @@ repository): `uv run airport-agent brief`.
 
 | Brief question | Answer (T-100 to 2026-08, On-Time to 2026-09) |
 |---|---|
-| New England airports for terminal expansion | Terminal-fit shortlist: PWM, BDL and BTV are candidates for terminal due diligence (full planes, airfield signals normal); BOS has the demand but shows a potential airfield constraint, which a terminal alone may not fix; BGR has the top demand score (65.7, a near tie with BOS 64.0 and PWM 63.6) but its lead rests on growth from a small base, not full planes. Gate counts, as evidence only (throughput, not measured use): BDL 22 contact gates as of FY2025, about 145,000 passengers a year per gate, though three more gates opened in January 2026; BOS 105 contact gates, about 200,000; PWM 14 gates counting ground-loaded ones, so not comparable with those. MHT, ORH and BTV have no sourced count |
+| New England airports for terminal expansion | The answer is the terminal-fit shortlist; the score only orders demand pressure and is one input to it. PWM, BDL and BTV are candidates for terminal due diligence (full planes, airfield signals normal); BOS has the demand but shows a potential airfield constraint, which a terminal alone may not fix; BGR has the top demand score (65.7, a near tie with BOS 64.0 and PWM 63.6) but its lead rests on growth from a small base, not full planes. Gate counts, as evidence only (throughput, not measured use): BDL 22 contact gates as of FY2025, about 145,000 passengers a year per gate, though three more gates opened in January 2026; BOS 105 contact gates, about 200,000; PWM 14 gates counting ground-loaded ones, so not comparable with those. MHT, ORH and BTV have no sourced count |
 | LA vs Santa Ana congestion | LAX 66.4 vs SNA 53.6 of 100, driven by taxi-out time and load factor, then departures per runway. The two are congested differently: LAX's congestion shows on the airfield; SNA's binding limit is regulatory, a settlement agreement that caps it at 12.2 million passengers a year and 95 daily departures, with a curfew (sourced constraints table). The index measures the first, not the second |
 | Long-haul share out of Anchorage | Depends on the definition. Counted route by route (T-100 segments, all carriers): at 3,000 miles, 29.2% of all departures, cargo included, but 2.7% of passenger-service departures and 4.9% of domestic passenger flights; at 4,000 km (2,485 miles), 41.1%, 9.5% and 17.8%. About 96% of long-haul departures are cargo service (24,527 of 25,608) |
-| Unmet demand at SFO, and why | Why: taxi-out time at the 97th percentile, fares at the 87th and full planes (87th) point to a constrained airfield; SFO is also an IATA Level 2 (schedule-facilitated) airport. Which constraint binds is a hypothesis, not measured. Rejected demand is not observable; the proxy is a capacity headroom deficit that depends on the assumed load-factor target: 850,127 seats a year at 80%, 67,382 at 85% (about 396 flights), none at 90% |
+| Unmet demand at SFO, and why | Why: taxi-out time at the 97th percentile, fares at the 87th and full planes (87th) point to a constrained airfield; SFO is also an IATA Level 2 (schedule-facilitated) airport. Which constraint binds is a hypothesis, not measured. Rejected demand is not observable; the proxy is a capacity headroom deficit that depends on the assumed load-factor target: 850,127 seats a year at 80%, 67,382 at 85% (about 396 flights), none at 90%. A spill model would give turned-away passengers as a range, but needs a demand variability that no public data gives, so the target sensitivity is shown instead |
 
 Worked answers, with the component tables, weight sensitivity and formulas:
 [design-details §C](docs/design-details.md#c-the-briefs-four-questions-worked). The chat agent
@@ -53,14 +53,13 @@ contains a number no tool returned.
 review-driven changes followed on 8 December ([changes](docs/releases/v2.md)). The design
 decisions, review and testing are mine.
 
-**Scope.** Measured with `git ls-files` and `wc -l` at commit 6c08690: 8,968 lines of Python in
-`src/`. The brief's core, analytics, tools and the agent loop, is 4,501; the eight files that
-carry the method are 2,188 (`analytics/scoring.py`, `feasibility.py`, `constraints.py`,
-`payback.py`, `tools/catalog.py`, `agent/core.py`, `grounding.py`, `prompt.py`). The rest is data
-ingestion (1,201), the eval harness (1,514), the web API and CLI, and 755 lines that exist only
-for the hosted demo (`dynamo.py`, `api/security.py`, `api/threads.py`, `api/voice.py`). Tests:
-5,944 lines, 355 tests; web chat: 4,117 lines. The demo-only code, the eval harness and `deploy/`
-are not needed to grade the brief.
+**Scope.** To grade the brief, read eight files, 2,188 lines of Python: `analytics/scoring.py`,
+`feasibility.py`, `constraints.py`, `payback.py`, `tools/catalog.py`, `agent/core.py`,
+`grounding.py`, `prompt.py`. With the other analytics and tools, the brief's core is 4,501 lines.
+Everything else supports it and can be skipped: data ingestion (1,201), the eval harness (1,514),
+the web API and CLI, and 755 lines kept only so reviewers can try a hosted demo (`dynamo.py`,
+`api/security.py`, `api/threads.py`, `api/voice.py`) with `deploy/`; none of it runs unless
+configured. All of `src/`: 8,968 lines (`git ls-files` and `wc -l` at 6c08690).
 
 **Extras, off by default:** DynamoDB threads (`THREADS_TABLE`), access codes and rate limits,
 ElevenLabs voice, the eval harness (`make eval`, needs a key) and `deploy/` (optional deployment
@@ -73,9 +72,9 @@ Not built: a demand forecast, project costs, user accounts, RAG ([next](docs/des
 `make eval` runs 24 golden cases (the brief's questions, follow-ups, out-of-scope and adversarial
 prompts) through the agent and through the same model (`gpt-6.2-sol`, reasoning effort low) with
 no tools, scored by fixed rules; no LLM grades another LLM. Agent 24/24 cases and 37/37 key facts;
-no tools 2/24 and 3/37. Rerun on this version: 23/24 as scored, 24/24 once "doesn't show" was
-added to the decline phrases. The cases were tuned while reading answers: a regression set, not a
-benchmark ([docs/evaluation.md](docs/evaluation.md), [regression set](docs/eval-regression.md)).
+no tools 2/24 and 3/37. Rerun on this version (2026-12-08): 24/24. The cases and the scorer were
+adjusted while reading answers, so this is a regression set, not a benchmark; each scorer
+correction is listed with the raw and re-scored results ([docs/evaluation.md](docs/evaluation.md), [regression set](docs/eval-regression.md)).
 
 ## Run it
 

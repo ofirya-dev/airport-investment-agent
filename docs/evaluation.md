@@ -100,6 +100,10 @@ effort low, one run each, all answers scored with the current scorer. Raw result
 - v1 first scored 23/24: its answer to the 2015 question ("the tools don't provide LAX's load
   factor for that year") is a correct decline the scorer did not recognise. The scorer now
   accepts "don't provide"; no other saved verdict changed.
+- Later scorer corrections, each a correct answer the rules misread, each with a test and
+  checked against all saved answers: "doesn't show" as a decline (a v2 rerun, 23/24 as scored,
+  24/24 re-scored) and "doesn't confirm" as rejecting an injected figure (the regression set on
+  2026-12-08, 9/10 as scored, 10/10 re-scored).
 - v2 costs more per run because its ranking output carries the feasibility, bounds and revenue
   fields.
 - Unsupported numbers per answer are not compared: v1's runner did not record numbers inside

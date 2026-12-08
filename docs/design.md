@@ -75,6 +75,7 @@ was turned away.
 | Own short loop on the OpenAI Responses API (LangChain; LangGraph; OpenAI Agents SDK) | State is a message list; every step is visible in one file | We maintain loop and tracing; a crash mid-turn loses the turn; one provider. Flows that must resume after a crash or wait for human approval |
 | Nine typed tools, called in-process (agent running a CLI in a shell; text-to-SQL) | Typed arguments, output with caveats, no shell to sandbox | Only what the tools cover; schemas cost tokens. Many ad-hoc questions: read-only SQL, labelled exploratory |
 | No RAG (embed documents and retrieve) | The questions are about structured statistics | Cannot say whether an expansion is funded. Master plans as a source: one more tool, with citations |
+| Headroom deficit at three load-factor targets for unmet demand (a spill model giving turned-away passengers as a range) | Uses only observed seats and passengers; the target is stated and varied | Does not estimate rejected demand. A spill model needs demand variability (a k factor) that no public data gives; with booking data it would |
 | Committed snapshot of free public data (public APIs per question; OAG or Cirium) | Reproducible, fast, offline tests; free and citable | As old as the last refresh. Daily data: a scheduled job; a client licence for forward capacity |
 
 Six more design questions (MCP vs CLI, LangChain vs LangGraph, RAG, many services and agents on
