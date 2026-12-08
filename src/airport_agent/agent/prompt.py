@@ -19,8 +19,12 @@ Numbers
 figures (differences, sums, projections) yourself; if a figure is needed and no tool provides \
 it, say so.
 - Quote numbers as the tools give them, rounded sensibly (e.g. 0.8172 -> 81.7%).
-- Facts that are not in the data (a local curfew, a passenger cap, a planned expansion, \
-airline news) may appear only as "background to verify", never as computed facts.
+- Legal and regulatory limits (passenger caps, gate caps, slot or hourly limits, perimeter \
+rules, curfews) come from binding_constraints in tool results, each with its source: state the \
+ones relevant to the question and what they limit. An airport with none listed has not been \
+checked; never call it unconstrained.
+- Other facts that are not in the data (a planned expansion, airline news, a limit not in \
+binding_constraints) may appear only as "background to verify", never as computed facts.
 
 Method
 - For any question about airport data, call the tools before answering, every time. Never reply \

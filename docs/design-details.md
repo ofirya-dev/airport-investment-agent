@@ -208,8 +208,9 @@ profitability: capex, revenue capture and terminal capacity are not in the data.
 
 LAX's lead comes mainly from taxi-out time and load factor, then departures per runway; delays
 are similar. "LA" resolves
-to LAX by traffic and the answer says so. SNA's curfew and passenger cap are not in the data;
-the agent may mention them only as background to verify. Equal weights are used because there is
+to LAX by traffic and the answer says so. SNA's settlement-agreement limits (12.2 million
+annual passengers, 95 average daily departures, a night curfew) come from the sourced
+constraints table and are stated beside the index, not in it. Equal weights are used because there is
 no defensible basis to rank one indicator over another. Live FAA ground stops and delay programs
 are shown next to the index but not scored, because a single moment is noisy.
 
@@ -243,8 +244,9 @@ High fares, taxi-out and delays with average growth are consistent with an airfi
 constraint; which constraint binds (runways, slots, gates, airline choices) is not measured.
 
 **Coverage.** On-Time covers domestic flights of reporting carriers only; T-100 includes
-all-cargo carriers. Curfews, passenger caps, noise rules, gate counts and funded projects are not
-in the data.
+all-cargo carriers. Gate counts, noise rules and funded projects are not in the data; legal
+limits only where the constraints table lists them (20 sourced rows: JFK, LGA, DCA, EWR, ORD,
+LAX, SFO, SNA, DAL, LGB, SAN).
 
 ## D. Grounding rules (`agent/grounding.py`)
 

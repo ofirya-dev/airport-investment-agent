@@ -28,7 +28,7 @@ deployed).
 | Brief question | Answer (T-100 to 2026-08, On-Time to 2026-09) |
 |---|---|
 | New England airports for terminal expansion | BGR 65.7, BOS 64.0, PWM 63.6 of 100: a near tie whose order depends on the weights. Feasibility screen: PWM is a candidate for terminal due diligence; BOS shows a potential airfield constraint; BGR's lead rests on growth, not full planes |
-| LA vs Santa Ana congestion | LAX 66.4 vs SNA 53.6 of 100, driven by taxi-out time and load factor, then departures per runway |
+| LA vs Santa Ana congestion | LAX 66.4 vs SNA 53.6 of 100, driven by taxi-out time and load factor, then departures per runway. SNA is also capped by its settlement agreement (12.2 million passengers a year, 95 daily departures, a curfew), from the sourced constraints table |
 | Long-haul share out of Anchorage | 4.9% of domestic flights are 3,000+ miles; about 18.5% with international, much of it cargo |
 | Unmet demand at SFO, and why | Rejected demand is not observable; the measurable proxy is a capacity headroom deficit of 67,382 seats a year against an assumed 85% load factor (about 396 flights). High fares, taxi-out and delays are consistent with a constraint, possibly the airfield (a hypothesis) |
 
@@ -61,7 +61,7 @@ a warning appears if the answer contains a number no tool returned.
 
 **Time.** Built over about ten hours (6-7 December 2026) with an AI coding assistant (see
 [How this was built](#how-this-was-built)); the core worked about four hours in, and each extra
-has its reason in an ADR. Not built: a demand forecast, project costs or a payback model, slot and curfew rules as data, user
+has its reason in an ADR. Not built: a demand forecast, project cost estimates, a complete survey of local operating limits, user
 accounts, RAG over documents ([What I'd do next](docs/design-details.md#j-what-id-do-next)).
 
 ## How it works
@@ -175,8 +175,9 @@ Other CLI commands, Docker, MCP and the project layout: [docs/setup.md](docs/set
   bound of rejected demand.
 - The feasibility screen and the provisional flag use stated, uncalibrated thresholds (75th
   percentile; 80% weighted coverage). Missing-data bounds are not confidence intervals.
-- The agent may mention facts it knows that are not in the data (such as an airport's curfew),
-  but only labelled as background to verify.
+- Legal and regulatory limits (slots, caps, curfews, perimeter rules) come from a short table of
+  20 sourced rows (`data/reference/binding_constraints.csv`); an airport not in it is "not
+  checked", never "unconstrained". Other outside facts appear only as background to verify.
 
 ## More
 

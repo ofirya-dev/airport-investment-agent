@@ -147,3 +147,29 @@ def test_terminal_fit_order_on_new_england_leaves_scores_alone() -> None:
     assert ranking.terminal_fit_order[:4] == ["PWM", "BDL", "BTV", "BOS"]
     assert ranking.terminal_fit_order.index("BGR") > ranking.terminal_fit_order.index("BOS")
     assert sorted(ranking.terminal_fit_order) == sorted(s.airport for s in ranking.scores)
+
+
+def test_sourced_caps_move_airports_in_the_terminal_fit_order() -> None:
+    from airport_agent.analytics.scoring import AirportScore, terminal_fit_order
+
+    def s(rank: int, code: str, status: FeasibilityStatus) -> AirportScore:
+        return AirportScore(
+            rank=rank,
+            airport=code,
+            name=code,
+            state=None,
+            hub_class=None,
+            score=90 - rank,
+            components=[],
+            flags=[],
+            feasibility_status=status,
+        )
+
+    investigate = FeasibilityStatus.INVESTIGATE_TERMINAL_EXPANSION
+    scores = [
+        s(1, "SNA", investigate),  # passenger cap (settlement agreement)
+        s(2, "JFK", investigate),  # FAA hourly operations limit
+        s(3, "ZZ1", investigate),  # not in the constraints table: not checked
+        s(4, "ZZ2", FeasibilityStatus.INSUFFICIENT_EVIDENCE),
+    ]
+    assert terminal_fit_order(scores) == ["ZZ1", "JFK", "SNA", "ZZ2"]

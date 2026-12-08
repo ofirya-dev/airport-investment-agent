@@ -74,8 +74,10 @@ TERMINAL_FIT_PRIORITY = {
 TERMINAL_FIT_METHOD = (
     "Terminal-fit order: the ranked airports grouped by feasibility status (candidates for "
     "terminal due diligence, then potential airfield constraints, insufficient evidence, weak "
-    "demand) and by score within each group. A reading of the same evidence for a terminal "
-    "investment; the opportunity score and its rank do not change."
+    "demand) and by score within each group. A sourced cap on passengers or gates places an "
+    "airport after the airfield group; a sourced cap on flights (slots, hourly limits) moves a "
+    "terminal candidate into it. A reading of the same evidence for a terminal investment; the "
+    "opportunity score and its rank do not change."
 )
 
 

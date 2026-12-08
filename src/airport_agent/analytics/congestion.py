@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
+from airport_agent.analytics.constraints import COVERAGE_NOTE, summaries
 from airport_agent.analytics.kpis import KpiTable
 
 INDICATORS: dict[str, str] = {
@@ -43,6 +44,9 @@ class CongestionComparison(BaseModel):
     period: str
     method: str
     caveats: list[str]
+    # Sourced legal or regulatory limits per airport (constraints.py); not part of the index.
+    binding_constraints: dict[str, list[str]] = {}
+    constraints_note: str = COVERAGE_NOTE
 
 
 def compare_congestion(airports: list[str], table: KpiTable) -> CongestionComparison:
@@ -76,6 +80,7 @@ def compare_congestion(airports: list[str], table: KpiTable) -> CongestionCompar
         )
     results.sort(key=lambda r: -(r.index or 0))
     return CongestionComparison(
+        binding_constraints={r.airport: s for r in results if (s := summaries(r.airport))},
         airports=results,
         unknown=unknown,
         period=f"T-100 {table.t12m_label}; On-Time {table.ontime_label}",
@@ -86,6 +91,7 @@ def compare_congestion(airports: list[str], table: KpiTable) -> CongestionCompar
         caveats=[
             "On-Time covers domestic flights of the larger (reporting) carriers only.",
             "Runway count is not runway capacity: configuration, length and airspace matter too.",
-            "Local operating limits (curfews, passenger caps, noise rules) are not in this data.",
+            "Local operating limits (curfews, passenger caps, slot rules) are not in the index; "
+            "sourced ones are listed in binding_constraints.",
         ],
     )

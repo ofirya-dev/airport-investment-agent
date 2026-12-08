@@ -14,6 +14,13 @@ import math
 
 from pydantic import BaseModel, Field, model_validator
 
+from airport_agent.analytics.constraints import (
+    COVERAGE_NOTE,
+    FLIGHT_CAP_KINDS,
+    TERMINAL_CAP_KINDS,
+    constraints_for,
+    summaries,
+)
 from airport_agent.analytics.feasibility import (
     LOW_PAX_PER_DEPARTURE,
     PROFITABILITY_NOTE,
@@ -105,6 +112,7 @@ class AirportScore(BaseModel):
     revenue_per_enplanement: float | None = None
     revenue_percentile: float | None = None
     revenue_fiscal_year: int | None = None
+    binding_constraints: list[str] = []  # sourced legal or regulatory limits (constraints.py)
 
 
 class Excluded(BaseModel):
@@ -146,15 +154,27 @@ class Ranking(BaseModel):
     terminal_fit_order: list[str] = []
     terminal_fit_method: str = TERMINAL_FIT_METHOD
     revenue_note: str | None = None  # set when revenue per enplanement is available
+    constraints_note: str = COVERAGE_NOTE
 
 
 def terminal_fit_order(scores: list[AirportScore]) -> list[str]:
-    """Airports by feasibility status, then by score rank (TERMINAL_FIT_PRIORITY)."""
+    """Airports by feasibility status, then by score rank (TERMINAL_FIT_PRIORITY).
+
+    A sourced cap on passengers or gates puts an airport just after the potential airfield
+    constraints: a bigger terminal cannot carry more than the cap allows. A sourced cap on
+    flights (slots, hourly limits) moves a terminal candidate to the airfield group.
+    """
     last = len(TERMINAL_FIT_PRIORITY)
 
-    def key(s: AirportScore) -> tuple[int, int]:
+    def key(s: AirportScore) -> tuple[float, int]:
         status = s.feasibility_status
-        return (last if status is None else TERMINAL_FIT_PRIORITY[status], s.rank)
+        priority: float = last if status is None else TERMINAL_FIT_PRIORITY[status]
+        kinds = {c.kind for c in constraints_for(s.airport)}
+        if kinds & TERMINAL_CAP_KINDS:
+            priority = max(priority, 1.5)
+        elif kinds & FLIGHT_CAP_KINDS:
+            priority = max(priority, 1)
+        return (priority, s.rank)
 
     return [s.airport for s in sorted(scores, key=key)]
 
@@ -350,6 +370,7 @@ def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None 
                 revenue_per_enplanement=_rev_value(revenue, kpis.airport),
                 revenue_percentile=_rev_pct(revenue, kpis.airport),
                 revenue_fiscal_year=revenue.fiscal_year if revenue else None,
+                binding_constraints=summaries(kpis.airport),
                 weighted_coverage=coverage,
                 score_lower_bound=lower,
                 score_upper_bound=upper,

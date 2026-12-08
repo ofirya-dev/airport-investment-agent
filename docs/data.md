@@ -30,7 +30,11 @@ Limitations:
 - T-100 includes all-cargo carriers, which matters at cargo hubs such as Anchorage.
 - No gate or terminal-capacity data is ingested: terminal pressure is inferred from passengers
   and load factor. Runway count is not runway capacity.
-- Local limits (curfews, passenger caps, noise rules) and funded projects are not in the data.
+- Local limits come only from `data/reference/binding_constraints.csv`: 20 rows of legal or
+  regulatory limits (FAA slot and hourly limits, perimeter rules, the SNA settlement agreement, the
+  DAL gate cap, curfews at SNA, LGB and SAN), each with the official page it was read from and
+  the date checked (2026-12-08). It is not a survey: an airport not listed is "not checked".
+  Funded projects and gate counts are not in the data.
 
 ## Conversations and data kept
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from airport_agent.analytics.constraints import COVERAGE_NOTE, summaries
 from airport_agent.analytics.kpis import KpiTable
 
 DEFAULT_TARGET_LOAD_FACTOR = 0.85
@@ -60,6 +61,8 @@ class UnmetDemand(BaseModel):
     period: str
     assumptions: list[str]
     caveats: list[str]
+    binding_constraints: list[str] = []  # sourced legal or regulatory limits (constraints.py)
+    constraints_note: str = COVERAGE_NOTE
 
 
 def _reading(percentile: float | None, high: str, low: str) -> str:
@@ -161,6 +164,7 @@ def unmet_demand(
         ),
     ]
     return UnmetDemand(
+        binding_constraints=summaries(kpis.airport),
         airport=kpis.airport,
         name=kpis.name,
         target_load_factor=target_load_factor,
