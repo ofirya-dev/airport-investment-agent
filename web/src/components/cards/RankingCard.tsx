@@ -1,7 +1,7 @@
 import { ShieldCheck, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardHeader, CardInner, CardTitle } from "@/components/ui/card";
-import { type Ranking, formatMetric, label } from "@/lib/results";
+import { type FeasibilityStatus, type Ranking, formatMetric, label } from "@/lib/results";
 import { STROKE } from "@/lib/utils";
 import { Notes } from "./Notes";
 
@@ -25,12 +25,21 @@ function PercentileCell({ percentile, imputed, title }: { percentile: number; im
   );
 }
 
+const FIT_LABEL: Record<FeasibilityStatus, string> = {
+  investigate_terminal_expansion: "Terminal candidate",
+  potential_airfield_constraint: "Airfield may bind",
+  weak_demand_signal: "Weak demand",
+  insufficient_evidence: "Unclear",
+};
+
 export function RankingCard({ data }: { data: Ranking }) {
   const columns = Object.keys(data.weights);
   const excludedSample = data.excluded_sample ?? [];
   const excludedCount = data.excluded_count ?? excludedSample.length;
   const anyImputed = data.scores.some((s) => s.components.some((c) => c.imputed));
   const nearTie = data.robustness.near_tie ?? [];
+  const fitOrder = data.terminal_fit_order ?? [];
+  const showFit = data.scores.some((s) => s.feasibility_status);
   const leaders = Object.entries(data.robustness.leaders ?? {})
     .map(([airport, n]) => `${airport} ${n}`)
     .join(", ");
@@ -61,6 +70,11 @@ export function RankingCard({ data }: { data: Ranking }) {
               <th scope="col" className="w-8 px-1.5 py-2 text-left font-medium">#</th>
               <th scope="col" className="px-1.5 py-2 text-left font-medium">Airport</th>
               <th scope="col" className="w-44 px-1.5 py-2 text-left font-medium">Score</th>
+              {showFit && (
+                <th scope="col" className="px-1.5 py-2 text-left font-medium" title="Feasibility screen, beside the score">
+                  Terminal fit
+                </th>
+              )}
               {columns.map((c) => (
                 <th key={c} scope="col" className="px-1.5 py-2 text-center font-medium">
                   {label(c)}
@@ -96,7 +110,17 @@ export function RankingCard({ data }: { data: Ranking }) {
                       {s.score.toFixed(1)}
                     </span>
                   </div>
+                  {s.provisional && s.score_lower_bound != null && s.score_upper_bound != null && (
+                    <span className="block text-xs text-muted-foreground">
+                      provisional, {s.score_lower_bound.toFixed(1)}-{s.score_upper_bound.toFixed(1)}
+                    </span>
+                  )}
                 </td>
+                {showFit && (
+                  <td className="px-1.5 py-2 text-xs whitespace-nowrap">
+                    {s.feasibility_status ? FIT_LABEL[s.feasibility_status] : ""}
+                  </td>
+                )}
                 {columns.map((c) => {
                   const comp = s.components.find((x) => x.name === c);
                   return comp ? (
@@ -115,8 +139,14 @@ export function RankingCard({ data }: { data: Ranking }) {
           </tbody>
         </table>
       </CardInner>
-      {(anyImputed || excludedCount > 0 || leaders || data.robustness.changes.length > 0) && (
+      {(anyImputed || excludedCount > 0 || leaders || data.robustness.changes.length > 0 || fitOrder.length > 0) && (
         <ul className="space-y-0.5 px-3 pt-2 text-xs text-muted-foreground">
+          {fitOrder.length > 0 && (
+            <li>
+              Terminal-fit order (score unchanged): {fitOrder.join(", ")}
+            </li>
+          )}
+          {data.profitability_note && <li>{data.profitability_note}</li>}
           {anyImputed && <li>* unavailable, treated as the median.</li>}
           {leaders && (
             <li>

@@ -63,6 +63,22 @@ class FeasibilityStatus(StrEnum):
     INSUFFICIENT_EVIDENCE = "insufficient_evidence"
 
 
+# Order for a terminal-investment shortlist: high demand without an airfield constraint first,
+# then high demand where the airfield may bind, then what the data cannot settle, then weak demand.
+TERMINAL_FIT_PRIORITY = {
+    FeasibilityStatus.INVESTIGATE_TERMINAL_EXPANSION: 0,
+    FeasibilityStatus.POTENTIAL_AIRFIELD_CONSTRAINT: 1,
+    FeasibilityStatus.INSUFFICIENT_EVIDENCE: 2,
+    FeasibilityStatus.WEAK_DEMAND_SIGNAL: 3,
+}
+TERMINAL_FIT_METHOD = (
+    "Terminal-fit order: the ranked airports grouped by feasibility status (candidates for "
+    "terminal due diligence, then potential airfield constraints, insufficient evidence, weak "
+    "demand) and by score within each group. A reading of the same evidence for a terminal "
+    "investment; the opportunity score and its rank do not change."
+)
+
+
 class ConstraintSignal(BaseModel):
     signal: str  # KPI field
     group: str  # demand | supporting | airfield

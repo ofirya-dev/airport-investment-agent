@@ -81,6 +81,9 @@ def render_ranking(r: Ranking) -> str:
         if s.feasibility_status is not None:
             lines.append(f"  {s.airport:<4} {s.feasibility_status.value}")
     lines.append(f"  {r.feasibility_method}")
+    if r.terminal_fit_order:
+        lines.append(f"Terminal-fit order: {', '.join(r.terminal_fit_order)}")
+        lines.append(f"  {r.terminal_fit_method}")
     lines.append(f"  {r.profitability_note}")
     if r.excluded:
         shown = ", ".join(f"{e.airport} ({e.reason})" for e in r.excluded[:5])

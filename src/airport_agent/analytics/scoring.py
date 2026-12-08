@@ -17,6 +17,8 @@ from pydantic import BaseModel, Field, model_validator
 from airport_agent.analytics.feasibility import (
     LOW_PAX_PER_DEPARTURE,
     PROFITABILITY_NOTE,
+    TERMINAL_FIT_METHOD,
+    TERMINAL_FIT_PRIORITY,
     FeasibilityStatus,
     assess,
 )
@@ -130,6 +132,19 @@ class Ranking(BaseModel):
     )
     feasibility_method: str = FEASIBILITY_METHOD
     profitability_note: str = PROFITABILITY_NOTE
+    terminal_fit_order: list[str] = []
+    terminal_fit_method: str = TERMINAL_FIT_METHOD
+
+
+def terminal_fit_order(scores: list[AirportScore]) -> list[str]:
+    """Airports by feasibility status, then by score rank (TERMINAL_FIT_PRIORITY)."""
+    last = len(TERMINAL_FIT_PRIORITY)
+
+    def key(s: AirportScore) -> tuple[int, int]:
+        status = s.feasibility_status
+        return (last if status is None else TERMINAL_FIT_PRIORITY[status], s.rank)
+
+    return [s.airport for s in sorted(scores, key=key)]
 
 
 def _score(
@@ -296,6 +311,7 @@ def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None 
         scores=scores,
         excluded=excluded,
         missing_data_overlap=_overlaps(scores, min(3, len(scores))),
+        terminal_fit_order=terminal_fit_order(scores),
         weights={k: round(v, 4) for k, v in normalised.items()},
         robustness=_robustness(candidates, table, weights)
         if candidates

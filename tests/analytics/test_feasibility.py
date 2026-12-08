@@ -106,3 +106,44 @@ def test_custom_weights_change_the_score_but_not_the_screen(table: KpiTable) -> 
     for s in custom.scores:
         assert s.feasibility_status == default[s.airport].feasibility_status
     assert custom.weights["growth"] == 1.0
+
+
+def test_terminal_fit_order_groups_by_status_then_score() -> None:
+    from airport_agent.analytics.scoring import AirportScore, terminal_fit_order
+
+    def s(rank: int, code: str, status: FeasibilityStatus | None) -> AirportScore:
+        return AirportScore(
+            rank=rank,
+            airport=code,
+            name=code,
+            state=None,
+            hub_class=None,
+            score=90 - rank,
+            components=[],
+            flags=[],
+            feasibility_status=status,
+        )
+
+    scores = [
+        s(1, "WEAK", FeasibilityStatus.WEAK_DEMAND_SIGNAL),
+        s(2, "AIR", FeasibilityStatus.POTENTIAL_AIRFIELD_CONSTRAINT),
+        s(3, "T1", FeasibilityStatus.INVESTIGATE_TERMINAL_EXPANSION),
+        s(4, "UNK", FeasibilityStatus.INSUFFICIENT_EVIDENCE),
+        s(5, "T2", FeasibilityStatus.INVESTIGATE_TERMINAL_EXPANSION),
+        s(6, "NONE", None),
+    ]
+    assert terminal_fit_order(scores) == ["T1", "T2", "AIR", "UNK", "WEAK", "NONE"]
+
+
+def test_terminal_fit_order_on_new_england_leaves_scores_alone() -> None:
+    from airport_agent.analytics.geography import airports_in_states
+    from airport_agent.analytics.store import Store
+    from airport_agent.evals.golden import REPO_ROOT
+
+    table = KpiTable(Store(REPO_ROOT / "data" / "snapshot"))
+    ranking = rank_airports(airports_in_states(["CT", "ME", "MA", "NH", "RI", "VT"], table), table)
+    assert [s.airport for s in ranking.scores[:3]] == ["BGR", "BOS", "PWM"]
+    # Terminal candidates first; BOS (airfield may bind) next; BGR (weak demand) after them.
+    assert ranking.terminal_fit_order[:4] == ["PWM", "BDL", "BTV", "BOS"]
+    assert ranking.terminal_fit_order.index("BGR") > ranking.terminal_fit_order.index("BOS")
+    assert sorted(ranking.terminal_fit_order) == sorted(s.airport for s in ranking.scores)

@@ -302,6 +302,10 @@ class RankAirportsOutput(BaseModel):
     assumptions: list[str]
     feasibility_method: str
     profitability_note: str
+    terminal_fit_order: list[str]
+    terminal_fit_method: str
+    missing_data_overlap: list[str]
+    bounds_method: str
 
 
 def _rank(args: RankAirportsInput, ctx: ToolContext) -> RankAirportsOutput:
@@ -326,6 +330,11 @@ def _rank(args: RankAirportsInput, ctx: ToolContext) -> RankAirportsOutput:
         assumptions=ranking.assumptions,
         feasibility_method=ranking.feasibility_method,
         profitability_note=ranking.profitability_note,
+        # The full order, though scores are cut to top_n: a terminal candidate can rank lower.
+        terminal_fit_order=ranking.terminal_fit_order,
+        terminal_fit_method=ranking.terminal_fit_method,
+        missing_data_overlap=ranking.missing_data_overlap,
+        bounds_method=ranking.bounds_method,
     )
 
 

@@ -30,7 +30,18 @@ export interface AirportScore {
   score: number;
   components: ScoreComponent[];
   flags: string[];
+  /** Feasibility screen beside the score; absent in results saved before it existed. */
+  feasibility_status?: FeasibilityStatus | null;
+  provisional?: boolean;
+  score_lower_bound?: number | null;
+  score_upper_bound?: number | null;
 }
+
+export type FeasibilityStatus =
+  | "investigate_terminal_expansion"
+  | "potential_airfield_constraint"
+  | "weak_demand_signal"
+  | "insufficient_evidence";
 
 export interface Ranking extends Notes {
   scores: AirportScore[];
@@ -46,6 +57,8 @@ export interface Ranking extends Notes {
     leaders?: Record<string, number>;
     near_tie?: string[];
   };
+  terminal_fit_order?: string[];
+  profitability_note?: string;
 }
 
 export interface Indicator {
