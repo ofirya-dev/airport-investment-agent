@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from airport_agent.analytics import gates
 from airport_agent.analytics.constraints import COVERAGE_NOTE, summaries
 from airport_agent.analytics.kpis import KpiTable
 
@@ -74,6 +75,8 @@ class UnmetDemand(BaseModel):
     caveats: list[str]
     binding_constraints: list[str] = []  # sourced legal or regulatory limits (constraints.py)
     constraints_note: str = COVERAGE_NOTE
+    gate_evidence: str | None = None  # sourced gate count (gates.py); None = not checked
+    gates_note: str = gates.COVERAGE_NOTE
     # The same deficit at other targets: the figure is a range, not one number.
     target_sensitivity: list[TargetSensitivity] = []
 
@@ -190,6 +193,7 @@ def unmet_demand(
     return UnmetDemand(
         target_sensitivity=sensitivity,
         binding_constraints=summaries(kpis.airport),
+        gate_evidence=gates.summary(kpis.airport, kpis.passengers_t12m),
         airport=kpis.airport,
         name=kpis.name,
         target_load_factor=target_load_factor,

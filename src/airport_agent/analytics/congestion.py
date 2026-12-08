@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
+from airport_agent.analytics import gates
 from airport_agent.analytics.constraints import COVERAGE_NOTE, summaries
 from airport_agent.analytics.kpis import KpiTable
 
@@ -47,6 +48,9 @@ class CongestionComparison(BaseModel):
     # Sourced legal or regulatory limits per airport (constraints.py); not part of the index.
     binding_constraints: dict[str, list[str]] = {}
     constraints_note: str = COVERAGE_NOTE
+    # Sourced gate counts per airport (gates.py), not part of the index; absent = not checked.
+    gate_evidence: dict[str, str] = {}
+    gates_note: str = gates.COVERAGE_NOTE
 
 
 def compare_congestion(airports: list[str], table: KpiTable) -> CongestionComparison:
@@ -81,6 +85,11 @@ def compare_congestion(airports: list[str], table: KpiTable) -> CongestionCompar
     results.sort(key=lambda r: -(r.index or 0))
     return CongestionComparison(
         binding_constraints={r.airport: s for r in results if (s := summaries(r.airport))},
+        gate_evidence={
+            r.airport: line
+            for r in results
+            if (line := gates.summary(r.airport, table.rows[r.airport].passengers_t12m))
+        },
         airports=results,
         unknown=unknown,
         period=f"T-100 {table.t12m_label}; On-Time {table.ontime_label}",

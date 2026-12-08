@@ -14,6 +14,7 @@ import math
 
 from pydantic import BaseModel, Field, model_validator
 
+from airport_agent.analytics import gates as gate_data
 from airport_agent.analytics.constraints import (
     COVERAGE_NOTE,
     FLIGHT_CAP_KINDS,
@@ -113,6 +114,12 @@ class AirportScore(BaseModel):
     revenue_percentile: float | None = None
     revenue_fiscal_year: int | None = None
     binding_constraints: list[str] = []  # sourced legal or regulatory limits (constraints.py)
+    # Supporting evidence beside the score, never in it (gates.py); None = not checked.
+    gates: int | None = None
+    passengers_per_gate: float | None = None
+    gate_basis: str | None = None
+    gate_definition: str | None = None
+    gate_source: str | None = None
 
 
 class Excluded(BaseModel):
@@ -155,6 +162,7 @@ class Ranking(BaseModel):
     terminal_fit_method: str = TERMINAL_FIT_METHOD
     revenue_note: str | None = None  # set when revenue per enplanement is available
     constraints_note: str = COVERAGE_NOTE
+    gates_note: str = gate_data.COVERAGE_NOTE
 
 
 def terminal_fit_order(scores: list[AirportScore]) -> list[str]:
@@ -317,6 +325,19 @@ def _revenue_note(revenue: RevenueComparison | None) -> str | None:
     )
 
 
+def _gate_fields(kpis: AirportKpis) -> dict[str, object]:
+    g = gate_data.gates_for(kpis.airport)
+    if g is None:
+        return {}
+    return {
+        "gates": g.gates,
+        "passengers_per_gate": gate_data.passengers_per_gate(kpis.passengers_t12m, g),
+        "gate_basis": g.basis,
+        "gate_definition": g.definition,
+        "gate_source": f"{g.source_title}, {g.effective} ({g.source_url}, checked {g.checked})",
+    }
+
+
 def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None = None) -> Ranking:
     """Score and rank the given airports. Airports below the universe size are excluded."""
     weights = weights or Weights()
@@ -371,6 +392,7 @@ def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None 
                 revenue_percentile=_rev_pct(revenue, kpis.airport),
                 revenue_fiscal_year=revenue.fiscal_year if revenue else None,
                 binding_constraints=summaries(kpis.airport),
+                **_gate_fields(kpis),
                 weighted_coverage=coverage,
                 score_lower_bound=lower,
                 score_upper_bound=upper,
