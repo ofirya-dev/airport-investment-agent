@@ -22,7 +22,9 @@ from airport_agent.agent import (
 from airport_agent.agent.core import Agent
 from airport_agent.agent.prompt import SYSTEM_PROMPT
 from airport_agent.agent.session import SessionStore, SqliteSessionBackend
-from airport_agent.agent.testing import (
+from airport_agent.analytics.kpis import KpiTable
+from airport_agent.tools import ToolRegistry
+from tests.fakes import (
     FakeLLM,
     FakeResponse,
     FakeStep,
@@ -30,8 +32,6 @@ from airport_agent.agent.testing import (
     offline_registry,
     tool_call,
 )
-from airport_agent.analytics.kpis import KpiTable
-from airport_agent.tools import ToolRegistry
 
 
 @pytest.fixture

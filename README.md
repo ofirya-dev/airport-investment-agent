@@ -56,10 +56,10 @@ decisions, review and testing are mine.
 **Scope.** To grade the brief, read eight files, 2,188 lines of Python: `analytics/scoring.py`,
 `feasibility.py`, `constraints.py`, `payback.py`, `tools/catalog.py`, `agent/core.py`,
 `grounding.py`, `prompt.py`. With the other analytics and tools, the brief's core is 4,501 lines.
-Everything else supports it and can be skipped: data ingestion (1,201), the eval harness (1,514),
+Everything else supports it and can be skipped: data ingestion (1,201), the eval harness (1,312),
 the web API and CLI, and 755 lines kept only so reviewers can try a hosted demo (`dynamo.py`,
 `api/security.py`, `api/threads.py`, `api/voice.py`) with `deploy/`; none of it runs unless
-configured. All of `src/`: 8,968 lines (`git ls-files` and `wc -l` at 6c08690).
+configured. All of `src/`: 8,694 lines (`git ls-files` and `wc -l`, 2026-12-08).
 
 **Extras, off by default:** DynamoDB threads (`THREADS_TABLE`), access codes and rate limits,
 ElevenLabs voice, the eval harness (`make eval`, needs a key) and `deploy/` (optional deployment

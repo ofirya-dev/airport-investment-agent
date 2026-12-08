@@ -207,7 +207,7 @@ def test_settings_parse_optional_values() -> None:
 
 
 def test_build_agent_wires_an_openai_client(table: Any) -> None:
-    from airport_agent.agent.testing import offline_registry
+    from tests.fakes import offline_registry
 
     agent = build_agent(
         {"OPENAI_API_KEY": "test-key", "OPENAI_MODEL": "m"}, offline_registry(table)
@@ -217,7 +217,7 @@ def test_build_agent_wires_an_openai_client(table: Any) -> None:
 
 
 def test_build_agent_keeps_conversations_in_the_named_file(table: Any, tmp_path: Any) -> None:
-    from airport_agent.agent.testing import offline_registry
+    from tests.fakes import offline_registry
 
     env = {"OPENAI_API_KEY": "k", "OPENAI_MODEL": "m", "THREADS_DB": str(tmp_path / "t.sqlite")}
     agent = build_agent(env, offline_registry(table))

@@ -3,7 +3,7 @@
 ``LLMClient`` streams one model response: text deltas, then a single ``LLMCompleted`` with the
 response's output items (messages, reasoning, function calls) as plain dicts, ready to be sent
 back as input on the next step. ``OpenAIResponsesClient`` implements it with the OpenAI
-Responses API; ``airport_agent.agent.testing.FakeLLM`` implements it from a script.
+Responses API; ``tests.fakes.FakeLLM`` implements it from a script.
 """
 
 from __future__ import annotations

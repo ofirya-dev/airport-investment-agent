@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format typecheck test check refresh eval eval-regression eval-regression-rescore eval-charts web serve
+.PHONY: help install lint format typecheck test check refresh eval eval-regression eval-regression-rescore web serve
 
 help: ## List available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -34,9 +34,6 @@ eval-regression: ## Targeted regression cases, agent only (needs OPENAI_API_KEY;
 
 eval-regression-rescore: ## Re-score the saved regression answers with the current scorer and cases (no API calls)
 	uv run python -m airport_agent.evals.rescore --write --cases evals/regression.yaml --results-json evals/results/regression.json --results-md docs/eval-regression.md
-
-eval-charts: ## Redraw the README eval charts from evals/results (no API calls; writes docs/images/eval-*.svg)
-	uv run python -m airport_agent.evals.charts
 
 web: ## Build the chat UI into web/dist (needs Node 22+)
 	cd web && npm ci && npm run build

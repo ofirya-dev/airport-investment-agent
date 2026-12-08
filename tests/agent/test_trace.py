@@ -12,9 +12,9 @@ import pytest
 from airport_agent.agent import AgentSettings, ConfigError, FinalEvent, LLMError
 from airport_agent.agent.config import settings_from_env
 from airport_agent.agent.core import Agent
-from airport_agent.agent.testing import FakeLLM, FakeResponse, FakeStep, offline_registry, tool_call
 from airport_agent.agent.trace import Pricing, pricing_from_env
 from airport_agent.analytics.kpis import KpiTable
+from tests.fakes import FakeLLM, FakeResponse, FakeStep, offline_registry, tool_call
 
 PRIVATE_QUESTION = "What about my client's secret deal at SFO worth 123456?"
 

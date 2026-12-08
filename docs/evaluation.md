@@ -5,7 +5,6 @@ Generated reports: [golden set, agent vs. no tools](eval-results.md) · [regress
 ```bash
 make check   # ruff, ruff format --check, mypy --strict, pytest (offline, no keys)
 make eval          # needs OPENAI_API_KEY; writes docs/eval-results.md
-make eval-charts   # redraw the charts from the saved results (no API calls)
 ```
 
 `make check` also runs in GitHub Actions on pushes to `main` and on every pull request. Tests use recorded API

@@ -1,6 +1,6 @@
 """Offline test doubles: a scripted LLM and an agent built on it. No key, no network.
 
-    from airport_agent.agent.testing import fake_agent, tool_call
+    from tests.fakes import fake_agent, tool_call
 
     agent = fake_agent([
         [tool_call("unmet_demand", airport="SFO")],   # step 1: the model calls a tool

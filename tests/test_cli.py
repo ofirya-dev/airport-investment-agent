@@ -37,8 +37,8 @@ def test_errors_return_non_zero_codes(capsys: pytest.CaptureFixture[str]) -> Non
 
 
 def test_chat_turn_streams_tools_text_and_trace(capsys: pytest.CaptureFixture[str]) -> None:
-    from airport_agent.agent.testing import fake_agent, tool_call
     from airport_agent.cli import chat_turn
+    from tests.fakes import fake_agent, tool_call
 
     agent = fake_agent([[tool_call("long_haul_share", airport="ANC")], "About 4.9% domestic."])
 
@@ -50,8 +50,8 @@ def test_chat_turn_streams_tools_text_and_trace(capsys: pytest.CaptureFixture[st
 
 
 def test_chat_turn_reports_errors(capsys: pytest.CaptureFixture[str]) -> None:
-    from airport_agent.agent.testing import fake_agent
     from airport_agent.cli import chat_turn
+    from tests.fakes import fake_agent
 
     agent = fake_agent([RuntimeError("provider down")])
 
