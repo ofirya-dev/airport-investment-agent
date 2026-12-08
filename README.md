@@ -23,9 +23,9 @@ repository): `uv run airport-agent brief`.
 
 | Brief question | Answer (T-100 to 2026-08, On-Time to 2026-09) |
 |---|---|
-| New England airports for terminal expansion | Terminal-fit shortlist: PWM, BDL and BTV are candidates for terminal due diligence (full planes, airfield signals normal); BOS has the demand but shows a potential airfield constraint, which a terminal alone may not fix; BGR has the top demand score (65.7, a near tie with BOS 64.0 and PWM 63.6) but its lead rests on growth from a small base, not full planes. Gate counts, as evidence only: PWM 14 gates, about 91,000 passengers a year per gate; BDL 22 contact gates, 145,000; BOS 105 contact gates, 200,000 (throughput, not measured use; MHT, ORH and BTV not sourced) |
+| New England airports for terminal expansion | Terminal-fit shortlist: PWM, BDL and BTV are candidates for terminal due diligence (full planes, airfield signals normal); BOS has the demand but shows a potential airfield constraint, which a terminal alone may not fix; BGR has the top demand score (65.7, a near tie with BOS 64.0 and PWM 63.6) but its lead rests on growth from a small base, not full planes. Gate counts, as evidence only (throughput, not measured use): BDL 22 contact gates as of FY2025, about 145,000 passengers a year per gate, though three more gates opened in January 2026; BOS 105 contact gates, about 200,000; PWM 14 gates counting ground-loaded ones, so not comparable with those. MHT, ORH and BTV have no sourced count |
 | LA vs Santa Ana congestion | LAX 66.4 vs SNA 53.6 of 100, driven by taxi-out time and load factor, then departures per runway. The two are congested differently: LAX's congestion shows on the airfield; SNA's binding limit is regulatory, a settlement agreement that caps it at 12.2 million passengers a year and 95 daily departures, with a curfew (sourced constraints table). The index measures the first, not the second |
-| Long-haul share out of Anchorage | Depends on the definition. Counted route by route (T-100 segments, all carriers): at 3,000 miles, 29.2% of all departures, cargo included, but 2.7% of passenger-service departures and 4.9% of domestic passenger flights; at 4,000 km (2,485 miles), 41.1%, 9.5% and 17.8%. Most long-haul departures are freighters (51.6% of cargo departures are long-haul) |
+| Long-haul share out of Anchorage | Depends on the definition. Counted route by route (T-100 segments, all carriers): at 3,000 miles, 29.2% of all departures, cargo included, but 2.7% of passenger-service departures and 4.9% of domestic passenger flights; at 4,000 km (2,485 miles), 41.1%, 9.5% and 17.8%. About 96% of long-haul departures are cargo service (24,527 of 25,608) |
 | Unmet demand at SFO, and why | Why: taxi-out time at the 97th percentile, fares at the 87th and full planes (87th) point to a constrained airfield; SFO is also an IATA Level 2 (schedule-facilitated) airport. Which constraint binds is a hypothesis, not measured. Rejected demand is not observable; the proxy is a capacity headroom deficit that depends on the assumed load-factor target: 850,127 seats a year at 80%, 67,382 at 85% (about 396 flights), none at 90% |
 
 Worked answers, with the component tables, weight sensitivity and formulas:
@@ -76,8 +76,8 @@ asks for is in those files plus the data snapshot, the web chat and the CLI.
 
 **Cut on purpose:** an MCP server and an eleven-model comparison, built in the 2026-12-07 version
 and removed to keep to the brief ([decisions §8-9](docs/decisions.md#8-evaluation)). **Partly added:** terminal gate counts for 10 airports
-(`data/reference/terminal_gates.csv`, each from the operator's report, bond statement or master
-plan), shown as passengers per gate beside the result and never scored. Gate capacity and use
+(`data/reference/terminal_gates.csv`, each from an operator report, bond statement, master plan
+or operator page, with its date and limitations), shown as passengers per gate beside the result and never scored. Gate capacity and use
 are still missing ([design-details J](docs/design-details.md#j-what-id-do-next)).
 
 ## How it works
@@ -110,7 +110,9 @@ fixed rules against the analytics output; no LLM grades another LLM. Same model
 | Cost of the run at list price | $0.11 | $0.82 |
 
 The tools are what matter: without them the model passes 2 of 24 and quotes figures from
-memory. One run each. The same comparison against the 2026-12-07 version, and the targeted
+memory. Rerun on this version (route-level long-haul and gate counts, 2026-12-08): 23/24 as
+scored, 24/24 once "doesn't show" was added to the decline phrases (the one miss was a correct
+decline), key facts 37/37, median 9.9 s. One run each. The same comparison against the 2026-12-07 version, and the targeted
 [regression set](docs/eval-regression.md), are in [docs/evaluation.md](docs/evaluation.md).
 
 The 24 cases are a regression set, not a benchmark: the prompt and scorer were tuned while

@@ -54,6 +54,10 @@ DECLINE_PHRASES = [
     "do not have",
     "doesn't have",
     "does not have",
+    # "The available data doesn't show LAX's load factor for 2015": a correct decline the list
+    # missed in the 2026-12-08 run.
+    "doesn't show",
+    "does not show",
     "no data",
     "not in the data",
     "not in my data",

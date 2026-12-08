@@ -120,6 +120,7 @@ class AirportScore(BaseModel):
     gate_basis: str | None = None
     gate_definition: str | None = None
     gate_source: str | None = None
+    gate_limitations: str | None = None
 
 
 class Excluded(BaseModel):
@@ -335,6 +336,7 @@ def _gate_fields(kpis: AirportKpis) -> dict[str, object]:
         "gate_basis": g.basis,
         "gate_definition": g.definition,
         "gate_source": f"{g.source_title}, {g.effective} ({g.source_url}, checked {g.checked})",
+        "gate_limitations": g.limitations,
     }
 
 

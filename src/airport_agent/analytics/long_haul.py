@@ -94,6 +94,9 @@ class LongHaulShare(BaseModel):
 Cells = list[tuple[str, bool, float | None, int]]  # service class, domestic, distance, departures
 
 
+RECONCILE_TOLERANCE = 0.02  # route-level vs airport-level departures
+
+
 def _segment_cells(table: KpiTable, kpis: AirportKpis) -> tuple[Cells | None, str | None]:
     """Route-level departures for the airport over the T-100 window, or why there are none."""
     store = table.store
@@ -115,6 +118,13 @@ def _segment_cells(table: KpiTable, kpis: AirportKpis) -> tuple[Cells | None, st
         return None, f"the route-level T-100 table covers {months} of the 12 months"
     if not rows and kpis.departures_t12m:
         return None, f"the route-level T-100 table has no records for {kpis.airport}"
+    # A code change or a partial period shows up as a gap against the airport-level table.
+    route_total = sum(int(r["deps"]) for r in rows)
+    if kpis.departures_t12m and abs(route_total / kpis.departures_t12m - 1) > RECONCILE_TOLERANCE:
+        return None, (
+            f"route records cover {route_total:,} of {kpis.departures_t12m:,} departures in the "
+            "airport-level table (an airport code change or a partial period)"
+        )
     return [
         (r["service_class"], r["domestic"], r["distance_mi"], int(r["deps"])) for r in rows
     ], None
@@ -268,16 +278,30 @@ def long_haul_share(
         period=f"On-Time {table.ontime_label}; T-100 {table.t12m_label}",
         assumptions=[
             f"Long-haul means a stage length of at least {threshold_mi:,} statute miles.",
-            "International departures count as long-haul only if their average distance does.",
-            "In the combined estimate, the domestic long-haul share of reporting passenger "
-            "carriers is applied to all domestic departures, cargo flights included.",
+            *(
+                []
+                if cells is not None
+                else [
+                    "Estimate: international departures count as long-haul only if their "
+                    "average distance does, and the domestic long-haul share of reporting "
+                    "passenger carriers is applied to all domestic departures, cargo included.",
+                ]
+            ),
         ],
         caveats=[
             "The domestic share is exact for reporting passenger carriers; smaller and cargo "
             "carriers are not in On-Time.",
+            *(
+                [
+                    "Passenger service (T-100) also counts regional and commuter carriers that "
+                    "On-Time does not cover, and the two use windows one month apart, so its "
+                    "share can differ from the domestic passenger-flight share."
+                ]
+                if cells is not None
+                else ["The all-departures figure is an estimate built from an average distance."]
+            ),
             "T-100 departures include all-cargo flights; a low passengers-per-departure figure "
             "means many departures are freighters.",
-            "The combined figure is an estimate built from an average international distance.",
             *notes,
         ],
     )

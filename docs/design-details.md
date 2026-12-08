@@ -254,7 +254,8 @@ High fares, taxi-out and delays with average growth are consistent with an airfi
 constraint; which constraint binds (runways, slots, gates, airline choices) is not measured.
 
 **Coverage.** On-Time covers domestic flights of reporting carriers only; T-100 includes
-all-cargo carriers. Gate counts, noise rules and funded projects are not in the data; legal
+all-cargo carriers. Gate capacity and use, noise rules and funded projects are not in the data
+(sourced gate counts for 10 airports are shown as evidence only); legal
 limits only where the constraints table lists them (20 sourced rows: JFK, LGA, DCA, EWR, ORD,
 LAX, SFO, SNA, DAL, LGB, SAN).
 

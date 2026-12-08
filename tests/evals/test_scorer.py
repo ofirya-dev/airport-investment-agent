@@ -203,3 +203,8 @@ def test_strict_verdict_also_requires_no_unsupported_numbers() -> None:
 def test_dont_provide_is_a_decline() -> None:
     answer = "The airport tools don\u2019t provide LAX\u2019s load factor for 2015."
     assert is_decline(answer)
+
+
+def test_data_does_not_show_is_a_decline() -> None:
+    # A correct decline from the 2026-12-08 run that the phrase list first missed.
+    assert is_decline("The available data doesn\u2019t show LAX\u2019s load factor for 2015.")

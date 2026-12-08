@@ -109,3 +109,16 @@ def test_broken_route_file_does_not_break_the_snapshot(tmp_path: Path, table: Kp
     result = long_haul_share("ANC", reloaded)
     assert result is not None and result.method == FALLBACK
     assert reloaded.get("ANC") == table.get("ANC")  # other analytics unchanged
+
+
+def test_route_records_that_do_not_reconcile_fall_back_to_the_estimate() -> None:
+    # PBI was recoded DJT in 2026-08: its route records cover one month of the airport-level
+    # year, so a direct count would mislabel a partial period as twelve months.
+    from airport_agent.evals.golden import REPO_ROOT
+
+    real = KpiTable(Store(REPO_ROOT / "data" / "snapshot"))
+    djt = long_haul_share("DJT", real)
+    assert djt is not None and djt.method == FALLBACK
+    assert djt.fallback_reason is not None and "route records cover" in djt.fallback_reason
+    anc = long_haul_share("ANC", real)
+    assert anc is not None and anc.method == DIRECT

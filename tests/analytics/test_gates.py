@@ -1,6 +1,6 @@
 """Terminal gate counts: sourced, dated, unknown when missing, and never in the score."""
 
-from datetime import date
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -38,7 +38,7 @@ def test_committed_rows_are_sourced_dated_and_unique() -> None:
     assert len({r.airport for r in rows}) == len(rows)
     for r in rows:
         assert r.source_url.scheme == "https"
-        assert r.checked == date(2026, 12, 8)
+        assert r.checked <= datetime.now(UTC).date()  # dated when the source was checked
         assert r.effective.strip() and r.definition.strip() and r.limitations.strip()
 
 

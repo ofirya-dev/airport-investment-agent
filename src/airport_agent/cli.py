@@ -61,11 +61,11 @@ def render_ranking(r: Ranking) -> str:
         for i, code in enumerate(r.terminal_fit_order, 1):
             s = by_code[code]
             status = s.feasibility_status.value if s.feasibility_status else "not screened"
-            gate = (
-                f"; {s.gates} gates ({s.gate_basis}), {s.passengers_per_gate:,.0f} passengers/gate"
-                if s.gates and s.passengers_per_gate is not None
-                else ""
-            )
+            gate = ""
+            if s.gates:
+                gate = f"; {s.gates} gates ({s.gate_basis})"
+                if s.gate_basis != "unspecified" and s.passengers_per_gate is not None:
+                    gate += f", about {s.passengers_per_gate / 1000:,.0f}k passengers/gate"
             lines.append(f"  {i:>2}. {code:<4} {status} (demand score {s.score:.1f}{gate})")
         lines += [f"  {r.terminal_fit_method}"]
         lines += [f"  {r.gates_note}"] if r.gates_note else []
@@ -143,6 +143,7 @@ def render_congestion(c: CongestionComparison) -> str:
         lines += [f"  sourced limit: {x}" for x in c.binding_constraints.get(a.airport, [])]
         if a.airport in c.gate_evidence:
             lines.append(f"  gates: {c.gate_evidence[a.airport]}")
+    lines += [f"Gates: {c.gates_note}"] if c.gate_evidence and c.gates_note else []
     lines += [f"Unknown airport: {u}" for u in c.unknown]
     lines += [f"Caveat: {x}" for x in c.caveats]
     return "\n".join(lines)
@@ -163,7 +164,7 @@ def render_long_haul(r: LongHaulShare) -> str:
         f"{_num(r.international_avg_distance_mi, 0)} mi",
         f"  All departures: {_pct(r.all_departures_share)}, {r.method}"
         + (
-            f"; the earlier estimate was {_pct(r.combined_estimate_share)}"
+            f"; the fallback estimate would give {_pct(r.combined_estimate_share)}"
             if r.method.startswith("direct")
             else ""
         ),
@@ -206,7 +207,7 @@ def render_unmet(r: UnmetDemand) -> str:
             f"percentile {_pct(e.percentile, 0):>4}  {e.reading}"
         )
     lines += [f"    sourced limit: {x}" for x in r.binding_constraints]
-    lines += [f"    gates: {r.gate_evidence}"] if r.gate_evidence else []
+    lines += [f"    gates: {r.gate_evidence}", f"    {r.gates_note}"] if r.gate_evidence else []
     lines += [
         f"  Capacity headroom deficit: {r.seat_shortfall_t12m:,} seats "
         f"= about {r.extra_departures_t12m or 0:,} equivalent departures at "

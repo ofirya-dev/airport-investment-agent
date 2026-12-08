@@ -46,7 +46,9 @@ def default_loaders() -> list[Loader]:
         lambda con, f, _today: ourairports.load(con, f),
         # CATS has no download API: the regional CSV exports are committed in data/raw/cats.
         lambda con, _f, _today: [cats.load(con, data_dir() / "raw" / "cats")],
-        segment_loader,
+        # The route-level table is supplementary and comes from a scraped form, so it is not part
+        # of a full refresh: `refresh --add-segments` adds it, and a stale or missing table makes
+        # long-haul fall back to its labelled estimate.
     ]
 
 
