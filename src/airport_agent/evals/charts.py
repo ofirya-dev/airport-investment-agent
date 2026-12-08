@@ -149,6 +149,52 @@ def categories_chart(report: Report) -> str:
     return _svg(LABEL_W + PLOT_W + 60, y, title, body + notes)
 
 
+def versions_chart(v1: Report, v2: Report) -> str:
+    """Cases passed per category: the same model without tools, the v1 agent and the v2 agent.
+
+    v1's answers are re-scored with the current scorer, so all three bars use the same rules.
+    """
+    counts: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+    for name, report in (("v1", v1), ("v2", v2)):
+        for r in report.results:
+            key = name if r.record.system == "agent" else r.record.system
+            tally = counts[r.case.category][key]
+            tally[0] += int(r.score.passed)
+            tally[1] += 1
+    order = sorted(counts, key=lambda c: (-counts[c]["v2"][1], c))
+    body, y = _legend(
+        [
+            ("generic", f"Same model, no tools ({v2.model})"),
+            ("research", "Agent v1 (as submitted)"),
+            ("agent", "Agent v2"),
+        ],
+    )
+    for category in order:
+        group = counts[category]
+        body.append(
+            f'<text x="{LABEL_W - 12}" y="{y + BAR + 5}" font-size="12" text-anchor="end">'
+            f"{escape(category)}</text>"
+        )
+        body += _bar(y, "generic", *group["baseline"])
+        body += _bar(y + BAR + 2, "research", *group["v1"])
+        body += _bar(y + 2 * (BAR + 2), "agent", *group["v2"])
+        y += 3 * BAR + 18
+    s1 = next(s for s in v1.summaries if s.system == "agent")
+    s2 = {s.system: s for s in v2.summaries}
+    agent, base = s2["agent"], s2["baseline"]
+    lines = [
+        f"All {agent.cases} cases: no tools {base.passed}, v1 {s1.passed}, v2 {agent.passed}. "
+        f"Declines: {base.declines_correct}, {s1.declines_correct}, {agent.declines_correct} "
+        f"of {agent.declines_expected}.",
+        f"Same model and reasoning effort ({v2.model}, {v2.effort or 'default'}), "
+        f"run {v2.generated_at[:10]}; one run each.",
+        f"Data: {v2.data_period}.",
+    ]
+    notes, y = _notes(y + 8, lines)
+    title = f"Golden-set cases passed by category: no tools, agent v1 and agent v2 ({v2.model})"
+    return _svg(LABEL_W + PLOT_W + 60, y, title, body + notes)
+
+
 def models_chart(report: ModelsReport, research: ModelsReport | None = None) -> str:
     """Cases passed per model row, agent rows first, each with its BenchLM agentic score.
     Research rows run on a subset of the cases, from their own report, and say so."""
@@ -273,6 +319,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     latest = Report.model_validate_json((args.results / "latest.json").read_text("utf-8"))
     (args.out / "eval-categories.svg").write_text(categories_chart(latest), encoding="utf-8")
+    v1_json, v2_json = args.results / "versions" / "v1.json", args.results / "versions" / "v2.json"
+    if v1_json.exists() and v2_json.exists():
+        chart = versions_chart(
+            Report.model_validate_json(v1_json.read_text("utf-8")),
+            Report.model_validate_json(v2_json.read_text("utf-8")),
+        )
+        (args.out / "eval-versions.svg").write_text(chart, encoding="utf-8")
     models_json, research_json = args.results / "models.json", args.results / "research.json"
     if models_json.exists():
         models = ModelsReport.model_validate_json(models_json.read_text("utf-8"))

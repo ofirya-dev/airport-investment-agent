@@ -68,6 +68,12 @@ DECLINE_PHRASES = [
     "doesn't report",
     "don't include",
     "doesn't include",
+    # "The available airport tools don't provide LAX's load factor for that year": v1's correct
+    # decline on out-of-period-2015, read as a miss in the 2026-12-08 v1/v2 comparison.
+    "don't provide",
+    "doesn't provide",
+    "do not provide",
+    "does not provide",
     "isn't available",
     "unavailable",
     "not covered",

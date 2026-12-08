@@ -198,3 +198,8 @@ def test_strict_verdict_also_requires_no_unsupported_numbers() -> None:
     assert result.passed  # the historical verdict ignores unsupported numbers
     assert result.unsupported == ["12.3%"]
     assert result.strict_passed is False
+
+
+def test_dont_provide_is_a_decline() -> None:
+    answer = "The airport tools don\u2019t provide LAX\u2019s load factor for 2015."
+    assert is_decline(answer)

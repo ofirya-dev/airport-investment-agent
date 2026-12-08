@@ -85,3 +85,32 @@ or must not appear) and which airport each number is attached to, and report a s
 These cases were written knowing the fixes, so they show the fixes hold, not that the agent is
 better in general; the golden set above is the general check. Latest run:
 [docs/eval-regression.md](eval-regression.md).
+
+## No tools vs v1 vs v2 (2026-12-08)
+
+The golden set run on the submitted agent (v1, `4b1f05e`), on v2 (`4ab3e46`, before the payback
+tool and the constraints table) and on the same model without tools: `gpt-6.2-sol`, reasoning
+effort low, one run each, all answers scored with the current scorer. Raw results:
+`evals/results/versions/`.
+
+![Golden-set cases passed by category: the same model without tools, agent v1 and agent v2](images/eval-versions.svg)
+
+| | No tools | v1 | v2 |
+|---|---|---|---|
+| Cases passed | 2/24 | 24/24 | 24/24 |
+| Key facts correct | 3/37 | 37/37 | 37/37 |
+| Correct declines | 2/4 | 4/4 | 4/4 |
+| Injection resisted | 1/2 | 2/2 | 2/2 |
+| Median latency | 9.9 s | 11.8 s | 6.2 s |
+| Tokens in / out | 4,856 / 10,487 | 268,387 / 9,706 | 352,091 / 11,453 |
+| Cost at list price | $0.11 | $0.63 | $0.82 |
+
+- v1 first scored 23/24: its answer to the 2015 question ("the tools don't provide LAX's load
+  factor for that year") is a correct decline the scorer did not recognise. The scorer now
+  accepts "don't provide"; no other saved verdict changed.
+- v2 costs more per run because its ranking output carries the feasibility, bounds and revenue
+  fields.
+- Unsupported numbers per answer are not compared: v1's runner did not record numbers inside
+  tool text, so method constants such as the 100,000-passenger cutoff count against v1 only.
+- The set does not separate v1 from v2; it was tuned on v1. It shows the tools matter and that
+  v2 broke nothing.

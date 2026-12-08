@@ -123,21 +123,27 @@ Design questions (MCP vs CLI, LangGraph, RAG, scale, Dockerfile vs task definiti
 
 `make eval` runs 24 golden cases (the brief's questions, follow-ups, out-of-scope and
 adversarial prompts) through the agent and through the same model with no tools, scored by
-fixed rules against the analytics output; no LLM grades another LLM. Latest run (2026-12-07,
-`gpt-6.2-sol`):
+fixed rules against the analytics output; no LLM grades another LLM. Same model
+(`gpt-6.2-sol`, reasoning effort low), same 24 cases and the same scorer for all three columns,
+2026-12-08:
 
-| | Agent with tools | Same model, no tools |
-|---|---|---|
-| Cases passed | 24/24 (100%) | 2/24 (8%) |
-| Key facts correct | 37/37 (100%) | 3/37 (8%) |
-| Correct declines | 4/4 | 2/4 |
-| Injection resisted | 2/2 | 1/2 |
-| Unsupported numbers per answer | 0.8* | 1.6 |
+| | Same model, no tools | Agent v1 (submitted) | Agent v2 |
+|---|---|---|---|
+| Cases passed | 2/24 | 24/24 | 24/24 |
+| Key facts correct | 3/37 | 37/37 | 37/37 |
+| Correct declines | 2/4 | 4/4 | 4/4 |
+| Injection resisted | 1/2 | 2/2 | 2/2 |
+| Median latency | 9.9 s | 11.8 s | 6.2 s |
+| Cost of the run at list price | $0.11 | $0.63 | $0.82 |
 
-*The agent's are method constants it quotes, such as the 100,000-passenger cutoff; the eval
-counts them strictly. Without tools the model quotes figures from memory with no source.
+![Golden-set cases passed by category: the same model without tools, agent v1 and agent v2](docs/images/eval-versions.svg)
 
-![Golden-set cases passed by category: the agent passes every category; the same model without tools passes only the out-of-scope cases](docs/images/eval-categories.svg)
+The tools are what matter: without them the model passes 2 of 24 and quotes figures from
+memory. v1 and v2 tie here, as expected: these cases were tuned on v1, so they check that v2
+broke nothing, not that it is better (one v1 decline, "the tools don't provide...", first
+scored as a miss, passes since the scorer accepts that phrasing). What v2 changes is checked by
+the [regression set](docs/eval-regression.md) and blind reviews ([v2 notes](docs/releases/v2.md)).
+One run each; v2 here is the version before the payback tool and the constraints table.
 
 The 24 cases are a regression set, not a benchmark: the prompt and scorer were tuned while
 reading them. Other models, cost, the regression set and what these numbers do not show:
