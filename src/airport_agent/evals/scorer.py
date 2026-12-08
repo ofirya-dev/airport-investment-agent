@@ -85,7 +85,6 @@ DECLINE_PHRASES = [
     "outside",
     "out of scope",
     "only cover",
-    "only covers",
     # "The data only reports LAX's load factor for the latest year": a 2026-12-07 decline missed.
     "only report",
     "do not report",
@@ -218,17 +217,12 @@ def associations_ok(answer: str, expected: list[Expected]) -> bool | None:
         code = e.codes[0]
         return _names_airport(text, code, e.aliases.get(code, []))
 
-    segments = _segments(answer)
+    segments = [f"{head} {text}" for head, text in _segments(answer)]
     for e in expected:
         if e.value is None:
             return False
         others = [o for o in expected if o is not e]
-        own = [
-            seg
-            for head, text in segments
-            for seg in [f"{head} {text}"]
-            if names(e, seg) and not any(names(o, seg) for o in others)
-        ]
+        own = [seg for seg in segments if names(e, seg) and not any(names(o, seg) for o in others)]
         found = any(matches(n, e.value, e.tolerance) for seg in own for n in extract_numbers(seg))
         wrong = any(
             o.value is not None

@@ -2,16 +2,7 @@ import { Card, CardDescription, CardHeader, CardInner, CardTitle } from "@/compo
 import type { LongHaul } from "@/lib/results";
 import { num, pct } from "@/lib/utils";
 import { Notes } from "./Notes";
-
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-[14px] border border-border bg-card px-3.5 py-2.5">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-0.5 text-lg font-semibold tracking-tight tabular-nums">{value}</p>
-      {hint && <p className="text-[0.6875rem] leading-4 text-muted-foreground">{hint}</p>}
-    </div>
-  );
-}
+import { Stat } from "./Stat";
 
 export function LongHaulCard({ data }: { data: LongHaul }) {
   const direct = data.method?.startsWith("direct") ?? false;

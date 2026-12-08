@@ -79,6 +79,13 @@ def _require_known(airport: str, table: KpiTable) -> str:
     return code
 
 
+def _found[T](result: T | None, code: str) -> T:
+    """Narrow an analytics result that is None only for a code `_require_known` rejects."""
+    if result is None:  # pragma: no cover - _require_known already checked
+        raise ToolError(f"{code} is not in the data snapshot")
+    return result
+
+
 def _states_for(region: str | None, states: list[str] | None) -> list[str]:
     selected: list[str] = []
     if region is not None:
@@ -272,8 +279,7 @@ class WeightsInput(BaseModel):
     airfield: float | None = Field(None, ge=0, description="default 0.10")
 
     def to_weights(self) -> Weights:
-        given = {k: v for k, v in self.model_dump().items() if v is not None}
-        return Weights(**given)
+        return Weights(**self.model_dump(exclude_none=True))
 
 
 class RankAirportsInput(BaseModel):
@@ -368,10 +374,7 @@ class LongHaulShareInput(BaseModel):
 def _long_haul(args: LongHaulShareInput, ctx: ToolContext) -> LongHaulShare:
     code = _require_known(args.airport, ctx.table)
     threshold = args.threshold_mi or DEFAULT_THRESHOLD_MI
-    result = long_haul_share(code, ctx.table, threshold)
-    if result is None:  # pragma: no cover - _require_known already checked
-        raise ToolError(f"{code} is not in the data snapshot")
-    return result
+    return _found(long_haul_share(code, ctx.table, threshold), code)
 
 
 # --- unmet_demand -----------------------------------------------------------------------------
@@ -390,10 +393,7 @@ class UnmetDemandInput(BaseModel):
 def _unmet(args: UnmetDemandInput, ctx: ToolContext) -> UnmetDemand:
     code = _require_known(args.airport, ctx.table)
     target = args.target_load_factor or DEFAULT_TARGET_LOAD_FACTOR
-    result = unmet_demand(code, ctx.table, target)
-    if result is None:  # pragma: no cover - _require_known already checked
-        raise ToolError(f"{code} is not in the data snapshot")
-    return result
+    return _found(unmet_demand(code, ctx.table, target), code)
 
 
 # --- payback_screen ---------------------------------------------------------------------------
@@ -439,9 +439,7 @@ def _payback(args: PaybackScreenInput, ctx: ToolContext) -> PaybackScreen:
         operating_margin=args.operating_margin,
         target_payback_years=args.target_payback_years,
     )
-    if result is None:  # pragma: no cover - _require_known already checked
-        raise ToolError(f"{code} is not in the data snapshot")
-    return result
+    return _found(result, code)
 
 
 # --- live_airport_status ----------------------------------------------------------------------

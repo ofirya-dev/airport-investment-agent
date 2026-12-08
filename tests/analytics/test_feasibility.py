@@ -8,7 +8,12 @@ from airport_agent.analytics.feasibility import (
     classify,
 )
 from airport_agent.analytics.kpis import KpiTable
-from airport_agent.analytics.scoring import Weights, rank_airports
+from airport_agent.analytics.scoring import (
+    AirportScore,
+    Weights,
+    rank_airports,
+    terminal_fit_order,
+)
 
 HIGH, LOW = 0.9, 0.4
 
@@ -108,40 +113,37 @@ def test_custom_weights_change_the_score_but_not_the_screen(table: KpiTable) -> 
     assert custom.weights["growth"] == 1.0
 
 
+def scored(rank: int, code: str, status: FeasibilityStatus | None) -> AirportScore:
+    return AirportScore(
+        rank=rank,
+        airport=code,
+        name=code,
+        state=None,
+        hub_class=None,
+        score=90 - rank,
+        components=[],
+        flags=[],
+        feasibility_status=status,
+    )
+
+
 def test_terminal_fit_order_groups_by_status_then_score() -> None:
-    from airport_agent.analytics.scoring import AirportScore, terminal_fit_order
-
-    def s(rank: int, code: str, status: FeasibilityStatus | None) -> AirportScore:
-        return AirportScore(
-            rank=rank,
-            airport=code,
-            name=code,
-            state=None,
-            hub_class=None,
-            score=90 - rank,
-            components=[],
-            flags=[],
-            feasibility_status=status,
-        )
-
     scores = [
-        s(1, "WEAK", FeasibilityStatus.WEAK_DEMAND_SIGNAL),
-        s(2, "AIR", FeasibilityStatus.POTENTIAL_AIRFIELD_CONSTRAINT),
-        s(3, "T1", FeasibilityStatus.INVESTIGATE_TERMINAL_EXPANSION),
-        s(4, "UNK", FeasibilityStatus.INSUFFICIENT_EVIDENCE),
-        s(5, "T2", FeasibilityStatus.INVESTIGATE_TERMINAL_EXPANSION),
-        s(6, "NONE", None),
+        scored(1, "WEAK", FeasibilityStatus.WEAK_DEMAND_SIGNAL),
+        scored(2, "AIR", FeasibilityStatus.POTENTIAL_AIRFIELD_CONSTRAINT),
+        scored(3, "T1", FeasibilityStatus.INVESTIGATE_TERMINAL_EXPANSION),
+        scored(4, "UNK", FeasibilityStatus.INSUFFICIENT_EVIDENCE),
+        scored(5, "T2", FeasibilityStatus.INVESTIGATE_TERMINAL_EXPANSION),
+        scored(6, "NONE", None),
     ]
     assert terminal_fit_order(scores) == ["T1", "T2", "AIR", "UNK", "WEAK", "NONE"]
 
 
-def test_terminal_fit_order_on_new_england_leaves_scores_alone() -> None:
+def test_terminal_fit_order_on_new_england_leaves_scores_alone(real_table: KpiTable) -> None:
     from airport_agent.analytics.geography import airports_in_states
-    from airport_agent.analytics.store import Store
-    from airport_agent.evals.golden import REPO_ROOT
 
-    table = KpiTable(Store(REPO_ROOT / "data" / "snapshot"))
-    ranking = rank_airports(airports_in_states(["CT", "ME", "MA", "NH", "RI", "VT"], table), table)
+    new_england = airports_in_states(["CT", "ME", "MA", "NH", "RI", "VT"], real_table)
+    ranking = rank_airports(new_england, real_table)
     assert [s.airport for s in ranking.scores[:3]] == ["BGR", "BOS", "PWM"]
     # Terminal candidates first; BOS (airfield may bind) next; BGR (weak demand) after them.
     assert ranking.terminal_fit_order[:4] == ["PWM", "BDL", "BTV", "BOS"]
@@ -150,26 +152,11 @@ def test_terminal_fit_order_on_new_england_leaves_scores_alone() -> None:
 
 
 def test_sourced_caps_move_airports_in_the_terminal_fit_order() -> None:
-    from airport_agent.analytics.scoring import AirportScore, terminal_fit_order
-
-    def s(rank: int, code: str, status: FeasibilityStatus) -> AirportScore:
-        return AirportScore(
-            rank=rank,
-            airport=code,
-            name=code,
-            state=None,
-            hub_class=None,
-            score=90 - rank,
-            components=[],
-            flags=[],
-            feasibility_status=status,
-        )
-
     investigate = FeasibilityStatus.INVESTIGATE_TERMINAL_EXPANSION
     scores = [
-        s(1, "SNA", investigate),  # passenger cap (settlement agreement)
-        s(2, "JFK", investigate),  # FAA hourly operations limit
-        s(3, "ZZ1", investigate),  # not in the constraints table: not checked
-        s(4, "ZZ2", FeasibilityStatus.INSUFFICIENT_EVIDENCE),
+        scored(1, "SNA", investigate),  # passenger cap (settlement agreement)
+        scored(2, "JFK", investigate),  # FAA hourly operations limit
+        scored(3, "ZZ1", investigate),  # not in the constraints table: not checked
+        scored(4, "ZZ2", FeasibilityStatus.INSUFFICIENT_EVIDENCE),
     ]
     assert terminal_fit_order(scores) == ["ZZ1", "JFK", "SNA", "ZZ2"]

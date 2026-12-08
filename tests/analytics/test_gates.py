@@ -10,9 +10,7 @@ from airport_agent.analytics.congestion import compare_congestion
 from airport_agent.analytics.geography import airports_in_states, region_states
 from airport_agent.analytics.kpis import KpiTable
 from airport_agent.analytics.scoring import Ranking, rank_airports
-from airport_agent.analytics.store import Store
 from airport_agent.analytics.unmet_demand import unmet_demand
-from airport_agent.evals.golden import REPO_ROOT
 
 HEADER = "airport,gates,basis,definition,effective,source_title,source_url,checked,limitations\n"
 
@@ -23,8 +21,8 @@ def _clear_cache() -> None:
 
 
 @pytest.fixture(scope="module")
-def table() -> KpiTable:
-    return KpiTable(Store(REPO_ROOT / "data" / "snapshot"))
+def table(real_table: KpiTable) -> KpiTable:
+    return real_table
 
 
 def _new_england(table: KpiTable) -> Ranking:

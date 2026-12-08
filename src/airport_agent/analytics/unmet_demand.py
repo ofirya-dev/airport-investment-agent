@@ -91,6 +91,42 @@ def _reading(percentile: float | None, high: str, low: str) -> str:
     return "within the normal range"
 
 
+# (signal, definition, reading at or above the 75th percentile, reading at or below the 25th).
+# The signal is also the AirportKpis attribute that holds the value.
+_EVIDENCE = (
+    (
+        "load_factor",
+        "share of seats filled, trailing twelve months (T-100)",
+        "planes fuller than at most US airports",
+        "planes emptier than at most US airports",
+    ),
+    (
+        "fare_premium",
+        "fare relative to the national fare-for-distance curve, minus 1 (DOT)",
+        "fares well above the distance norm: consistent with constrained supply",
+        "fares below the distance norm: little sign of scarcity",
+    ),
+    (
+        "taxi_out_min",
+        "average taxi-out time in minutes, domestic flights (On-Time)",
+        "long taxi-out times: a possible airfield constraint, not proof of runway saturation",
+        "short taxi-out times: no sign of an airfield constraint in this measure",
+    ),
+    (
+        "delayed_15_share",
+        "share of departures 15 or more minutes late, domestic flights (On-Time)",
+        "frequent delays: consistent with a schedule near its limits; causes are not identified",
+        "few delays",
+    ),
+    (
+        "growth_yoy",
+        "passengers in the trailing twelve months vs the twelve before (T-100)",
+        "demand growing faster than at most airports",
+        "demand growing slower than at most airports",
+    ),
+)
+
+
 def unmet_demand(
     airport: str, table: KpiTable, target_load_factor: float = DEFAULT_TARGET_LOAD_FACTOR
 ) -> UnmetDemand | None:
@@ -131,65 +167,19 @@ def unmet_demand(
                 extra_departures_t12m=round(deficit / spd) if spd else None,
             )
         )
-    evidence = [
-        Evidence(
-            signal="load_factor",
-            definition="share of seats filled, trailing twelve months (T-100)",
-            value=kpis.load_factor,
-            percentile=table.percentile("load_factor", kpis.load_factor),
-            reading=_reading(
-                table.percentile("load_factor", kpis.load_factor),
-                "planes fuller than at most US airports",
-                "planes emptier than at most US airports",
-            ),
-        ),
-        Evidence(
-            signal="fare_premium",
-            definition="fare relative to the national fare-for-distance curve, minus 1 (DOT)",
-            value=kpis.fare_premium,
-            percentile=table.percentile("fare_premium", kpis.fare_premium),
-            reading=_reading(
-                table.percentile("fare_premium", kpis.fare_premium),
-                "fares well above the distance norm: consistent with constrained supply",
-                "fares below the distance norm: little sign of scarcity",
-            ),
-        ),
-        Evidence(
-            signal="taxi_out_min",
-            definition="average taxi-out time in minutes, domestic flights (On-Time)",
-            value=kpis.taxi_out_min,
-            percentile=table.percentile("taxi_out_min", kpis.taxi_out_min),
-            reading=_reading(
-                table.percentile("taxi_out_min", kpis.taxi_out_min),
-                "long taxi-out times: a possible airfield constraint, "
-                "not proof of runway saturation",
-                "short taxi-out times: no sign of an airfield constraint in this measure",
-            ),
-        ),
-        Evidence(
-            signal="delayed_15_share",
-            definition="share of departures 15 or more minutes late, domestic flights (On-Time)",
-            value=kpis.delayed_15_share,
-            percentile=table.percentile("delayed_15_share", kpis.delayed_15_share),
-            reading=_reading(
-                table.percentile("delayed_15_share", kpis.delayed_15_share),
-                "frequent delays: consistent with a schedule near its limits; "
-                "causes are not identified",
-                "few delays",
-            ),
-        ),
-        Evidence(
-            signal="growth_yoy",
-            definition="passengers in the trailing twelve months vs the twelve before (T-100)",
-            value=kpis.growth_yoy,
-            percentile=table.percentile("growth_yoy", kpis.growth_yoy),
-            reading=_reading(
-                table.percentile("growth_yoy", kpis.growth_yoy),
-                "demand growing faster than at most airports",
-                "demand growing slower than at most airports",
-            ),
-        ),
-    ]
+    evidence = []
+    for signal, definition, high, low in _EVIDENCE:
+        value = getattr(kpis, signal)
+        pct = table.percentile(signal, value)
+        evidence.append(
+            Evidence(
+                signal=signal,
+                definition=definition,
+                value=value,
+                percentile=pct,
+                reading=_reading(pct, high, low),
+            )
+        )
     return UnmetDemand(
         target_sensitivity=sensitivity,
         binding_constraints=summaries(kpis.airport),

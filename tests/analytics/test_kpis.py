@@ -1,10 +1,6 @@
 import pytest
 
 from airport_agent.analytics.kpis import KpiTable
-from airport_agent.analytics.store import Store
-from airport_agent.evals.golden import REPO_ROOT
-
-SNAPSHOT = REPO_ROOT / "data" / "snapshot"
 
 
 def test_t12m_kpis_match_hand_calculation(table: KpiTable) -> None:
@@ -57,10 +53,9 @@ def test_period_labels_cover_twelve_months(table: KpiTable) -> None:
     assert table.ontime_label == "2025-09 to 2026-08"
 
 
-def test_average_distance_skips_months_without_a_recorded_distance() -> None:
+def test_average_distance_skips_months_without_a_recorded_distance(real_table: KpiTable) -> None:
     # Snapshots built before missing distances were kept NULL hold them as 0 (e.g. SUU, a few
     # months in 2026); averaging them as 0 miles would pull the mean down.
-    real_table = KpiTable(Store(SNAPSHOT))
     suu = real_table.get("SUU")
     assert suu is not None and suu.avg_distance_mi is not None
     row = real_table.store.query(

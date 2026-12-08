@@ -144,12 +144,8 @@ def test_complete_data_never_reports_an_overlap(table: KpiTable) -> None:
     assert rank_airports(["BOS", "PVD"], table).missing_data_overlap == []
 
 
-def test_revenue_per_enplanement_sits_beside_the_score() -> None:
-    from airport_agent.analytics.store import Store
-    from airport_agent.evals.golden import REPO_ROOT
-
-    table = KpiTable(Store(REPO_ROOT / "data" / "snapshot"))
-    ranking = rank_airports(["BGR", "BOS", "PWM"], table)
+def test_revenue_per_enplanement_sits_beside_the_score(real_table: KpiTable) -> None:
+    ranking = rank_airports(["BGR", "BOS", "PWM"], real_table)
     by_code = {s.airport: s for s in ranking.scores}
     # Values as filed on FAA Form 127, FY2025 (BOS checked against the CATS report page).
     assert by_code["BOS"].revenue_per_enplanement == pytest.approx(48.69)

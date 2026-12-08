@@ -225,24 +225,19 @@ def _bounds(
 
 
 def _overlaps(scores: list[AirportScore], top_n: int) -> list[str]:
-    top = scores[:top_n]
-    out = []
-    for s in top:
-        if s.score_lower_bound is None or s.score_upper_bound is None:
-            continue
-        for other in top:
-            if other is s or not (s.provisional or other.provisional):
-                continue
-            lo, hi = other.score_lower_bound, other.score_upper_bound
-            if (
-                lo is not None
-                and hi is not None
-                and s.score_lower_bound <= hi
-                and lo <= (s.score_upper_bound)
-            ):
-                out.append(s.airport)
-                break
-    return out
+    bounded = [
+        (s, s.score_lower_bound, s.score_upper_bound)
+        for s in scores[:top_n]
+        if s.score_lower_bound is not None and s.score_upper_bound is not None
+    ]
+    return [
+        s.airport
+        for s, lo, hi in bounded
+        if any(
+            o is not s and (s.provisional or o.provisional) and lo <= o_hi and o_lo <= hi
+            for o, o_lo, o_hi in bounded
+        )
+    ]
 
 
 def _flags(kpis: AirportKpis, components: list[Component]) -> list[str]:
@@ -263,8 +258,8 @@ def _order(candidates: list[AirportKpis], table: KpiTable, weights: dict[str, fl
 def _robustness(candidates: list[AirportKpis], table: KpiTable, base: Weights) -> Robustness:
     top_n = min(3, len(candidates))
     normalised = base.normalised()
-    baseline = _order(candidates, table, normalised)[:top_n]
     scores = {k.airport: _score(k, table, normalised)[0] for k in candidates}
+    baseline = sorted(scores, key=lambda a: (-scores[a], a))[:top_n]
     leader_score = scores[baseline[0]]
     near_tie = [a for a in baseline if leader_score - scores[a] < NEAR_TIE_POINTS]
     changes: list[str] = []
@@ -298,20 +293,6 @@ def _revenue(codes: list[str], table: KpiTable) -> RevenueComparison | None:
         return None
     year, financials = financials_by_airport(table.store)
     return compare_revenue(codes, table, financials, year)
-
-
-def _rev_value(revenue: RevenueComparison | None, code: str) -> float | None:
-    hit = next((a for a in revenue.airports if a.airport == code), None) if revenue else None
-    return (
-        None
-        if hit is None or hit.revenue_per_enplanement is None
-        else round(hit.revenue_per_enplanement, 2)
-    )
-
-
-def _rev_pct(revenue: RevenueComparison | None, code: str) -> float | None:
-    hit = next((a for a in revenue.airports if a.airport == code), None) if revenue else None
-    return hit.percentile if hit else None
 
 
 def _revenue_note(revenue: RevenueComparison | None) -> str | None:
@@ -367,6 +348,7 @@ def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None 
 
     feasibility = {k.airport: assess(k, table) for k in candidates}
     revenue = _revenue([k.airport for k in candidates], table)
+    revenue_by_code = {a.airport: a for a in revenue.airports} if revenue else {}
     scored = []
     for kpis in candidates:
         score, components = _score(kpis, table, normalised)
@@ -376,6 +358,8 @@ def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None 
     scores = []
     for i, (score, kpis, components) in enumerate(scored, start=1):
         coverage, lower, upper = _bounds(score, components, normalised)
+        rev = revenue_by_code.get(kpis.airport)
+        rpe = rev.revenue_per_enplanement if rev else None
         scores.append(
             AirportScore(
                 rank=i,
@@ -390,8 +374,8 @@ def rank_airports(airports: list[str], table: KpiTable, weights: Weights | None 
                 constraint_signals=[x.summary() for x in feasibility[kpis.airport].signals],
                 investment_implication=feasibility[kpis.airport].implication,
                 required_due_diligence=feasibility[kpis.airport].due_diligence,
-                revenue_per_enplanement=_rev_value(revenue, kpis.airport),
-                revenue_percentile=_rev_pct(revenue, kpis.airport),
+                revenue_per_enplanement=None if rpe is None else round(rpe, 2),
+                revenue_percentile=rev.percentile if rev else None,
                 revenue_fiscal_year=revenue.fiscal_year if revenue else None,
                 binding_constraints=summaries(kpis.airport),
                 **_gate_fields(kpis),

@@ -273,8 +273,6 @@ def test_session_evidence_is_numbers_and_capped(table: KpiTable) -> None:
 
 
 def test_values_rounded_for_the_model_count_as_support() -> None:
-    from tests.fakes import fake_agent, tool_call
-
     # LAX's load factor is 0.81949... in the snapshot; the model receives it rounded to 0.8195
     # and may fairly report "82.0%". That must not be flagged as an invented number.
     agent = fake_agent(

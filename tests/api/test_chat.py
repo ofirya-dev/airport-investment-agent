@@ -9,17 +9,11 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
+from airport_agent.agent.events import ErrorEvent, TextDeltaEvent
 from airport_agent.api.agent_port import ChatAgent, default_agent_factory
 from airport_agent.api.app import create_app
 from airport_agent.api.settings import Settings
-from tests.api.conftest import (
-    ErrorEvent,
-    MakeClient,
-    StubAgent,
-    TextDeltaEvent,
-    parse_sse,
-    scripted_turn,
-)
+from tests.api.conftest import MakeClient, StubAgent, parse_sse, scripted_turn
 
 CHAT = {"message": "Unmet demand at SFO and why?"}
 

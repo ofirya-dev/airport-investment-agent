@@ -47,14 +47,10 @@ class OpenAIBaseline:
         client: ResponsesClient,
         model: str,
         prices: Prices | None = None,
-        max_output_tokens: int = 1200,
-        effort: str | None = None,
     ) -> None:
         self.client = client
         self.model = model
         self.prices = prices
-        self.max_output_tokens = max_output_tokens
-        self.effort = effort  # reasoning effort; None = the model's default
 
     def answer(self, case_id: str, turns: list[str]) -> RunRecord:
         """Send the turns as one conversation; the record holds the answer to the last turn."""
@@ -64,16 +60,12 @@ class OpenAIBaseline:
         try:
             for turn in turns:
                 history.append({"role": "user", "content": turn})
-                extra: dict[str, Any] = (
-                    {"reasoning": {"effort": self.effort}} if self.effort else {}
-                )
                 response = self.client.responses.create(
                     model=self.model,
                     instructions=SYSTEM_PROMPT,
                     input=list(history),
-                    max_output_tokens=self.max_output_tokens,
+                    max_output_tokens=1200,
                     store=False,
-                    **extra,
                 )
                 text = str(response.output_text)
                 history.append({"role": "assistant", "content": text})

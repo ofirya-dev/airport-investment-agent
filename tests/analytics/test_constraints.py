@@ -13,6 +13,7 @@ from airport_agent.analytics.constraints import (
     csv_path,
     load,
 )
+from airport_agent.analytics.kpis import KpiTable
 
 OFFICIAL_HOSTS = (
     "www.faa.gov",
@@ -102,17 +103,13 @@ def test_bad_kind_is_rejected(tmp_path: Path) -> None:
         load(p)
 
 
-def test_constraints_reach_the_brief_answers() -> None:
+def test_constraints_reach_the_brief_answers(real_table: KpiTable) -> None:
     from airport_agent.analytics.congestion import compare_congestion
-    from airport_agent.analytics.kpis import KpiTable
-    from airport_agent.analytics.store import Store
     from airport_agent.analytics.unmet_demand import unmet_demand
-    from airport_agent.evals.golden import REPO_ROOT
 
-    table = KpiTable(Store(REPO_ROOT / "data" / "snapshot"))
-    congestion = compare_congestion(["LAX", "SNA"], table)
+    congestion = compare_congestion(["LAX", "SNA"], real_table)
     assert any(line.startswith("passenger cap:") for line in congestion.binding_constraints["SNA"])
     assert "not checked" in congestion.constraints_note
-    sfo = unmet_demand("SFO", table, 0.85)
+    sfo = unmet_demand("SFO", real_table, 0.85)
     assert sfo is not None
     assert any(line.startswith("schedule facilitated:") for line in sfo.binding_constraints)
