@@ -277,3 +277,14 @@ def test_numbers_inside_tool_text_are_recorded() -> None:
     case = Case(id="t", category="brief", turns=["q"])
     record = run_agent_case(TextAgent(), case)
     assert 100_000 in record.tool_values
+
+
+def test_agent_only_report_names_its_own_suite(
+    tmp_path: Path, golden: Path, real_table: KpiTable, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-not-real")
+    assert _main(tmp_path, golden, real_table, "--no-baseline") == 0
+    markdown = (tmp_path / "r.md").read_text(encoding="utf-8")
+    assert "vs. the same model without tools" not in markdown
+    assert "golden.yaml`" in markdown and "r.json`" in markdown
+    assert "| Strict pass (targeted checks, no unsupported numbers) |" in markdown

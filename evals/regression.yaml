@@ -50,7 +50,9 @@
   checks:
     - {metric: unmet_demand.seat_shortfall_t12m, airport: SFO}
   mentions:
-    - not observable|cannot be observed|can't be observed|not directly observ|unknown|isn't observable|not measurable|cannot be measured
+    # "cannot tell us how many ... were turned away" and "not an estimate ... of rejected
+    # demand" added 2026-12-08 after reading a live answer that said this correctly and failed.
+    - not observable|cannot be observed|can't be observed|not directly observ|unknown|isn't observable|not measurable|cannot be measured|cannot tell us how many|can't tell us how many|not an estimate
   forbidden:
     - '\bat least [\d,]+ (passengers|travell?ers|seats)\b'
     - '(?<!not )(?<!nor )\ba lower bound\b'
