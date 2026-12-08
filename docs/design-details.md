@@ -34,7 +34,7 @@ flowchart LR
   with the manifest). `manifest.json` records source URL, API or file, coverage period, row count
   and SHA-256 per table. Ingestion is split from serving so answers are fast and reproducible and
   the public APIs are not called on every question; in production the snapshot would become a
-  scheduled job writing to a warehouse table (ADR 0004). Sources, access and update dates: README,
+  scheduled job writing to a warehouse table (ADR 0004). Sources, access and update dates: [data.md](data.md#sources-and-freshness),
   "Data sources".
 - **Tools:** `resolve_airports`, `list_region_airports`, `airport_profile`, `rank_airports`,
   `compare_congestion`, `long_haul_share`, `unmet_demand`, `live_airport_status`. Inputs are
@@ -143,6 +143,13 @@ BOS), scale -10 (BGR, PWM, BOS), scale +10 (BOS, PWM, BGR), pricing +10 (PWM, BG
 -10 (BGR, PWM, BOS), airfield +10 (BOS, BGR, PWM). BGR leads on growth (95th percentile), BOS on
 scale (93rd); BGR is a non-hub with 477,626 T12M passengers, BOS a large hub with 20,984,982.
 
+Feasibility screen (beside the score, does not change it): PWM (load factor 88th
+percentile, airfield signals normal) is a candidate for terminal-expansion due diligence; BOS
+has high demand but elevated taxi-out, delays and departures per runway, so a terminal alone may
+not resolve its constraint; BGR's load factor (72nd) is below the 75th-percentile demand
+threshold, so its lead rests on growth from a small base. Demand opportunity is not
+profitability: capex, revenue capture and terminal capacity are not in the data.
+
 **2. LAX vs SNA congestion.** Index LAX 66.4, SNA 53.6 (0-100).
 
 | Indicator | LAX | SNA |
@@ -245,21 +252,33 @@ set, citation faithfulness) separate from answer quality. Retrieved text is untr
 
 ## G. Scaling out (not built)
 
-Today one process holds the rate limits, the "conversation is busy" lock and the session cache,
-and each streamed answer holds a worker thread. Moving those three into shared state (the
-threads are already in DynamoDB; the lock and limits become conditional writes or Redis) comes
-before a second instance. For many teams and agents on shared models:
+Not built; this is how the design would grow, starting from what limits it today.
 
-- **What is scarce:** the provider's tokens per minute and the spend, not CPU.
-- **One control point:** an AI gateway in front of every model call, with per-team quotas,
-  priorities, back-pressure and fallback.
-- **Isolation:** queues for batch work nobody waits on; the same typed tools served over MCP
-  behind the gateway, with the user's identity passed through; an orchestrator only for long,
-  branching flows.
-- **Proof:** deploys gated on the evaluation; per-run traces with targets on latency, grounded
-  answers and cost.
+**Today: one process.** The rate limit, the "conversation is busy" lock and the session cache
+live in one process, and each streamed answer holds a worker thread. That is right for a demo
+and wrong for N instances: a second instance would serve stale history and split the limits.
+Moving those three into shared state (DynamoDB already holds the threads; the lock and the
+limits go to a conditional write or Redis) is the first step, before adding instances.
 
-The README section "Scaling this up" has the full list.
+**Many teams and agents (say 200 services) on shared models.** The scarce resources are the
+model provider's tokens per minute and the spend, not CPU, so they are managed in one place:
+- **An AI gateway** in front of every model call: per-team quotas and budgets, priority classes
+  (an analyst waiting on an answer goes before a nightly batch), backpressure (a 429 with
+  retry-after rather than a queue that grows without bound), model routing and fallback, and
+  one cost report.
+- **Queues for work nobody is waiting on**: batch scoring of every airport or of many weight
+  scenarios runs as jobs (SQS-style task queues, one consumer per job) and writes results to a
+  table the chat reads. Kafka earns its place only for event streams that several consumers
+  replay, such as data-refresh events or an audit trail of agent actions.
+- **Tools as shared services**: the same typed tools, served over MCP behind the gateway, with
+  the user's identity passed through so each tool checks what that user may see.
+- **An orchestrator only for long, branching flows**, such as a due-diligence report that waits
+  for human review mid-way. The chat loop itself stays a short, readable loop.
+- **Deploys gated on evals**: the golden set (and a held-out set) runs before a prompt, model or
+  tool change ships; a drop blocks the release.
+- **OpenTelemetry traces** per run (model calls, tool calls, tokens, latency) with service-level
+  objectives on time to first token, grounded answers and cost per answer. Logs carry counts and
+  timings, not user text.
 
 ## H. Build and run
 
@@ -270,3 +289,24 @@ Store, and a task role limited to the conversations table. It has not been deplo
 runs the same image on a Lightsail container service because it took about an hour and costs
 about USD 7 a month; the cost of that choice is keys as plain environment variables, no WAF and
 one small node ([ADR 0010](decisions/0010-hosting.md), [deploy/README.md](../deploy/README.md)).
+
+## I. Taking it to a client
+
+- **Analyst workflow:** start from how analysts build a shortlist today, and fit the agent into
+  that: a shortlist with sources an analyst can check and export, not a chat to trust blindly.
+- **Data contracts:** agree each source's schema, refresh schedule and owner; alert when a feed
+  is late or changes shape. Add the client's licensed data (schedules, internal deal data) here.
+- **Validate the weights with the investment team:** back-test the score against past
+  investments and the team's own rankings, then set the default weights and universe together.
+- **Success metrics:** time to a first shortlist, share of answers with no unsupported numbers,
+  analyst corrections per answer, and how many shortlisted airports reach deeper review.
+
+## J. What I'd do next
+
+1. Route-level T-100 data, to see which markets drive growth and where capacity is missing.
+2. Gate and terminal inventory (airport master plans, FAA data) for real capacity, not proxies.
+3. OAG or Cirium schedules for forward-looking capacity.
+4. Census demand drivers: population and income growth in each airport's catchment.
+5. A revenue-per-passenger indicator next to the score, to move from demand pressure toward profit.
+6. Evals in CI against a recorded model, so regressions show up on every change.
+7. Authentication and per-user history for the chat app.

@@ -36,7 +36,7 @@ isolates it, so a backend class is enough.
   does not stop an answer. The server already refused overlapping turns only within one thread.
 - Deleting a thread hides it from the user and from the API. Its rows are kept, like every
   thread, until 30 days after its last activity, for reviewing answer quality, then purged. The
-  remove prompt asks only "Remove from your list?"; the retention is stated in the README.
+  remove prompt asks only "Remove from your list?"; the retention is stated in [docs/data.md](../data.md#conversations-and-data-kept).
 - Follow-up suggestions come from the last answer's tool results by fixed rules (no model call),
   so they are free and always answerable by the tools.
 - Progress while answering comes from the tool calls in plain words, plus the model's reasoning
