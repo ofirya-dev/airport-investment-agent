@@ -13,6 +13,8 @@ class Grounding(BaseModel):
     ok: bool
     unsupported_numbers: list[str]
     checked_numbers: int
+    # Numbers found only in the user's own messages: allowed, but not verified by any tool.
+    user_supplied_numbers: list[str] = []
 
 
 class Trace(BaseModel):

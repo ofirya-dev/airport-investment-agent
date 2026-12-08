@@ -10,11 +10,21 @@ const seconds = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed
 export function GroundingNotice({ message }: { message: AssistantMessage }) {
   const g = message.grounding;
   if (!g) return null;
+  const fromUser = g.user_supplied_numbers ?? [];
   if (g.ok) {
+    const verified = g.checked_numbers - fromUser.length;
     return (
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <ShieldCheck className="size-3.5 text-success" strokeWidth={STROKE.medium} aria-hidden="true" />
-        Grounded: all {g.checked_numbers} numbers in the answer appear in tool output.
+        {fromUser.length === 0 ? (
+          <>Grounded: all {g.checked_numbers} numbers in the answer appear in tool output.</>
+        ) : (
+          <>
+            Grounded: {verified} of {g.checked_numbers} numbers appear in tool output;{" "}
+            <span className="font-mono">{fromUser.join(", ")}</span> came from your message and are not
+            verified.
+          </>
+        )}
       </p>
     );
   }

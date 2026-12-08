@@ -28,7 +28,7 @@ from airport_agent.agent.events import (
     ToolResultEvent,
     Trace,
 )
-from airport_agent.agent.grounding import check_grounding, evidence_numbers
+from airport_agent.agent.grounding import check_grounding, evidence_numbers, user_numbers
 from airport_agent.agent.llm import (
     LLMClient,
     LLMCompleted,
@@ -112,7 +112,6 @@ class Agent:
         session = self.sessions.get(session_id)
         turn = _TurnState(uuid.uuid4().hex[:12])
         turn.items.append({"role": "user", "content": message})
-        turn.evidence.update(evidence_numbers([message]))  # numbers the user gave are not invented
         try:
             yield from self._loop(session, turn)
         except LLMError as exc:
@@ -141,7 +140,12 @@ class Agent:
         session's evidence cap is reached). A failing check reports "not verified"; it never
         costs the user the answer."""
         try:
-            return check_grounding(text, session.evidence | turn.evidence)
+            said = [
+                str(item.get("content", ""))
+                for item in [*session.items, *turn.items]
+                if item.get("role") == "user"
+            ]
+            return check_grounding(text, session.evidence | turn.evidence, user_numbers(said))
         except Exception:
             log.exception("grounding check failed in turn %s", turn.turn_id)
             return Grounding(ok=False, unsupported_numbers=[], checked_numbers=0)
