@@ -1,0 +1,119 @@
+
+=== Which airports in New England are strong candidates for terminal expansion?
+Expansion-opportunity ranking (T-100 2025-09 to 2026-08; On-Time 2025-10 to 2026-09)
+Terminal-fit shortlist (the answer to a terminal question): feasibility status group, then demand score; a sourced cap on passengers or gates places an airport after the airfield group, a sourced cap on flights moves a terminal candidate into it.
+   1. PWM  investigate_terminal_expansion (demand score 63.6; 14 gates (all_passenger), about 91k passengers/gate)
+   2. BDL  investigate_terminal_expansion (demand score 56.1; 22 gates (contact), about 145k passengers/gate)
+   3. BTV  investigate_terminal_expansion (demand score 54.5)
+   4. BOS  potential_airfield_constraint (demand score 64.0; 105 gates (contact), about 200k passengers/gate)
+   5. HVN  insufficient_evidence (demand score 44.5; 3 gates (unspecified))
+   6. BGR  weak_demand_signal (demand score 65.7; 7 gates (unspecified)): not shortlisted (the screen needs p75+): load_factor p72, fare_premium p43
+   7. ACK  weak_demand_signal (demand score 44.0; 7 gates (unspecified)): not shortlisted (the screen needs p75+): load_factor p1, growth_yoy p73
+   8. PVD  weak_demand_signal (demand score 43.2; 21 gates (all_passenger), about 98k passengers/gate): not shortlisted (the screen needs p75+): load_factor p52, growth_yoy p20, fare_premium p25
+   9. ORH  weak_demand_signal (demand score 38.2): not shortlisted (the screen needs p75+): load_factor p10, fare_premium unavailable
+  10. MHT  weak_demand_signal (demand score 34.2): not shortlisted (the screen needs p75+): load_factor p25, growth_yoy p27, fare_premium p41
+Demand score = 100 x sum(weight x percentile among US airports with 100,000+ T12M passengers). Weights: growth 30%, utilisation 25%, scale 20%, pricing 15%, airfield 10%
+ #  Airport Score       growth  utilisation        scale      pricing     airfield
+ 1  BGR      65.7         95%          72%          37%          43%          55% 
+ 2  BOS      64.0         28%          81%          93%          51%          90% 
+ 3  PWM      63.6         43%          88%          59%          76%          58% 
+ 4  BDL      56.1         12%          86%          76%          55%          73% 
+ 5  BTV      54.5         22%          80%          48%          93%          46% 
+ 6  HVN      44.5         58%          48%          48%           2%          50% 
+ 7  ACK      44.0         73%           1%          10%          98%          52% 
+ 8  PVD      43.2         20%          52%          68%          25%          66% 
+ 9  ORH      38.2         90%          10%           4%          50%*          3% 
+10  MHT      34.2         27%          25%          45%          41%          47% 
+   (columns are national percentiles; * = unavailable, scored at the median)
+Note ACK: under 30 passengers per departure: small aircraft or all-cargo flights dominate, so departure-based measures overstate passenger activity
+Note ORH: fare_premium unavailable; treated as the median
+Bounds ORH: 30.6-45.7 (weighted coverage 85%)
+Revenue per enplanement x filed operating margin = operating cash per added passenger (FAA Form 5100-127, whole airport, beside the score, not in it): BGR $57.68 (p90, FY2025) n/a (thin margin); BOS $48.69 (p83, FY2025) x margin 51% = $24.85 per added passenger; PWM $27.03 (p21, FY2025) x margin 31% = $8.40 per added passenger; BDL $33.47 (p52, FY2025) x margin 24% = $7.96 per added passenger; BTV $32.90 (p49, FY2025) n/a (thin margin); HVN $23.58 (p12, FY2025) x margin 30% = $7.07 per added passenger; ACK $135.95 (p99, FY2025) x margin 47% = $64.14 per added passenger; PVD $31.87 (p42, FY2025) x margin 39% = $12.57 per added passenger; ORH $28.82 (p27, FY2025) n/a (thin margin); MHT $54.56 (p87, FY2025) x margin 20% = $10.96 per added passenger
+Excluded 47: PSM (86,109 passengers in T12M, below the 100,000 threshold), MVY (84,838 passengers in T12M, below the 100,000 threshold), HYA (31,460 passengers in T12M, below the 100,000 threshold), BED (21,842 passengers in T12M, below the 100,000 threshold), PQI (21,439 passengers in T12M, below the 100,000 threshold) and 42 more
+Robustness: top 3 changes in 8 of 10 weight variants (each weight +/-10 points); first place: BGR 6, BOS 3, PWM 1
+  Near tie: BGR, BOS, PWM are within 3 points of the leader; their order depends on the weights
+  - growth -10%: top 3 reorders to BOS, PWM, BGR
+  - growth +10%: top 3 reorders to BGR, PWM, BOS
+  - utilisation +10%: top 3 reorders to BGR, PWM, BOS
+  - scale -10%: top 3 reorders to BGR, PWM, BOS
+  - scale +10%: top 3 reorders to BOS, PWM, BGR
+  - pricing +10%: top 3 reorders to PWM, BGR, BOS
+  - airfield -10%: top 3 reorders to BGR, PWM, BOS
+  - airfield +10%: top 3 reorders to BOS, BGR, PWM
+Caveat: Demand opportunity is not profitability: capex, operating costs, the revenue the airport would capture and actual terminal and gate capacity are not in the data; payback_screen gives a simple payback from the investor's capex and the airport's filed revenue and margin.
+Caveat: Screening rules, not calibrated: a signal is elevated at or above the 75% national percentile. High demand = elevated load factor, or elevated growth and fare premium together. Elevated airfield pressure = at least 2 elevated airfield signals (taxi-out, delays, departures per runway). Fewer than 2 usable airfield signals or no load factor = insufficient evidence.
+Caveat: Gate counts are supporting evidence only: throughput per gate, not utilisation; compare only within the same gate basis; no count = not checked. They change no score, rank or status.
+
+=== Compare LA and Santa Ana airport congestion levels.
+Congestion comparison (T-100 2025-09 to 2026-08; On-Time 2025-10 to 2026-09)
+Index = mean national percentile of five indicators among US airports with 100k+ passengers (0-100, higher = more congested).
+LAX Los Angeles International Airport: index 66.4 / 100
+  taxi_out_min                 18.3   percentile 67%
+  dep_delay_min                15.4   percentile 24%
+  delayed_15_share            21.0%   percentile 55%
+  departures_per_runway    66,705.0   percentile 97%
+  load_factor                 81.9%   percentile 89%
+  sourced limit: schedule facilitated: FAA designates LAX an IATA Level 2 airport, subject to a schedule review process premised on voluntary cooperation. (source: https://www.federalregister.gov/documents/2026/10/09/2026-20784/notice-of-submission-deadline-for-schedule-information-for-chicago-ohare-international-airport-john, checked 2026-12-08)
+  gates: 148 gates (contact basis: Contact gates; remote and hardstand positions not counted.) Official statement dated 2025-03-27 (gate figure as of November 2024); 242,815 T12M passengers per gate. Limitations: Six gates were closed for remodeling at the time. Predates the late-2025 opening of eight Midfield Satellite gates and the planned Terminal 5 closure; no later LAWA total found. (source: https://www.lawa.org/sites/lawa/files/2025-04/Official%20Statement%20Los%20Angeles%20World%20Airports%202025ABC%20Subordinate%20Revenue%20Bonds%204863-1697-5856%20v.28.pdf, checked 2026-12-08)
+SNA John Wayne Orange County International Airport: index 53.6 / 100
+  taxi_out_min                 16.1   percentile 37%
+  dep_delay_min                15.7   percentile 26%
+  delayed_15_share            21.0%   percentile 55%
+  departures_per_runway    25,723.5   percentile 84%
+  load_factor                 79.3%   percentile 65%
+  sourced limit: passenger cap: The Settlement Agreement caps John Wayne Airport at 12.2 million annual passengers, or 12.5 million if 11.21 million passengers were served in 2021-2025 and certain mitigation measures are met. (source: https://www.ocair.com/about/administration/settlement-agreement/key-provisions-settlement-agreement, checked 2026-12-08)
+  sourced limit: operations cap: The Settlement Agreement allows a maximum of 95 Class A average daily departures for passenger service (one ADD = 365 departures a year). (source: https://www.ocair.com/about/administration/settlement-agreement/key-provisions-settlement-agreement, checked 2026-12-08)
+  sourced limit: curfew: No regularly scheduled commercial departures between 10:00 p.m. and 7:00 a.m. or arrivals between 11:00 p.m. and 7:00 a.m. (8:00 a.m. on Sundays). (source: https://files.ocair.com/media/2021-02/general-aviation-noise-ordinance-gano-10-27-15_web.pdf, checked 2026-12-08)
+  gates: 20 gates (unspecified basis: Commercial passenger gates in the Riley Terminal; the two small commuter terminals are not counted.) Undated operator page (read 2026-12-08); 275,226 T12M passengers per gate. Limitations: Page does not say whether every gate has a loading bridge. The Settlement Agreement separately limits loading bridges. (source: https://www.ocair.com/about/news-info/jwa-overview/terminal, checked 2026-12-08)
+Caveat: On-Time covers domestic flights of the larger reporting carriers only.
+Caveat: Runway count is not runway capacity.
+Caveat: Local limits (curfews, caps, slots) are not in the index; only sourced ones are listed, and an unlisted airport is not checked, never unconstrained.
+Caveat: Gate counts are supporting evidence only: throughput per gate, not utilisation; compare only within the same gate basis; no count = not checked. They change no score, rank or status.
+
+=== What is the percentage of long haul flights out of Anchorage airport?
+Long-haul departures from ANC (>= 3,000 mi; On-Time 2025-10 to 2026-09; T-100 2025-09 to 2026-08)
+  Passenger flights: 2.7% of passenger-service departures and 4.9% of domestic passenger flights are long-haul; all departures incl. all-cargo flights: 29.2%
+  Domestic, reporting carriers: 990 of 20,199 flights = 4.9%
+  All carriers incl. cargo (T-100): 87,705 departures, 12,567 international averaging 4,346 mi
+  All departures: 29.2%, direct (T-100 segments); the fallback estimate would give 18.5%
+    all departures: 25,608 of 87,705 = 29.2%
+    passenger service (classes F, L): 1,081 of 40,214 = 2.7%
+    cargo service (classes G, P): 24,527 of 47,491 = 51.6%
+    domestic: 13,201 of 75,138 = 17.6%
+    international: 12,407 of 12,567 = 98.7%
+  The answer depends on the definition:
+    >= 3,000 mi: 4.9% of domestic passenger flights, 2.7% of passenger-service departures, 29.2% of all departures incl. cargo
+    >= 2,485 mi (4,000 km): 17.8% of domestic passenger flights, 9.5% of passenger-service departures, 41.1% of all departures incl. cargo
+  Route data: T-100 Segment (All Carriers), 2025-09 to 2026-08 (12 of 12 months; departures performed from US airports, all carriers, by route, service class and domestic/international)
+  Passengers per departure: 31.9
+  Longest domestic routes: ATL 3,417 mi (159), JFK 3,386 mi (71), BOS 3,383 mi (10), EWR 3,370 mi (112), IAD 3,356 mi (119)
+Assumption: Long-haul means a stage length of at least 3,000 statute miles.
+Caveat: The domestic share is exact for reporting passenger carriers; smaller and cargo carriers are not in On-Time.
+Caveat: Passenger service (T-100) also counts regional and commuter carriers that On-Time does not cover, and the two use windows one month apart, so its share can differ from the domestic passenger-flight share.
+Caveat: T-100 departures include all-cargo flights; a low passengers-per-departure figure means many departures are freighters.
+Caveat: All-departures share counted route by route from T-100 Segment (All Carriers): departures performed on segments of at least the threshold over all departures performed, all US and foreign carriers, domestic and international, every service class. Passenger service means classes F and L; cargo service G and P.
+Caveat: combined_estimate_share is the earlier estimate, kept only for comparison; the direct count supersedes it.
+Caveat: Route-level minus airport-level T-100 departures: all departures +0; domestic +0; international +0.
+
+=== What is the unmet flight demand in SFO airport and why?
+Capacity pressure (unmet-demand proxy) at SFO San Francisco International Airport (T-100 2025-09 to 2026-08; On-Time 2025-10 to 2026-09)
+  T12M load factor 81.7% vs target 85%; 1 of 12 months above target
+  Why (national percentiles):
+    load_factor            0.817  percentile  87%  planes fuller than at most US airports
+    fare_premium           0.093  percentile  87%  fares well above the distance norm: consistent with constrained supply
+    taxi_out_min          23.632  percentile  97%  long taxi-out times: a possible airfield constraint, not proof of runway saturation
+    delayed_15_share       0.262  percentile  85%  frequent delays: consistent with a schedule near its limits; causes are not identified
+    growth_yoy             0.003  percentile  48%  within the normal range
+    sourced limit: schedule facilitated: FAA designates SFO an IATA Level 2 airport, subject to a schedule review process premised on voluntary cooperation. (source: https://www.federalregister.gov/documents/2026/10/09/2026-20784/notice-of-submission-deadline-for-schedule-information-for-chicago-ohare-international-airport-john, checked 2026-12-08)
+    gates: 101 gates (contact basis: Operational contact gates, all terminals including the International Terminal, including two remote gates with apron-level boarding.) As of March 2026 (official statement dated 2026-06-08); 262,359 T12M passengers per gate. Limitations: Operational gates only: gates closed for construction are excluded. (source: https://www.flysfo.com/sites/default/files/2026-06/Series%202026CDE%20OS.pdf, checked 2026-12-08)
+  Capacity headroom deficit: 67,382 seats = about 396 equivalent departures at 170 seats each
+  The deficit depends on the assumed target:
+    target 80%: 850,127 seats (about 4,997 departures), above it in 9 of 12 months
+    target 85%: 67,382 seats (about 396 departures), above it in 1 of 12 months
+    target 90%: 0 seats (about 0 departures), above it in 0 of 12 months
+Assumption: A load factor of 85% is an assumed target, not a measured ceiling: flights above it are counted as capacity pressure.
+Assumption: Equivalent departures use the airport's current average seats per departure.
+Caveat: Actual rejected demand is unknown: the headroom deficit measures how full flights ran against the target, not travellers turned away. It is not a lower bound of rejected demand, and adding the equivalent departures would not necessarily add passengers.
+Caveat: High fares, long taxi-out times and delays are consistent with constrained supply but do not establish which constraint (gates, runways, airline choices) binds.
+Caveat: All-cargo flights carry no seats, so they do not distort the load factor, but they do inflate departure counts.
+Caveat: Gate counts are supporting evidence only: throughput per gate, not utilisation; compare only within the same gate basis; no count = not checked. They change no score, rank or status.

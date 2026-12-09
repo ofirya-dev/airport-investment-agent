@@ -22,7 +22,7 @@ const TERMINAL_CAP_KINDS: [&str; 2] = ["passenger_cap", "gate_cap"];
 pub const ASSUMPTIONS: [&str; 5] = [
     "Capex and added enplanements are the investor's inputs, not estimates from the data.",
     "Revenue per enplanement and the margin are the airport's whole-airport historical averages \
-     (FAA Form 127) unless overridden; extra passengers may earn a different amount.",
+     (FAA Form 127); extra passengers may earn a different amount.",
     "Simple payback: undiscounted, before financing, taxes and ramp-up; constant annual cash.",
     "Range: added enplanements and revenue per enplanement both 20% lower (slow end) or 20% \
      higher (fast end).",
@@ -60,10 +60,44 @@ pub struct PaybackScreen {
     pub enplanements_t12m: i64,
     pub passenger_growth_t12m: Option<i64>,
     pub filed_enplanements: Option<i64>,
-    /// Payback if the project carried last year's passenger growth again each year (capex given,
-    /// no traffic input). A scenario from the data, not a forecast.
-    pub growth_scenario_payback_years: Option<f64>,
     pub assumptions: Vec<String>,
+}
+
+/// (revenue per enplanement, margin before depreciation) from the airport's latest Form 127 filing.
+fn filed(ctx: &Ctx, airport: &str) -> (Option<f64>, Option<f64>) {
+    let filing = revenue::filing(ctx, airport);
+    let margin = filing.and_then(|f| {
+        let rev = f.operating_revenue_usd.filter(|r| *r > 0)? as f64;
+        Some((rev - f.operating_expenses_before_depreciation_usd? as f64) / rev)
+    });
+    (filing.and_then(|f| f.revenue_per_enplanement), margin)
+}
+
+/// Sourced passenger or gate caps at the airport, worded as the reason no payback is computed.
+fn terminal_caps(ctx: &Ctx, airport: &str) -> Vec<String> {
+    let caps = ctx.refs.constraints_for(airport).into_iter();
+    caps.filter(|c| TERMINAL_CAP_KINDS.contains(&c.kind.as_str()))
+        .map(|c| {
+            format!(
+                "{}: {} Whether the added passengers would be allowed under it is not checked, so \
+                 no payback is computed on them.",
+                c.kind.replace('_', " "),
+                c.detail
+            )
+        })
+        .collect()
+}
+
+/// Operating cash per added passenger: filed revenue per enplanement x filed margin before
+/// depreciation. The error names why there is none: "no filing", "thin margin" (under
+/// MIN_FILED_MARGIN) or "capped" (a sourced passenger or gate cap).
+pub fn cash_per_enplanement(ctx: &Ctx, airport: &str) -> Result<f64, &'static str> {
+    match filed(ctx, airport) {
+        (Some(_), Some(m)) if m < MIN_FILED_MARGIN => Err("thin margin"),
+        (Some(_), Some(_)) if !terminal_caps(ctx, airport).is_empty() => Err("capped"),
+        (Some(rpe), Some(m)) => Ok(rpe * m),
+        _ => Err("no filing"),
+    }
 }
 
 pub fn payback_screen(
@@ -77,11 +111,7 @@ pub fn payback_screen(
     // Only the latest fiscal year in the table is used; an airport without a filing for it has none.
     let year = revenue::latest_year(ctx);
     let filing = revenue::filing(ctx, &k.airport);
-    let rpe = filing.and_then(|f| f.revenue_per_enplanement);
-    let filed_margin = filing.and_then(|f| {
-        let rev = f.operating_revenue_usd.filter(|r| *r > 0)? as f64;
-        Some((rev - f.operating_expenses_before_depreciation_usd? as f64) / rev)
-    });
+    let (rpe, filed_margin) = filed(ctx, &k.airport);
     let margin = filed_margin.filter(|m| *m >= MIN_FILED_MARGIN);
     let source = format!("FAA Form 127 FY{}", year.map_or("n/a".into(), |y| y.to_string()));
 
@@ -110,22 +140,8 @@ pub fn payback_screen(
     }
     let target = target_payback_years.filter(|t| *t > 0.0);
 
-    let caps: Vec<String> = ctx
-        .refs
-        .constraints_for(&k.airport)
-        .into_iter()
-        .filter(|c| TERMINAL_CAP_KINDS.contains(&c.kind.as_str()))
-        .map(|c| {
-            format!(
-                "{}: {} Whether the added passengers would be allowed under it is not checked, so \
-                 no payback is computed on them.",
-                c.kind.replace('_', " "),
-                c.detail
-            )
-        })
-        .collect();
-    // Revenue per enplanement x margin, only where a payback may be computed at all.
-    let unit = rpe.zip(margin).map(|(r, m)| r * m).filter(|_| caps.is_empty());
+    let caps = terminal_caps(ctx, &k.airport);
+    let unit = cash_per_enplanement(ctx, &k.airport).ok();
     let payback = |capex: f64, cash: f64| (cash > 0.0).then(|| round_to(capex / cash, 1));
 
     let (mut cash, mut years, mut span) = (None, None, None);
@@ -153,11 +169,6 @@ pub fn payback_screen(
         }
     }
 
-    let growth = k.passengers_prior_t12m.map(|p| k.passengers_t12m - p);
-    let scenario = match (capex_usd, added_annual_enplanements, growth.filter(|g| *g > 0), unit) {
-        (Some(capex), None, Some(g), Some(unit)) => payback(capex, g as f64 * unit),
-        _ => None,
-    };
     Some(PaybackScreen {
         airport: k.airport.clone(),
         name: k.name.clone(),
@@ -177,9 +188,8 @@ pub fn payback_screen(
         required_range,
         required_share_of_t12m: share,
         enplanements_t12m: k.passengers_t12m,
-        passenger_growth_t12m: growth,
+        passenger_growth_t12m: k.passengers_prior_t12m.map(|p| k.passengers_t12m - p),
         filed_enplanements: filing.and_then(|f| f.enplanements),
-        growth_scenario_payback_years: scenario,
         assumptions: ASSUMPTIONS.iter().map(|a| a.to_string()).collect(),
     })
 }

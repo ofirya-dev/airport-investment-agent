@@ -40,7 +40,8 @@ pub fn schemas() -> Value {
             "Rank airports by the expansion-opportunity score (0-100, weighted national KPI percentiles: growth, \
              utilisation, scale, pricing power, airfield intensity). Give airport codes or a region. Returns each \
              score with its components, the feasibility screen status beside it (it does not change the score), \
-             the terminal-fit order and any near tie. Use for 'which airports are candidates for terminal \
+             the terminal-fit order and any near tie. Beside each score: operating cash per added passenger (filed \
+             revenue per enplanement x filed margin), or why it is n/a. Use for 'which airports are candidates for terminal \
              expansion'.",
             json!({"airports": airports(true), "region": {"type": ["string", "null"], "description": REGIONS}})
         ),
@@ -128,7 +129,9 @@ fn run(ctx: &Ctx, name: &str, args: &Value) -> Res<Value> {
             serde_json::to_value(found).map(|result| json!({"result": result})).map_err(|e| e.to_string())
         }
         "rank_airports" => {
-            let mut codes = if args["airports"].is_null() { Vec::new() } else { airports(ctx, &args["airports"])? };
+            let given = &args["airports"];
+            let none = given.is_null() || given.as_array().is_some_and(Vec::is_empty);
+            let mut codes = if none { Vec::new() } else { airports(ctx, given)? };
             if let Some(region) = args["region"].as_str() {
                 let states = geography::region_states(region).ok_or(format!("unknown region `{region}`; {REGIONS}"))?;
                 let extra = geography::airports_in_states(ctx, &states);
@@ -240,6 +243,8 @@ mod tests {
         assert!(error("airport_kpis", json!({"airport": "zzz"})).contains("unknown airport `ZZZ`"));
         assert!(error("rank_airports", json!({"airports": ["ZZZ"], "region": null})).contains("ZZZ"));
         assert!(error("rank_airports", json!({"airports": null, "region": "atlantis"})).contains("unknown region"));
+        let empty = call(crate::data::test_ctx(), "rank_airports", &json!({"airports": [], "region": "new-england"}));
+        assert!(serde_json::from_str::<Value>(&empty).unwrap()["error"].is_null(), "[] is no airports: {empty}");
         assert!(error("resolve_airport", json!({"query": "  "})).contains("query must be"));
         let args =
             json!({"airport": "PWM", "capex_usd": 0, "added_annual_enplanements": 1, "target_payback_years": null});

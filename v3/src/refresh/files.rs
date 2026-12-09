@@ -12,6 +12,9 @@ use reqwest::blocking::Client;
 
 use super::{Col, Table, days_from_civil, iso_date, real, send};
 
+/// Months of On-Time and T-100 Segment data fetched.
+const MONTHS: usize = 12;
+
 pub struct Built {
     pub table: Table,
     pub coverage: String,
@@ -22,8 +25,6 @@ pub struct Ctx<'a> {
     pub client: &'a Client,
     /// Today as (year, month, day).
     pub today: (i32, i32, i32),
-    /// Months of On-Time and T-100 Segment data to fetch (12; fewer only for testing).
-    pub months: usize,
     /// Latest month of the airport-level T-100 table: the segment table's window ends there.
     pub t100_last: Option<(i32, i32)>,
     pub cats_dir: &'a Path,
@@ -156,7 +157,7 @@ fn ontime(cx: &Ctx) -> Result<Built> {
     }) {
         bail!("no On-Time file published in the 8 months before {}-{:02}", cx.today.0, cx.today.1);
     }
-    let months = window(last, cx.months);
+    let months = window(last, MONTHS);
     let mut rows = Vec::new();
     for &month in &months {
         let routes = zipped_csv(&download(cx.client, &url(month))?, route_sums)?;
@@ -256,7 +257,7 @@ fn t100_segment(cx: &Ctx) -> Result<Built> {
         .map(|(n, v)| (n.to_owned(), v.to_owned()))
         .collect();
     let mut seen = HashMap::new();
-    for (y, m) in window(last, cx.months) {
+    for (y, m) in window(last, MONTHS) {
         let mut form = state.clone();
         for (k, v) in [("cboGeography", "All"), ("cboYear", &y.to_string()), ("cboPeriod", &m.to_string())] {
             form.push((k.to_owned(), v.to_owned()));

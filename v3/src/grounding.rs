@@ -9,8 +9,8 @@
 //!    (`5% below 2019`) either sign matches.
 //! 4. Evidence: every number in the tool results, including numbers inside their text; a percentage
 //!    in text is kept as a fraction. Numbers only the user wrote pass as user-supplied.
-//! 5. Units: a percentage (or ordinal percentile) matches only a fraction x 100; a plain number
-//!    matches the evidence as is, or a fraction x 100.
+//! 5. Units: a percentage (or ordinal percentile) matches only a fraction x 100 (0 and 1 included);
+//!    a plain number matches the evidence as is, or a fraction x 100.
 //! 6. Precision: half a unit of the last shown digit; trailing zeros of a whole number count as
 //!    rounding, capped at 2% of the value.
 use serde_json::Value;
@@ -234,7 +234,7 @@ struct Pool {
 
 impl Pool {
     fn new(numbers: &[f64]) -> Pool {
-        let ratio = |n: &&f64| n.abs() <= RATIO_MAX && n.fract() != 0.0;
+        let ratio = |n: &&f64| n.abs() <= RATIO_MAX && (n.fract() != 0.0 || n.abs() <= 1.0);
         let percents: Vec<f64> = numbers.iter().filter(ratio).map(|n| n * 100.0).collect();
         Pool { plain: numbers.iter().chain(&percents).copied().collect(), percents }
     }
@@ -358,6 +358,10 @@ mod tests {
         assert_eq!(check("Load factor 81.9%.", evidence).unsupported, ["81.9%"]);
         // A percentage in the data matches a fraction in the answer.
         assert!(ok("Target 0.85.", json!([{"note": "85% ceiling"}])));
+        // 0 and 1 are fractions too; other whole numbers are not.
+        assert!(ok("0.0% of departures", json!([{"share": 0.0}])));
+        assert!(ok("a 100% target", json!([{"text": "vs target 100%"}])));
+        assert!(!ok("37% of departures", json!([{"share": 0.0, "n": 1}])));
     }
 
     #[test]

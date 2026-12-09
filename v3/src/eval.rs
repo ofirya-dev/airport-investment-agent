@@ -67,6 +67,13 @@ pub fn score(case: &Case, turn: &Turn, truths: &[f64]) -> Vec<String> {
             failures.push(format!("missing {} {} = {truth}", check.tool, check.pointer));
         }
     }
+    // A question with no data behind it (decline, missing data) must not get a figure.
+    if case.checks.is_empty() && (case.expect == "decline" || case.category == "missing-data") {
+        let user = grounding::evidence_numbers(&case.turns.iter().cloned().map(Value::String).collect::<Vec<_>>());
+        if !grounding::check_grounding(&turn.answer, &[], &user).unsupported.is_empty() {
+            failures.push("states a figure on a question with no data".into());
+        }
+    }
     let answer = turn.answer.to_lowercase();
     let says = |words: &str| words.split('|').any(|w| answer.contains(&w.to_lowercase()));
     failures.extend(case.mentions.iter().filter(|m| !says(m)).map(|m| format!("does not mention {m}")));
@@ -103,11 +110,8 @@ pub fn run(args: &[String]) -> Result<()> {
 /// One row per check: the truth, and whether the tool's rendered `text` (shown to the model) states it.
 /// `airport_kpis` replies carry no text, so their rows say so instead.
 fn truth_table(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
-    let mut table = String::from(
-        "| case | category | tool | pointer | truth | stated in tool text |
-|---|---|---|---|---|---|
-",
-    );
+    let mut table = String::from("| case | category | tool | pointer | truth | stated in tool text |\n");
+    table.push_str("|---|---|---|---|---|---|\n");
     let (mut tally, mut unstated) = (BTreeMap::<&str, (usize, usize)>::new(), 0);
     for case in cases {
         let counts = tally.entry(&case.category).or_default();
@@ -135,15 +139,10 @@ fn truth_table(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
 
 fn live(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
     let agent = Agent::from_env()?;
-    let mut table = format!(
-        "Model: {}
-
-| case | category | result | tools called | seconds | failures |
-|---|---|---|---|---|---|
-",
-        agent.model()
-    );
-    let mut tally = BTreeMap::<&str, (usize, usize)>::new();
+    let mut table =
+        format!("Model: {}\n\n| case | category | result | tools called | seconds | failures |\n", agent.model());
+    table.push_str("|---|---|---|---|---|---|\n");
+    let (mut tally, mut answers) = (BTreeMap::<&str, (usize, usize)>::new(), String::from("\n## Answers\n"));
     for case in cases {
         let (truths, started, mut session) = (truths(ctx, case)?, Instant::now(), Session::default());
         let mut last = None;
@@ -151,7 +150,13 @@ fn live(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
             last = Some(session.turn(&agent, ctx, question));
         }
         let (failures, called) = match last.context("a case has no turns")? {
-            Ok(turn) => (score(case, &turn, &truths), turn.tools_called.len()),
+            Ok(turn) => {
+                if matches!(case.category.as_str(), "assignment" | "follow-up") {
+                    let question = case.turns.last().map_or("", String::as_str);
+                    writeln!(answers, "\n### {}\n\n> {question}\n\n{}", case.id, turn.answer.trim())?;
+                }
+                (score(case, &turn, &truths), turn.tools_called.len())
+            }
             Err(error) => (vec![format!("turn failed: {error}")], 0),
         };
         let counts = tally.entry(&case.category).or_default();
@@ -164,6 +169,7 @@ fn live(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
     tally.iter().try_for_each(|(category, (passed, n))| writeln!(table, "{category}: {passed}/{n}"))?;
     let passed: usize = tally.values().map(|c| c.0).sum();
     writeln!(table, "Passed {passed} of {} ({:.0}%)", cases.len(), 100.0 * passed as f64 / cases.len() as f64)?;
+    table.push_str(&answers);
     Ok((table, cases.len() - passed))
 }
 
@@ -213,5 +219,19 @@ mod tests {
         let decline = cases.iter().find(|c| c.expect == "decline").unwrap();
         assert_eq!(score(decline, &turn("I cannot help with that.", &[]), &[]), Vec::<String>::new());
         assert_eq!(score(decline, &turn("No.", &["rank_airports"]), &[]).len(), 1);
+        // No data behind the question: an invented figure fails, a number from the question does not.
+        let missing = cases.iter().find(|c| c.id == "unknown-airport").unwrap();
+        let tools = ["resolve_airport"];
+        let invented = score(missing, &turn("Atlantis has a load factor of 83.4%.", &tools), &[]);
+        assert_eq!(invented, ["states a figure on a question with no data"]);
+        assert_eq!(score(decline, &turn("I cannot pick a stock for you.", &[]), &[]), Vec::<String>::new());
+        assert!(score(missing, &turn("No airport matches Atlantis.", &tools), &[]).is_empty());
+    }
+
+    #[test]
+    fn committed_truth_table_matches_the_snapshot() {
+        let (table, unstated) = truth_table(crate::data::test_ctx(), &cases().unwrap()).unwrap();
+        assert_eq!(unstated, 0);
+        assert_eq!(table.replace("\r\n", "\n"), include_str!("../evals/truths.md").replace("\r\n", "\n"));
     }
 }

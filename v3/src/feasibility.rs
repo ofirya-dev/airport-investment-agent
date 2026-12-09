@@ -1,6 +1,5 @@
-//! Feasibility screen: one status per airport, shown beside the score and never part of it.
-//! Sits beside the expansion score and never changes it: from the national percentiles it sorts
-//! an airport into one of four screening categories. Rules are uncalibrated assumptions.
+//! Feasibility screen: one status per airport from the national percentiles, shown beside the
+//! expansion score and never part of it. The rules are uncalibrated assumptions.
 use serde::Serialize;
 
 use crate::model::{Ctx, KpiTable};

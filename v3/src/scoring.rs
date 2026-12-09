@@ -7,6 +7,7 @@ use crate::congestion::unique_codes;
 use crate::feasibility::{self, LOW_PAX_PER_DEPARTURE};
 use crate::kpis::UNIVERSE_MIN_PASSENGERS;
 use crate::model::{Ctx, KpiTable, Kpis, commas, num, round_to};
+use crate::payback;
 use crate::reference::{GATES_CAVEAT, passengers_per_gate};
 use crate::revenue::compare_revenue;
 
@@ -49,6 +50,10 @@ pub struct AirportScore {
     pub revenue_per_enplanement: Option<f64>,
     pub revenue_percentile: Option<f64>,
     pub revenue_fiscal_year: Option<i32>,
+    /// Revenue per enplanement x filed operating margin (payback::cash_per_enplanement), 2 dp.
+    pub operating_cash_per_enplanement: Option<f64>,
+    /// Why there is none: "no filing", "thin margin" or "capped".
+    pub operating_cash_unavailable: Option<&'static str>,
     pub binding_constraints: Vec<String>,
     /// Supporting evidence only; None = not checked.
     pub gates: Option<i64>,
@@ -221,6 +226,7 @@ pub fn rank_airports(ctx: &Ctx, airports: &[String]) -> Ranking {
         let screen = feasibility::assess(ctx, &code);
         let rev = revenue.iter().find(|r| r.airport == code);
         let gate = ctx.refs.gates_for(&code);
+        let cash = payback::cash_per_enplanement(ctx, &code);
         scores.push(AirportScore {
             name: k.name.clone(),
             rank: i + 1,
@@ -238,6 +244,8 @@ pub fn rank_airports(ctx: &Ctx, airports: &[String]) -> Ranking {
             revenue_per_enplanement: rev.and_then(|r| r.revenue_per_enplanement).map(|v| round_to(v, 2)),
             revenue_percentile: rev.and_then(|r| r.percentile),
             revenue_fiscal_year: rev.and_then(|r| r.fiscal_year),
+            operating_cash_per_enplanement: cash.ok().map(|c| round_to(c, 2)),
+            operating_cash_unavailable: cash.err(),
             binding_constraints: ctx.refs.limit_lines(&code),
             gates: gate.map(|g| g.gates),
             gate_basis: gate.map(|g| g.basis.clone()),
@@ -285,7 +293,13 @@ pub fn render(r: &Ranking) -> String {
             }
         }
         let status = s.feasibility_status.as_deref().unwrap_or("not screened");
-        out.push(format!("  {:>2}. {code:<4} {status} (demand score {:.1}{gate})", i + 1, s.score));
+        let mut why = String::new();
+        if status == feasibility::WEAK {
+            let low = s.constraint_signals.iter().take(3).filter(|x| !x.ends_with("elevated"));
+            let low: Vec<&str> = low.map(|x| x.split_once(' ').map_or(x.as_str(), |(_, f)| f)).collect();
+            why = format!(": not shortlisted (the screen needs p75+): {}", low.join(", "));
+        }
+        out.push(format!("  {:>2}. {code:<4} {status} (demand score {:.1}{gate}){why}", i + 1, s.score));
     }
     out.push(format!(
         "Demand score = 100 x sum(weight x percentile among US airports with {}+ T12M passengers). Weights: {}",
@@ -329,12 +343,17 @@ pub fn render(r: &Ranking) -> String {
         .filter_map(|s| {
             let pct = s.revenue_percentile.map_or(String::new(), |p| format!("p{:.0}, ", 100.0 * p));
             let year = s.revenue_fiscal_year.map_or("latest filing".to_string(), |y| format!("FY{y}"));
-            Some(format!("{} ${:.2} ({pct}{year})", s.airport, s.revenue_per_enplanement?))
+            let rpe = s.revenue_per_enplanement?;
+            let cash = match (s.operating_cash_per_enplanement, s.operating_cash_unavailable) {
+                (Some(c), _) => format!("x margin {:.0}% = ${c:.2} per added passenger", 100.0 * c / rpe),
+                (None, why) => format!("n/a ({})", why.unwrap_or("no filing")),
+            };
+            Some(format!("{} ${rpe:.2} ({pct}{year}) {cash}", s.airport))
         })
         .collect();
     if !revenue.is_empty() {
         out.push(format!(
-            "Revenue per enplanement (FAA Form 5100-127, whole airport, beside the score, not in it): {}",
+            "Revenue per enplanement x filed operating margin = operating cash per added passenger (FAA Form 5100-127, whole airport, beside the score, not in it): {}",
             revenue.join("; ")
         ));
     }
@@ -406,6 +425,22 @@ mod tests {
         ] {
             assert!(text.contains(want), "missing {want} in:\n{text}");
         }
+    }
+
+    #[test]
+    fn cash_per_added_passenger_is_filed_revenue_times_filed_margin() {
+        let ctx = crate::data::test_ctx();
+        let f = crate::revenue::filing(ctx, "PWM").expect("PWM filing");
+        let revenue = f.operating_revenue_usd.unwrap() as f64;
+        let margin = (revenue - f.operating_expenses_before_depreciation_usd.unwrap() as f64) / revenue;
+        let by_hand = round_to(f.revenue_per_enplanement.unwrap() * margin, 2);
+        let codes: Vec<String> = ["PWM", "SNA"].iter().map(|s| s.to_string()).collect();
+        let r = rank_airports(ctx, &codes);
+        let get = |a: &str| r.scores.iter().find(|s| s.airport == a).unwrap();
+        assert_eq!(get("PWM").operating_cash_per_enplanement, Some(by_hand));
+        let sna = get("SNA");
+        assert_eq!((sna.operating_cash_per_enplanement, sna.operating_cash_unavailable), (None, Some("capped")));
+        assert!(render(&r).contains(&format!("= ${by_hand:.2} per added passenger")));
     }
 
     #[test]

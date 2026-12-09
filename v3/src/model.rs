@@ -94,7 +94,6 @@ pub struct T100Month {
 #[derive(Debug, Clone)]
 pub struct T100Segment {
     pub origin: String,
-    pub dest: String,
     pub month: i32,
     pub distance_mi: f64,
     pub domestic: bool,
@@ -141,7 +140,6 @@ pub struct Airport {
 pub struct Boarding {
     pub airport: String,
     pub hub_class: Option<String>,
-    pub enplanements: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
@@ -154,7 +152,6 @@ pub struct Runway {
 #[derive(Debug, Clone)]
 pub struct CatsFiling {
     pub airport: String, // FAA LOC ID as filed
-    pub name: String,
     pub fiscal_year: i32,
     pub operating_revenue_usd: Option<i64>,
     pub operating_expenses_before_depreciation_usd: Option<i64>,

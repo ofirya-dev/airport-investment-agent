@@ -269,23 +269,21 @@ fn last_month(coverage: &str) -> Option<(i32, i32)> {
     Some((ym.get(..4)?.parse().ok()?, ym.get(5..)?.parse().ok()?))
 }
 
-/// `refresh [--check] [--out DIR] [--only TABLE[,TABLE]] [--months N]`; the data directory resolves as it
-/// does for every other command. `--only` keeps every other table as committed; `--months` shortens the
-/// On-Time and T-100 Segment windows (12 months) for testing.
+/// `refresh [--check] [--out DIR] [--only TABLE[,TABLE]]`; the data directory resolves as it does for
+/// every other command. `--only` keeps every other table as committed.
 pub fn run(args: &[String]) -> Result<()> {
     let data_dir = data_dir(None);
     let source = data_dir.join("snapshot");
-    let (mut check, mut out, mut only, mut months) = (false, source.clone(), None::<Vec<String>>, 12);
+    let (mut check, mut out, mut only) = (false, source.clone(), None::<Vec<String>>);
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--check" => check = true,
             "--out" => out = PathBuf::from(it.next().context("--out needs a directory")?),
             "--only" => only = Some(it.next().context("--only needs tables")?.split(',').map(str::to_owned).collect()),
-            "--months" => months = it.next().and_then(|n| n.parse().ok()).context("--months needs a number")?,
-            other => bail!(
-                "unknown refresh option `{other}`; use `refresh [--check] [--out DIR] [--only TABLE[,TABLE]] [--months N]`"
-            ),
+            other => {
+                bail!("unknown refresh option `{other}`; use `refresh [--check] [--out DIR] [--only TABLE[,TABLE]]`")
+            }
         }
     }
     let mut manifest: Manifest = serde_json::from_slice(&fs::read(source.join("manifest.json"))?)?;
@@ -359,7 +357,7 @@ pub fn run(args: &[String]) -> Result<()> {
             (table, coverage, resource)
         } else {
             let today = (y as i32, m as i32, d as i32);
-            let cx = files::Ctx { client: &client, today, months, t100_last, cats_dir: &cats_dir };
+            let cx = files::Ctx { client: &client, today, t100_last, cats_dir: &cats_dir };
             let built = files::build(&e.table, &cx)?;
             e.updated = built.updated.or(e.updated.take());
             (built.table, built.coverage, e.url.clone())

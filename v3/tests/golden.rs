@@ -177,4 +177,7 @@ fn brief_prints_the_golden_figures() {
     ];
     let missing: Vec<&str> = expected.iter().copied().filter(|line| !text.contains(line)).collect();
     assert!(missing.is_empty(), "golden figures missing from the brief:\n{}", missing.join("\n"));
+    // The committed sample answer is exactly what `brief` prints (regenerate it with the fixture).
+    let committed = include_str!("../evals/brief.txt").replace("\r\n", "\n");
+    assert_eq!(text.replace("\r\n", "\n").trim_end(), committed.trim_end(), "evals/brief.txt is stale");
 }

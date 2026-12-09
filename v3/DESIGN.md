@@ -15,17 +15,18 @@ The agent answers in a fixed order: **screen, then score, then price**.
    the top 3 changes. Airports within 3 points of the leader are a *near tie*: their order is
    not a finding.
 3. **Feasibility screen** (`feasibility.rs`, beside the score, never in it). A signal is
-   *elevated* at or above the 75th percentile. Each airport gets one status:
-   `investigate_terminal_expansion`, `potential_airfield_constraint`, `insufficient_evidence`
-   or `weak_demand_signal`. These are screening rules, not calibrated thresholds.
+   *elevated* at or above p75. Each airport gets one status, `investigate_terminal_expansion`,
+   `potential_airfield_constraint`, `insufficient_evidence` or `weak_demand_signal`, where high
+   demand = load factor >= p75, or growth and fare premium both >= p75 (a score can be high on
+   one component; the screen needs the pattern). Screening rules, not calibrated thresholds.
 4. **Terminal-fit order**: status group first, then score. Sourced legal caps
    (`binding_constraints.csv`) move airports: a cap on passengers or gates places an airport
    after the airfield group; a cap on flights moves a terminal candidate into that group.
    New England: PWM, BDL, BTV, then BOS; BGR scores highest but has a weak demand signal.
-5. **Payback** (`payback.rs`): capex / (added passengers × revenue per enplanement × margin),
-   with revenue and margin from the airport's FAA Form 127 filing and a ±20% range. Capex
-   and added passengers come from the investor; costs are **never invented**. A filed margin
-   under 5%, or a sourced passenger or gate cap, stops the computation and says why. Given a
+5. **Payback** (`payback.rs`): cash per added passenger = Form 127 revenue per enplanement ×
+   filed margin (shown beside each score); payback = capex / (added passengers × that cash),
+   ±20% range. Capex and added passengers come from the investor; costs are **never invented**.
+   A filed margin under 5%, or a sourced passenger or gate cap, stops it and says why. Given a
    target payback instead, the formula runs backwards to the traffic the project needs.
 
 Other questions:
@@ -46,14 +47,14 @@ Other questions:
   so the agent reports a deficit against a stated target and asks for capex.
 - **Percentiles, not absolute thresholds.** Comparable across metrics and robust to units;
   the weights are a judgement, hence the sensitivity run and the near-tie rule.
-- **Rust, not Python.** Measured on the dev laptop (release build): `airport brief` 0.4 s
-  (about 380k Parquet rows read into plain structs), an 8 MB executable, `cargo test` about
-  3 s, 10 direct dependencies, no async code and no agent framework (the tool loop is plain
-  HTTP against the Responses API, `agent.rs`). Typed serde results keep the analytics and the
-  JSON the model reads in step. A forward-deployed analyst gets one file to copy, with the web
-  page compiled in, and no Python environment. The cost: slower to iterate than a notebook.
-- **Committed snapshot, refresh on demand.** Results do not drift between runs. `airport
-  refresh` rebuilds all eight tables from their sources; a failed fetch changes nothing.
+- **Rust, not Python.** The agent loop (`agent.rs`, about 300 lines) is plain HTTP against the
+  Responses API, no framework: every model call and tool result is visible, and tests drive it
+  with scripted replies. One typed struct per tool result is both the analytics output and the
+  JSON the model reads, so schema and numbers cannot drift. A forward-deployed analyst gets one
+  self-contained executable, web page compiled in. Cost: Python is faster to prototype and has
+  ready data tooling. Measured: `brief` 0.4 s, an 8 MB executable, `cargo test` about 3 s.
+- **Committed snapshot, refresh on demand.** Reproducible: `airport refresh` rebuilds all eight
+  tables from public sources, not author-supplied files; a failed fetch changes nothing.
 - **Simple name matching** (`geography.rs`): code, aliases, then city or airport name,
   busiest first. Ambiguity ("Portland") is returned, not hidden.
 

@@ -56,7 +56,8 @@ fn busiest_first(rows: &mut [&Kpis]) {
 }
 
 /// Airports a loose name may mean: a three-letter code matches itself; otherwise the query (or
-/// the name its abbreviation stands for) is looked for inside city and airport names.
+/// the name its abbreviation stands for) is looked for inside city and airport names, then the text
+/// before a comma ("Portland, ME", kept to that state when a two-letter code follows).
 pub fn resolve_airport(ctx: &Ctx, query: &str) -> Resolution {
     let text = query.trim();
     let candidate = |k: &Kpis| Candidate {
@@ -75,11 +76,21 @@ pub fn resolve_airport(ctx: &Ctx, query: &str) -> Resolution {
     if let Some(k) = ctx.kpis.get(text).filter(|_| text.chars().count() == 3) {
         return done(vec![candidate(k)], "matched an airport code");
     }
-    let lower = text.to_lowercase();
-    let needle = ALIASES.iter().find(|(short, _)| *short == lower).map_or(lower.as_str(), |(_, full)| full);
-    let within = |field: &str| field.to_lowercase().contains(needle);
-    let mut matches: Vec<&Kpis> =
-        ctx.kpis.rows.values().filter(|k| k.city.as_deref().is_some_and(within) || within(&k.name)).collect();
+    let find = |text: &str| -> Vec<&Kpis> {
+        let lower = text.trim().to_lowercase();
+        let needle = ALIASES.iter().find(|(short, _)| *short == lower).map_or(lower.as_str(), |(_, full)| full);
+        let within = |field: &str| field.to_lowercase().contains(needle);
+        ctx.kpis.rows.values().filter(|k| k.city.as_deref().is_some_and(within) || within(&k.name)).collect()
+    };
+    let mut matches = find(text);
+    // "City, ST": the city alone, kept to the state when a two-letter code follows the comma.
+    if let (true, Some((city, state))) = (matches.is_empty(), text.split_once(',')) {
+        let state = state.trim().to_uppercase();
+        matches = find(city);
+        if state.len() == 2 {
+            matches.retain(|k| k.state.as_deref() == Some(state.as_str()));
+        }
+    }
     busiest_first(&mut matches);
     let candidates: Vec<Candidate> = matches.into_iter().take(MAX_CANDIDATES).map(candidate).collect();
     let note = match candidates.len() {
@@ -152,9 +163,14 @@ mod tests {
     }
 
     #[test]
+    fn city_comma_state_narrows_to_the_state() {
+        assert!(codes("Portland, Maine").0.contains(&"PWM".to_string()));
+        assert_eq!(codes("Portland, ME"), (vec!["PWM".to_string()], false));
+    }
+
+    #[test]
     fn unmatched_names_return_nothing_rather_than_a_guess() {
-        // Matching is a plain substring of the city or airport name: "City, State" is not parsed.
-        for query in ["Portland, Maine", "Atlantis", "ZZZ"] {
+        for query in ["Atlantis", "Atlantis, ZZ", "ZZZ"] {
             let r = resolve_airport(crate::data::test_ctx(), query);
             assert!(r.candidates.is_empty() && !r.ambiguous && r.note.starts_with("no airport matched"), "{query}");
         }

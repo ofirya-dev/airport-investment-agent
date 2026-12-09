@@ -84,16 +84,15 @@ impl Snapshot {
                     })?;
                 }
                 "t100_segment_month" => {
-                    let cols = "origin dest month distance_mi domestic service_class departures";
+                    let cols = "origin month distance_mi domestic service_class departures";
                     s.segments = read(p, cols, |r, c| {
                         Ok(T100Segment {
                             origin: need(r, c[0])?,
-                            dest: need(r, c[1])?,
-                            month: month_of(date(r, c[2])?),
-                            distance_mi: real(r, c[3]).unwrap_or(0.0),
-                            domestic: r.get_bool(c[4])?,
-                            service_class: text(r, c[5]).unwrap_or_default(),
-                            departures: long(r, c[6]).unwrap_or(0),
+                            month: month_of(date(r, c[1])?),
+                            distance_mi: real(r, c[2]).unwrap_or(0.0),
+                            domestic: r.get_bool(c[3])?,
+                            service_class: text(r, c[4]).unwrap_or_default(),
+                            departures: long(r, c[5]).unwrap_or(0),
                         })
                     })?;
                 }
@@ -142,8 +141,8 @@ impl Snapshot {
                     })?;
                 }
                 "faa_boardings" => {
-                    s.boardings = read(p, "airport hub_class enplanements", |r, c| {
-                        Ok(Boarding { airport: need(r, c[0])?, hub_class: text(r, c[1]), enplanements: long(r, c[2]) })
+                    s.boardings = read(p, "airport hub_class", |r, c| {
+                        Ok(Boarding { airport: need(r, c[0])?, hub_class: text(r, c[1]) })
                     })?;
                 }
                 "runways" => {
@@ -152,17 +151,16 @@ impl Snapshot {
                     })?;
                 }
                 "cats_financials" => {
-                    let cols = "airport name fiscal_year operating_revenue_usd operating_expenses_before_depreciation_usd \
+                    let cols = "airport fiscal_year operating_revenue_usd operating_expenses_before_depreciation_usd \
                                 enplanements revenue_per_enplanement";
                     s.cats = read(p, cols, |r, c| {
                         Ok(CatsFiling {
                             airport: need(r, c[0])?,
-                            name: text(r, c[1]).unwrap_or_default(),
-                            fiscal_year: r.get_int(c[2])?,
-                            operating_revenue_usd: long(r, c[3]),
-                            operating_expenses_before_depreciation_usd: long(r, c[4]),
-                            enplanements: long(r, c[5]),
-                            revenue_per_enplanement: real(r, c[6]),
+                            fiscal_year: r.get_int(c[1])?,
+                            operating_revenue_usd: long(r, c[2]),
+                            operating_expenses_before_depreciation_usd: long(r, c[3]),
+                            enplanements: long(r, c[4]),
+                            revenue_per_enplanement: real(r, c[5]),
                         })
                     })?;
                 }
