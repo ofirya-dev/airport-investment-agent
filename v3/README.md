@@ -44,16 +44,16 @@ cargo run --release -- refresh [--check]             # rebuild the snapshot from
 | Follow-ups; chat and voice | `Session` in `agent.rs`; `serve` with `web/index.html` |
 | Design | [DESIGN.md](DESIGN.md) |
 
-Size (lines before `#[cfg(test)]`): agent, tools, grounding, analytics and server 3,440;
-`refresh.rs` + `refresh/files.rs` (snapshot rebuild only) 916; eval harness 175 + 16 cases; tests 1,611.
+Size, about (lines before `#[cfg(test)]`): agent and analytics 3,470; refresh only 880; eval 237 + 97 (cases);
+tests 1,618; web 216.
 
-## Check and limits
+## Evaluation and checks
 
-- `cargo test` (no key) and `cargo clippy --all-targets -- -D warnings`. Unit tests recompute
-  each method by hand from the snapshot rows; `tests/golden.rs` compares results with
-  `../tests/fixtures/frozen_outputs.json` (regenerate only for an intended method change).
-- Evaluation: `cargo test` checks the 16 cases in `evals/cases.json` offline; `eval --offline
-  --out evals/truths.md` writes the truths table. The live run (`eval --out evals/results.md`,
-  needs `OPENAI_API_KEY`) has not been committed yet: an owner step.
+- Eval: 23 cases in 11 categories ([evals/cases.json](evals/cases.json)): the brief's questions,
+  follow-ups, names, payback, injection, missing data, declines. Truths come from the tools, never
+  typed ([evals/truths.md](evals/truths.md)); scripted replay 23/23 (harness self-check, not model
+  quality). Live model run: `airport eval --out evals/results.md` (needs `OPENAI_API_KEY`).
+- `cargo test` (no key; unit tests recompute each method by hand, `tests/golden.rs` checks
+  `../tests/fixtures/frozen_outputs.json`) and `cargo clippy --all-targets -- -D warnings`.
 - A deficit or a score is screening evidence, not a forecast or investment advice. Caps and
   gate counts (`../data/reference/*.csv`) are hand-sourced, each with URL and date.

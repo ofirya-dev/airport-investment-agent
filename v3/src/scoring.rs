@@ -24,6 +24,12 @@ pub const SENSITIVITY_STEP: f64 = 0.10;
 pub const PROVISIONAL_COVERAGE: f64 = 0.8; // heuristic, not a confidence level
 pub const NEAR_TIE_POINTS: f64 = 3.0;
 
+const TERMINAL_FIT: &str = "Terminal-fit shortlist (the answer to a terminal question): feasibility status \
+    group, then demand score; a sourced cap on passengers or gates places an airport after the airfield group, \
+    a sourced cap on flights moves a terminal candidate into it.";
+const REVENUE_NOTE: &str = "Revenue per enplanement x filed operating margin = operating cash per added \
+    passenger (FAA Form 5100-127, whole airport, beside the score, not in it)";
+
 type Weights = [f64; 5];
 type Percentiles = [Option<f64>; 5];
 
@@ -280,7 +286,7 @@ pub fn rank_airports(ctx: &Ctx, airports: &[String]) -> Ranking {
 
 pub fn render(r: &Ranking) -> String {
     let mut out = vec![format!("Expansion-opportunity ranking ({})", r.period)];
-    out.push("Terminal-fit shortlist (the answer to a terminal question): feasibility status group, then demand score; a sourced cap on passengers or gates places an airport after the airfield group, a sourced cap on flights moves a terminal candidate into it.".into());
+    out.push(TERMINAL_FIT.into());
     for (i, code) in r.terminal_fit_order.iter().enumerate() {
         let Some(s) = r.scores.iter().find(|s| &s.airport == code) else {
             continue;
@@ -352,10 +358,7 @@ pub fn render(r: &Ranking) -> String {
         })
         .collect();
     if !revenue.is_empty() {
-        out.push(format!(
-            "Revenue per enplanement x filed operating margin = operating cash per added passenger (FAA Form 5100-127, whole airport, beside the score, not in it): {}",
-            revenue.join("; ")
-        ));
+        out.push(format!("{REVENUE_NOTE}: {}", revenue.join("; ")));
     }
     if !r.excluded.is_empty() {
         let shown: Vec<String> = r.excluded.iter().take(5).map(|(a, why)| format!("{a} ({why})")).collect();

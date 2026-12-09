@@ -55,10 +55,6 @@ fn audio_extension(content_type: &str) -> Option<(String, &'static str)> {
         "audio/webm" | "video/webm" => "webm",
         "audio/ogg" => "ogg",
         "audio/mp4" => "mp4",
-        "audio/x-m4a" | "audio/m4a" => "m4a",
-        "audio/mpeg" => "mp3",
-        "audio/wav" | "audio/x-wav" => "wav",
-        "audio/flac" => "flac",
         _ => return None,
     };
     Some((base, ext))
@@ -104,7 +100,8 @@ impl<'a> State<'a> {
         let Some(agent) = &self.agent else { return error(503, NO_KEY) };
         let given = request["session_id"].as_str().filter(|id| !id.is_empty() && id.len() <= 64);
         let id = given.map(str::to_string).unwrap_or_else(|| format!("s{:x}", nanos()));
-        // The session leaves the map for the turn, so the lock is not held while the model answers.
+        // The session leaves the map for the turn, so the lock is not held while the model answers:
+        // one turn at a time per session; a concurrent request on the same id starts a fresh conversation.
         let taken = self.sessions.lock().unwrap().1.remove(&id);
         let mut session = taken.map(|(_, session)| session).unwrap_or_default();
         let turn = session.turn(agent, self.ctx, message);
@@ -128,14 +125,14 @@ impl<'a> State<'a> {
 
     fn transcribe(&self, content_type: &str, audio: &[u8]) -> Reply {
         let Some((mime, ext)) = audio_extension(content_type) else {
-            return error(415, "Unsupported audio format; send WebM, Ogg, MP4, MP3 or WAV.");
+            return error(415, "Unsupported audio format; send WebM, Ogg or MP4.");
         };
         if audio.is_empty() || audio.len() > MAX_AUDIO_BYTES {
             return error(413, "the recording must be between 1 byte and 10 MB");
         }
         let Some(agent) = &self.agent else { return error(503, NO_KEY) };
         let Ok(file) = Part::bytes(audio.to_vec()).file_name(format!("speech.{ext}")).mime_str(&mime) else {
-            return error(415, "Unsupported audio format; send WebM, Ogg, MP4, MP3 or WAV.");
+            return error(415, "Unsupported audio format; send WebM, Ogg or MP4.");
         };
         let form = Form::new().text("model", TRANSCRIBE_MODEL).text("response_format", "json").part("file", file);
         let request = agent.http.post(TRANSCRIBE_URL).bearer_auth(&agent.key).multipart(form);
@@ -278,7 +275,6 @@ mod tests {
         let ext = |content_type: &str| audio_extension(content_type);
         assert_eq!(ext("audio/webm;codecs=opus"), Some(("audio/webm".to_string(), "webm")));
         assert_eq!(ext("Audio/MP4; codecs=mp4a.40.2"), Some(("audio/mp4".to_string(), "mp4")));
-        assert_eq!(ext("audio/x-m4a").unwrap().1, "m4a");
         assert_eq!((ext("application/json"), ext("")), (None, None));
     }
 }

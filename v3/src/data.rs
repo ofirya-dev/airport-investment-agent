@@ -5,9 +5,35 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use parquet::file::reader::{FileReader, SerializedFileReader};
 use parquet::record::{Field, Row, RowAccessor};
+use serde::{Deserialize, Serialize};
 
 use crate::model::*;
-use crate::refresh::Manifest;
+
+/// snapshot/manifest.json, read by the loader and re-stamped by `refresh`.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+pub(crate) struct Manifest {
+    pub built_at: String,
+    pub tables: Vec<Entry>,
+}
+
+/// Field order is the order written to manifest.json.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+pub(crate) struct Entry {
+    pub table: String,
+    pub title: String,
+    pub url: String,
+    pub kind: String,
+    pub coverage: String,
+    pub publisher: String,
+    pub updated: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supplementary: Option<bool>,
+    pub file: String,
+    pub rows: usize,
+    pub sha256: String,
+}
 
 /// Days since 1970-01-01 -> month index.
 fn month_of(days: i32) -> i32 {

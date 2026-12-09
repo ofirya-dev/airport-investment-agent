@@ -1,5 +1,6 @@
-//! One conversation turn over the OpenAI Responses API, and the stdin chat loop built on it. The key is read from the environment
-//! and only ever sent as the request's bearer token: it is never printed or logged.
+//! One conversation turn over the OpenAI Responses API, and the stdin chat loop built on it. The key
+//! is read from the environment and only ever sent as the request's bearer token: it is never
+//! printed or logged.
 use std::io::{self, BufRead, Write};
 use std::time::Duration;
 
@@ -233,7 +234,7 @@ impl Session {
         self.turn_with(ctx, question, &mut |input, previous| agent.post(input, previous))
     }
 
-    fn turn_with(&mut self, ctx: &Ctx, question: &str, post: &mut Post) -> Result<Turn> {
+    pub(crate) fn turn_with(&mut self, ctx: &Ctx, question: &str, post: &mut Post) -> Result<Turn> {
         let question = check_message(question)?;
         let (mut outputs, mut tools_called) = (self.evidence.clone(), Vec::new());
         let user = format!("{}\n{question}", self.asked);

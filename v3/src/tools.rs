@@ -31,7 +31,7 @@ pub fn schemas() -> Value {
         tool(
             "resolve_airport",
             "Find the IATA code for an airport given as a name, city or abbreviation ('LA', 'Santa Ana', \
-             'Anchorage'). Give the city or airport name alone, without a state. Returns candidates, busiest \
+             'Anchorage'). A city may carry its two-letter state ('Portland, ME'). Returns candidates, busiest \
              first; ambiguous is true when several match. Use it whenever the user did not give an exact code.",
             json!({"query": {"type": "string", "description": "Airport name, city or abbreviation as the user wrote it"}})
         ),

@@ -234,9 +234,12 @@ struct Pool {
 
 impl Pool {
     fn new(numbers: &[f64]) -> Pool {
-        let ratio = |n: &&f64| n.abs() <= RATIO_MAX && (n.fract() != 0.0 || n.abs() <= 1.0);
-        let percents: Vec<f64> = numbers.iter().filter(ratio).map(|n| n * 100.0).collect();
-        Pool { plain: numbers.iter().chain(&percents).copied().collect(), percents }
+        // A fraction may be shown x 100 with or without '%'; 0 and 1 only with '%' (0.0%, 100%).
+        let fraction = |n: &&f64| n.abs() <= RATIO_MAX && n.fract() != 0.0;
+        let scaled =
+            |filter: &dyn Fn(&&f64) -> bool| numbers.iter().filter(filter).map(|n| n * 100.0).collect::<Vec<_>>();
+        let plain = numbers.iter().copied().chain(scaled(&fraction)).collect();
+        Pool { plain, percents: scaled(&|n| fraction(n) || n.abs() <= 1.0) }
     }
     fn supports(&self, m: &Mention) -> bool {
         let candidates = if m.percent { &self.percents } else { &self.plain };
@@ -362,6 +365,7 @@ mod tests {
         assert!(ok("0.0% of departures", json!([{"share": 0.0}])));
         assert!(ok("a 100% target", json!([{"text": "vs target 100%"}])));
         assert!(!ok("37% of departures", json!([{"share": 0.0, "n": 1}])));
+        assert!(!ok("about 100 departures", json!([{"rank": 1}])));
     }
 
     #[test]

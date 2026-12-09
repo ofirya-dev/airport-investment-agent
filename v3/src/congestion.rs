@@ -9,6 +9,9 @@ use crate::reference::GATES_CAVEAT;
 pub const INDICATORS: [&str; 5] =
     ["taxi_out_min", "dep_delay_min", "delayed_15_share", "departures_per_runway", "load_factor"];
 
+const INDEX_NOTE: &str = "Index = mean national percentile of five indicators among US airports with 100k+ \
+    passengers (0-100, higher = more congested).";
+
 const CAVEATS: [&str; 4] = [
     "On-Time covers domestic flights of the larger reporting carriers only.",
     "Runway count is not runway capacity.",
@@ -72,10 +75,7 @@ pub fn compare_congestion(ctx: &Ctx, airports: &[String]) -> CongestionCompariso
 }
 
 pub fn render(c: &CongestionComparison) -> String {
-    let mut out = vec![
-        format!("Congestion comparison ({})", c.period),
-        "Index = mean national percentile of five indicators among US airports with 100k+ passengers (0-100, higher = more congested).".to_string(),
-    ];
+    let mut out = vec![format!("Congestion comparison ({})", c.period), INDEX_NOTE.to_string()];
     for a in &c.airports {
         let index = a.index.map_or("n/a".to_string(), |i| format!("{i:.1} / 100"));
         out.push(format!("{} {}: index {index}", a.airport, a.name));

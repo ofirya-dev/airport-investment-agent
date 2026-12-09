@@ -16,8 +16,8 @@ use parquet::file::properties::WriterProperties;
 use parquet::file::writer::SerializedFileWriter;
 use parquet::schema::parser::parse_message_type;
 use reqwest::blocking::{Client, RequestBuilder, Response};
-use serde::{Deserialize, Serialize};
 
+use crate::data::Manifest;
 use crate::model::{civil_from_days, data_dir, days_from_civil, sha256_hex};
 
 const USER_AGENT: &str = "airport-investment-agent/0.3 (research prototype; public data ingestion)";
@@ -60,32 +60,6 @@ pub enum Col {
     Bool(Vec<Option<bool>>),
 }
 pub type Table = Vec<(&'static str, Col)>;
-
-/// snapshot/manifest.json, read by the loader and re-stamped by `refresh`.
-#[derive(Serialize, Deserialize, Default)]
-#[serde(default)]
-pub(crate) struct Manifest {
-    pub built_at: String,
-    pub tables: Vec<Entry>,
-}
-
-/// Field order is the order written to manifest.json.
-#[derive(Serialize, Deserialize, Default)]
-#[serde(default)]
-pub(crate) struct Entry {
-    pub table: String,
-    pub title: String,
-    pub url: String,
-    pub kind: String,
-    pub coverage: String,
-    pub publisher: String,
-    pub updated: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub supplementary: Option<bool>,
-    pub file: String,
-    pub rows: usize,
-    pub sha256: String,
-}
 
 fn iso_date(unix: i64) -> String {
     let (y, m, d) = civil_from_days(unix.div_euclid(86_400));
@@ -269,27 +243,20 @@ fn last_month(coverage: &str) -> Option<(i32, i32)> {
     Some((ym.get(..4)?.parse().ok()?, ym.get(5..)?.parse().ok()?))
 }
 
-/// `refresh [--check] [--out DIR] [--only TABLE[,TABLE]]`; the data directory resolves as it does for
-/// every other command. `--only` keeps every other table as committed.
+/// `refresh [--check] [--out DIR]`; the data directory resolves as it does for every other command.
 pub fn run(args: &[String]) -> Result<()> {
     let data_dir = data_dir(None);
     let source = data_dir.join("snapshot");
-    let (mut check, mut out, mut only) = (false, source.clone(), None::<Vec<String>>);
+    let (mut check, mut out) = (false, source.clone());
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--check" => check = true,
             "--out" => out = PathBuf::from(it.next().context("--out needs a directory")?),
-            "--only" => only = Some(it.next().context("--only needs tables")?.split(',').map(str::to_owned).collect()),
-            other => {
-                bail!("unknown refresh option `{other}`; use `refresh [--check] [--out DIR] [--only TABLE[,TABLE]]`")
-            }
+            other => bail!("unknown refresh option `{other}`; use `refresh [--check] [--out DIR]`"),
         }
     }
     let mut manifest: Manifest = serde_json::from_slice(&fs::read(source.join("manifest.json"))?)?;
-    if let Some(t) = only.iter().flatten().find(|t| !manifest.tables.iter().any(|e| &e.table == *t)) {
-        bail!("--only: no table `{t}` in the manifest");
-    }
     let client = Client::builder()
         .user_agent(USER_AGENT)
         .cookie_store(true) // the TranStats download form keeps its session in a cookie
@@ -301,7 +268,6 @@ pub fn run(args: &[String]) -> Result<()> {
     if !check {
         fs::create_dir_all(&out)?; // --check writes nothing, not even the folder
     }
-    let in_place = check || fs::canonicalize(&out)? == fs::canonicalize(&source)?;
     let cats_dir = data_dir.join("raw").join("cats");
     let mut staged = Vec::new();
     // API tables first: the T-100 Segment window ends at the airport-level T-100 table's latest month.
@@ -311,13 +277,11 @@ pub fn run(args: &[String]) -> Result<()> {
         let t100 = manifest.tables.iter().find(|t| t.table == "t100_airport_month");
         let t100_last = t100.and_then(|t| last_month(&t.coverage));
         let e = &mut manifest.tables[i];
-        let wanted = only.as_ref().is_none_or(|o| o.contains(&e.table));
-        if !wanted || (check && e.kind != "api") {
-            if !in_place {
-                fs::copy(source.join(&e.file), out.join(&e.file))?;
-            }
-            let why = if wanted { "file source with no update date to compare" } else { "not in --only" };
-            println!("{}: kept as committed ({} rows; {why}: {})", e.table, e.rows, e.url);
+        if check && e.kind != "api" {
+            println!(
+                "{}: kept as committed ({} rows; file source with no update date to compare: {})",
+                e.table, e.rows, e.url
+            );
             continue;
         }
         let (table, coverage, from) = if e.kind == "api" {
@@ -387,6 +351,7 @@ pub fn run(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::data::Entry;
     use crate::model::{Snapshot, month_index};
 
     pub(super) fn rows(lines: &[&str]) -> Vec<Vec<String>> {

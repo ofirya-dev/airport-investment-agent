@@ -55,8 +55,7 @@ Other questions:
   ready data tooling. Measured: `brief` 0.4 s, an 8 MB executable, `cargo test` about 3 s.
 - **Committed snapshot, refresh on demand.** Reproducible: `airport refresh` rebuilds all eight
   tables from public sources, not author-supplied files; a failed fetch changes nothing.
-- **Simple name matching** (`geography.rs`): code, aliases, then city or airport name,
-  busiest first. Ambiguity ("Portland") is returned, not hidden.
+- **Simple name matching** (`geography.rs`), busiest first; ambiguity ("Portland") is returned.
 
 ## Where AI is used, and where it is not
 
@@ -70,8 +69,9 @@ Other questions:
 - **Follow-ups**: the session keeps the thread id and earlier tool outputs, so follow-ups need
   no restating and earlier numbers still pass grounding; a failed turn changes nothing.
 - **The system prompt** forbids computing new figures, inventing costs and investment advice.
-- **Evaluation**: 16 cases (`evals/cases.json`), truths from tool calls, never typed; `cargo
-  test` and `eval --offline` (`evals/truths.md`) check them with no key; `eval` runs them live.
+- **Evaluation** (`eval.rs`): 23 cases in 11 categories, truths from tool calls, never typed.
+  With no key, `cargo test` and `eval --offline` resolve every truth and replay each case through
+  the agent loop with a scripted model (harness self-check, not model quality); `eval` runs live.
 
 ## Known gaps
 

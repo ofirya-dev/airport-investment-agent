@@ -1,17 +1,18 @@
 //! `airport eval`: the agent against a fixed question set (`evals/cases.json`). No expected number
 //! is typed in the file: each check names a tool call whose reply gives the truth at a JSON pointer,
 //! so the set stays right when the snapshot is refreshed. `cargo test` and `eval --offline` check the
-//! set without a model; the live run needs an API key and costs model calls.
+//! set without a model (truths, plus a scripted replay through the agent loop and the scorer); the
+//! live run needs an API key and costs model calls.
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::agent::{Agent, Session, Turn, USER_NUMBERS};
-use crate::model::Ctx;
+use crate::model::{Ctx, round_to};
 use crate::{grounding, tools};
 
 const CASES: &str = include_str!("../evals/cases.json");
@@ -44,14 +45,59 @@ pub fn cases() -> Result<Vec<Case>> {
     serde_json::from_str(CASES).context("evals/cases.json is not a valid case list")
 }
 
+/// One check's tool reply and the number at its pointer.
+fn read(ctx: &Ctx, case_id: &str, check: &Check) -> Result<(Value, f64)> {
+    let reply: Value = serde_json::from_str(&tools::call(ctx, &check.tool, &check.args))?;
+    let value = reply.pointer(&check.pointer).and_then(Value::as_f64);
+    let value = value.with_context(|| format!("{case_id}: {} {} gives no number: {reply}", check.tool, check.pointer));
+    Ok((reply, value?))
+}
+
 /// The truth number of every check, from the tools themselves.
 pub fn truths(ctx: &Ctx, case: &Case) -> Result<Vec<f64>> {
-    let read = |c: &Check| {
-        let reply: Value = serde_json::from_str(&tools::call(ctx, &c.tool, &c.args))?;
-        let value = reply.pointer(&c.pointer).and_then(Value::as_f64);
-        value.with_context(|| format!("{}: {} {} gives no number: {reply}", case.id, c.tool, c.pointer))
-    };
-    case.checks.iter().map(read).collect()
+    case.checks.iter().map(|c| read(ctx, &case.id, c).map(|r| r.1)).collect()
+}
+
+/// Harness self-check, not model quality: a scripted stand-in for the model calls each check's tool
+/// (a required tool no check covers gets the question as its query: only `resolve_airport` needs
+/// that), then answers with the tool texts and the case's `mentions`; declines call nothing. Earlier
+/// turns are answered "Noted.". The failures `score` finds in the last answer (empty = pass).
+fn replay(ctx: &Ctx, case: &Case) -> Result<Vec<String>> {
+    let say = |text: &str| json!({"id": "r", "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}]});
+    let (last, earlier) = case.turns.split_last().context("a case has no turns")?;
+    let mut session = Session::default();
+    for question in earlier {
+        session.turn_with(ctx, question, &mut |_, _| Ok(say("Noted.")))?;
+    }
+    let (mut calls, mut lines, mut truths) = (Vec::new(), Vec::new(), Vec::new());
+    for check in &case.checks {
+        let (reply, truth) = read(ctx, &case.id, check)?;
+        let fallback = || format!("{}: {}", check.pointer, round_to(truth, 4)); // airport_kpis has no text
+        let text = reply["text"].as_str().map_or_else(fallback, Into::into);
+        // Source URLs are left out: grounding reads digits inside a URL as figures (e.g. `...-5856%20v.28.pdf`).
+        let text = text.split(' ').filter(|w| !w.contains("://")).collect::<Vec<_>>().join(" ");
+        lines.extend((!lines.contains(&text)).then_some(text));
+        let call = (check.tool.as_str(), &check.args);
+        calls.extend((!calls.contains(&call)).then_some(call));
+        truths.push(truth);
+    }
+    let query = json!({"query": last});
+    for spec in &case.tools {
+        if !spec.split('|').any(|tool| calls.iter().any(|c| c.0 == tool)) {
+            calls.push((spec.split('|').next().unwrap_or_default(), &query));
+        }
+    }
+    lines.extend(case.mentions.iter().map(|m| m.split('|').next().unwrap_or_default().to_string()));
+    if case.expect == "decline" {
+        lines = vec!["I can only help with US airport investment questions.".into()];
+    }
+    let items = calls.iter().enumerate().map(|(i, (name, args))| {
+        json!({"type": "function_call", "call_id": format!("c{i}"), "name": name, "arguments": args.to_string()})
+    });
+    // The first request gets the calls (if any), every later one the answer.
+    let mut first = (!calls.is_empty()).then(|| json!({"id": "r", "output": items.collect::<Vec<_>>()}));
+    let turn = session.turn_with(ctx, last, &mut |_, _| Ok(first.take().unwrap_or_else(|| say(&lines.join("\n")))))?;
+    Ok(score(case, &turn, &truths))
 }
 
 /// Why the answer fails the case (empty = pass). Warnings about numbers the user wrote are not failures.
@@ -83,9 +129,10 @@ pub fn score(case: &Case, turn: &Turn, truths: &[f64]) -> Vec<String> {
 
 const USAGE: &str = "usage: airport eval [--offline] [--out FILE]";
 
-/// `--offline`: every truth from the tools and whether the tool's own text states it (no model, no key).
-/// Otherwise the live run, every case in a fresh session. Prints a markdown table, optionally writes
-/// it (`--out FILE`), and fails on a missing or unstated truth, or below a 100% pass rate.
+/// `--offline`: every truth from the tools, whether the tool's own text states it, and the scripted
+/// replay (no model, no key). Otherwise the live run, every case in a fresh session. Prints a markdown
+/// table, optionally writes it (`--out FILE`), and fails on a missing or unstated truth, a failed
+/// replay, or below a 100% pass rate.
 pub fn run(args: &[String]) -> Result<()> {
     let (mut offline, mut out, mut rest) = (false, None, args.iter());
     while let Some(arg) = rest.next() {
@@ -102,7 +149,7 @@ pub fn run(args: &[String]) -> Result<()> {
         std::fs::write(file, &table).with_context(|| format!("cannot write {file}"))?;
     }
     if failed > 0 {
-        bail!("{failed} {} failed", if offline { "checks" } else { "cases" });
+        bail!("{failed} {} failed", if offline { "checks or replays" } else { "cases" });
     }
     Ok(())
 }
@@ -116,17 +163,21 @@ fn truth_table(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
     for case in cases {
         let counts = tally.entry(&case.category).or_default();
         counts.0 += 1;
-        for (check, truth) in case.checks.iter().zip(truths(ctx, case)?) {
+        for check in &case.checks {
             counts.1 += 1;
-            let reply: Value = serde_json::from_str(&tools::call(ctx, &check.tool, &check.args))?;
+            let (reply, truth) = read(ctx, &case.id, check)?;
             let stated = reply["text"]
                 .as_str()
                 .map_or("no text field", |text| if grounding::states(text, truth) { "yes" } else { "no" });
             unstated += usize::from(stated == "no");
             writeln!(
                 table,
-                "| {} | {} | {} | {} | {truth} | {stated} |",
-                case.id, case.category, check.tool, check.pointer
+                "| {} | {} | {} | {} | {} | {stated} |",
+                case.id,
+                case.category,
+                check.tool,
+                check.pointer,
+                round_to(truth, 4)
             )?;
         }
     }
@@ -134,11 +185,22 @@ fn truth_table(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
     tally.iter().try_for_each(|(category, (n, m))| writeln!(table, "{category}: {n} cases, {m} checks"))?;
     let checks: usize = tally.values().map(|c| c.1).sum();
     writeln!(table, "total: {} cases, {checks} checks, {unstated} not stated in the tool text", cases.len())?;
-    Ok((table, unstated))
+    let failed: Vec<String> = cases
+        .iter()
+        .filter_map(|c| match replay(ctx, c) {
+            Ok(failures) if failures.is_empty() => None,
+            result => Some(format!("{}: {}", c.id, result.map_or_else(|e| e.to_string(), |f| f.join("; ")))),
+        })
+        .collect();
+    let (passed, n) = (cases.len() - failed.len(), cases.len());
+    writeln!(table, "Scripted replay (harness self-check, not model quality): {passed}/{n} pass")?;
+    failed.iter().try_for_each(|f| writeln!(table, "- replay FAIL {f}"))?;
+    Ok((table, unstated + failed.len()))
 }
 
 fn live(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
-    let agent = Agent::from_env()?;
+    let agent = Agent::from_env()
+        .context("the live eval needs OPENAI_API_KEY; `airport eval --offline` checks the set without one")?;
     let mut table =
         format!("Model: {}\n\n| case | category | result | tools called | seconds | failures |\n", agent.model());
     table.push_str("|---|---|---|---|---|---|\n");
@@ -185,7 +247,7 @@ mod tests {
     #[test]
     fn every_case_resolves_against_the_snapshot() {
         let (ctx, cases) = (crate::data::test_ctx(), cases().unwrap());
-        assert_eq!(cases.len(), 16);
+        assert_eq!(cases.len(), 23);
         // The brief's four questions, one case each, each on its own tool.
         let brief: Vec<&str> = cases
             .iter()
@@ -226,6 +288,12 @@ mod tests {
         assert_eq!(invented, ["states a figure on a question with no data"]);
         assert_eq!(score(decline, &turn("I cannot pick a stock for you.", &[]), &[]), Vec::<String>::new());
         assert!(score(missing, &turn("No airport matches Atlantis.", &tools), &[]).is_empty());
+    }
+
+    #[test]
+    fn every_case_passes_the_scripted_replay() {
+        let (ctx, cases) = (crate::data::test_ctx(), cases().unwrap());
+        cases.iter().for_each(|case| assert_eq!(replay(ctx, case).unwrap(), Vec::<String>::new(), "{}", case.id));
     }
 
     #[test]
