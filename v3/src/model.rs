@@ -1,4 +1,5 @@
-//! Shared types: snapshot rows, the KPI table and the context every analytic reads.
+//! Shared types: snapshot rows, the KPI table and the context every analytic reads,
+//! plus the number formatting the text renderers share (thousands separators, percentages).
 //! Months are `year * 12 + (month - 1)` (see [`month_index`]); dates are days since 1970-01-01.
 
 use std::collections::HashMap;
@@ -31,6 +32,39 @@ pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let mp = (5 * doy + 2) / 153;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     (yoe + era * 400 + i64::from(m <= 2), m, doy - (153 * mp + 2) / 5 + 1)
+}
+
+/// `1234567` -> `1,234,567`.
+pub fn commas(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::from(if n < 0 { "-" } else { "" });
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Thousands-separated number with `digits` decimals, or `n/a`.
+pub fn num(value: Option<f64>, digits: usize) -> String {
+    let Some(v) = value else { return "n/a".into() };
+    let text = format!("{v:.digits$}");
+    let (int, frac) = text.split_once('.').unwrap_or((&text, ""));
+    let (sign, int) = int.strip_prefix('-').map_or(("", int), |i| ("-", i));
+    let int = commas(int.parse().unwrap_or(0));
+    if frac.is_empty() { format!("{sign}{int}") } else { format!("{sign}{int}.{frac}") }
+}
+
+/// Share as a percentage with `digits` decimals, or `n/a`.
+pub fn pct(value: Option<f64>, digits: usize) -> String {
+    value.map_or("n/a".into(), |v| format!("{:.digits$}%", v * 100.0))
+}
+
+/// `x` to `digits` decimals, correctly rounded on the exact binary value.
+pub fn round_to(x: f64, digits: usize) -> f64 {
+    format!("{x:.digits$}").parse().unwrap_or(x)
 }
 
 /// `dir`, else `$AIRPORT_DATA_DIR`, else `<repo>/data`.
@@ -151,27 +185,23 @@ pub struct Snapshot {
 }
 
 /// One sourced limit from `data/reference/binding_constraints.csv`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct BindingConstraint {
     pub airport: String,
     pub kind: String,
-    pub limits: String, // flights | passengers | gates | hours | routes
     pub detail: String,
-    pub effective: String,
-    pub source_title: String,
     pub source_url: String,
     pub checked: String,
 }
 
 /// One sourced gate count from `data/reference/terminal_gates.csv`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct GateCount {
     pub airport: String,
     pub gates: i64,
     pub basis: String, // contact | all_passenger | unspecified
     pub definition: String,
     pub effective: String,
-    pub source_title: String,
     pub source_url: String,
     pub checked: String,
     pub limitations: String,
@@ -240,5 +270,23 @@ impl Ctx {
         let refs = Reference::load(&dir.join("reference"))?;
         let kpis = KpiTable::build(&snap);
         Ok(Ctx { snap, refs, kpis })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rounding_and_formatting() {
+        assert_eq!(round_to(2.675, 2), 2.67); // the binary value is just below the tie
+        assert_eq!(round_to(0.5, 0), 0.0);
+        assert_eq!(num(Some(66705.04), 1), "66,705.0");
+        assert_eq!(
+            (num(Some(-1234.5), 0), num(Some(999.0), 0), num(None, 1)),
+            ("-1,234".into(), "999".into(), "n/a".into())
+        );
+        assert_eq!((commas(100_000), commas(-1_234_567)), ("100,000".to_string(), "-1,234,567".to_string()));
+        assert_eq!(pct(Some(0.817), 1), "81.7%");
     }
 }

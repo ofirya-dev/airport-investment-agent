@@ -3,11 +3,11 @@
 //! is the weighted sum scaled to 0..100. It measures demand opportunity, not profitability.
 use serde::Serialize;
 
-use crate::brief::{commas, num, round_to};
-use crate::congestion::{limit_lines, passengers_per_gate, unique_codes};
+use crate::congestion::unique_codes;
 use crate::feasibility::{self, LOW_PAX_PER_DEPARTURE};
 use crate::kpis::UNIVERSE_MIN_PASSENGERS;
-use crate::model::{Ctx, KpiTable, Kpis};
+use crate::model::{Ctx, KpiTable, Kpis, commas, num, round_to};
+use crate::reference::{GATES_CAVEAT, passengers_per_gate};
 use crate::revenue::compare_revenue;
 
 /// (component, KPI field, default weight)
@@ -22,8 +22,6 @@ pub const NEUTRAL_PERCENTILE: f64 = 0.5; // used, and flagged, when a KPI is una
 pub const SENSITIVITY_STEP: f64 = 0.10;
 pub const PROVISIONAL_COVERAGE: f64 = 0.8; // heuristic, not a confidence level
 pub const NEAR_TIE_POINTS: f64 = 3.0;
-const GATES_CAVEAT: &str = "Gate counts are supporting evidence only (throughput per gate, not utilisation; compare \
-     only within the same gate basis; no count = not checked) and change no score, rank or status.";
 
 type Weights = [f64; 5];
 type Percentiles = [Option<f64>; 5];
@@ -240,7 +238,7 @@ pub fn rank_airports(ctx: &Ctx, airports: &[String]) -> Ranking {
             revenue_per_enplanement: rev.and_then(|r| r.revenue_per_enplanement).map(|v| round_to(v, 2)),
             revenue_percentile: rev.and_then(|r| r.percentile),
             revenue_fiscal_year: rev.and_then(|r| r.fiscal_year),
-            binding_constraints: limit_lines(ctx, &code),
+            binding_constraints: ctx.refs.limit_lines(&code),
             gates: gate.map(|g| g.gates),
             gate_basis: gate.map(|g| g.basis.clone()),
             passengers_per_gate: gate.map(|g| passengers_per_gate(k.passengers_t12m, g.gates)),

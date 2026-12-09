@@ -90,7 +90,7 @@ fn columns<R: Read>(reader: &mut csv::Reader<R>, names: &[&str]) -> Result<Vec<u
     names.iter().map(|n| at(n).with_context(|| format!("CSV has no column {n}"))).collect()
 }
 /// Every record's `names` fields, in that order.
-fn records<R: Read>(mut reader: csv::Reader<R>, names: &[&str]) -> Result<Vec<Vec<String>>> {
+pub(super) fn records<R: Read>(mut reader: csv::Reader<R>, names: &[&str]) -> Result<Vec<Vec<String>>> {
     let at = columns(&mut reader, names)?;
     let pick = |r: csv::StringRecord| at.iter().map(|&i| r.get(i).unwrap_or("").to_owned()).collect();
     reader.records().map(|r| Ok(pick(r?))).collect()

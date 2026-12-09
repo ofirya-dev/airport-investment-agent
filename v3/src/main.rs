@@ -12,7 +12,7 @@ fn main() -> Result<()> {
         Some("chat") | None => airport_v3::agent::chat(&Ctx::load(None)?)?,
         Some(other) => {
             anyhow::bail!(
-                "unknown command `{other}`; use `brief`, `chat`, `serve [--port 8080]`, `eval [--out FILE]` or `refresh [--check] [--out DIR]`"
+                "unknown command `{other}`; use `brief`, `chat`, `serve [--port 8080]`, `eval [--offline] [--out FILE]` or `refresh [--check] [--out DIR]`"
             )
         }
     }

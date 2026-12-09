@@ -1,8 +1,10 @@
 //! `airport eval`: the agent against a fixed question set (`evals/cases.json`). No expected number
 //! is typed in the file: each check names a tool call whose reply gives the truth at a JSON pointer,
-//! so the set stays right when the snapshot is refreshed. `cargo test` checks the set offline; the
-//! live run needs an API key and costs model calls.
+//! so the set stays right when the snapshot is refreshed. `cargo test` and `eval --offline` check the
+//! set without a model; the live run needs an API key and costs model calls.
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
@@ -72,41 +74,97 @@ pub fn score(case: &Case, turn: &Turn, truths: &[f64]) -> Vec<String> {
     failures
 }
 
-/// The live run: every case in a fresh session; prints a table, optionally writes it as markdown
-/// (`--out FILE`), and fails below a 100% pass rate.
+const USAGE: &str = "usage: airport eval [--offline] [--out FILE]";
+
+/// `--offline`: every truth from the tools and whether the tool's own text states it (no model, no key).
+/// Otherwise the live run, every case in a fresh session. Prints a markdown table, optionally writes
+/// it (`--out FILE`), and fails on a missing or unstated truth, or below a 100% pass rate.
 pub fn run(args: &[String]) -> Result<()> {
-    let out = match args {
-        [] => None,
-        [flag, file] if flag == "--out" => Some(file),
-        _ => bail!("usage: airport eval [--out FILE]"),
-    };
-    let (ctx, agent, cases) = (Ctx::load(None)?, Agent::from_env()?, cases()?);
-    let mut table = format!("Model: {}\n\n| case | category | result | failures |\n|---|---|---|---|\n", agent.model());
-    let mut passed = 0;
-    for case in &cases {
-        let truths = truths(&ctx, case)?;
-        let mut session = Session::default();
-        let mut last = None;
-        for question in &case.turns {
-            last = Some(session.turn(&agent, &ctx, question));
+    let (mut offline, mut out, mut rest) = (false, None, args.iter());
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--offline" => offline = true,
+            "--out" => out = Some(rest.next().context(USAGE)?),
+            _ => bail!(USAGE),
         }
-        let failures = match last.context("a case has no turns")? {
-            Ok(turn) => score(case, &turn, &truths),
-            Err(error) => vec![format!("turn failed: {error}")],
-        };
-        passed += usize::from(failures.is_empty());
-        let result = if failures.is_empty() { "pass" } else { "FAIL" };
-        writeln!(table, "| {} | {} | {result} | {} |", case.id, case.category, failures.join("; "))?;
     }
-    writeln!(table, "\nPassed {passed} of {} ({:.0}%)", cases.len(), 100.0 * passed as f64 / cases.len() as f64)?;
+    let (ctx, cases) = (Ctx::load(None)?, cases()?);
+    let (table, failed) = if offline { truth_table(&ctx, &cases)? } else { live(&ctx, &cases)? };
     print!("{table}");
     if let Some(file) = out {
         std::fs::write(file, &table).with_context(|| format!("cannot write {file}"))?;
     }
-    if passed < cases.len() {
-        bail!("{} of {} cases failed", cases.len() - passed, cases.len());
+    if failed > 0 {
+        bail!("{failed} {} failed", if offline { "checks" } else { "cases" });
     }
     Ok(())
+}
+
+/// One row per check: the truth, and whether the tool's rendered `text` (shown to the model) states it.
+/// `airport_kpis` replies carry no text, so their rows say so instead.
+fn truth_table(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
+    let mut table = String::from(
+        "| case | category | tool | pointer | truth | stated in tool text |
+|---|---|---|---|---|---|
+",
+    );
+    let (mut tally, mut unstated) = (BTreeMap::<&str, (usize, usize)>::new(), 0);
+    for case in cases {
+        let counts = tally.entry(&case.category).or_default();
+        counts.0 += 1;
+        for (check, truth) in case.checks.iter().zip(truths(ctx, case)?) {
+            counts.1 += 1;
+            let reply: Value = serde_json::from_str(&tools::call(ctx, &check.tool, &check.args))?;
+            let stated = reply["text"]
+                .as_str()
+                .map_or("no text field", |text| if grounding::states(text, truth) { "yes" } else { "no" });
+            unstated += usize::from(stated == "no");
+            writeln!(
+                table,
+                "| {} | {} | {} | {} | {truth} | {stated} |",
+                case.id, case.category, check.tool, check.pointer
+            )?;
+        }
+    }
+    writeln!(table)?;
+    tally.iter().try_for_each(|(category, (n, m))| writeln!(table, "{category}: {n} cases, {m} checks"))?;
+    let checks: usize = tally.values().map(|c| c.1).sum();
+    writeln!(table, "total: {} cases, {checks} checks, {unstated} not stated in the tool text", cases.len())?;
+    Ok((table, unstated))
+}
+
+fn live(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
+    let agent = Agent::from_env()?;
+    let mut table = format!(
+        "Model: {}
+
+| case | category | result | tools called | seconds | failures |
+|---|---|---|---|---|---|
+",
+        agent.model()
+    );
+    let mut tally = BTreeMap::<&str, (usize, usize)>::new();
+    for case in cases {
+        let (truths, started, mut session) = (truths(ctx, case)?, Instant::now(), Session::default());
+        let mut last = None;
+        for question in &case.turns {
+            last = Some(session.turn(&agent, ctx, question));
+        }
+        let (failures, called) = match last.context("a case has no turns")? {
+            Ok(turn) => (score(case, &turn, &truths), turn.tools_called.len()),
+            Err(error) => (vec![format!("turn failed: {error}")], 0),
+        };
+        let counts = tally.entry(&case.category).or_default();
+        *counts = (counts.0 + usize::from(failures.is_empty()), counts.1 + 1);
+        let (result, seconds) = (if failures.is_empty() { "pass" } else { "FAIL" }, started.elapsed().as_secs_f64());
+        let (id, category, failures) = (&case.id, &case.category, failures.join("; "));
+        writeln!(table, "| {id} | {category} | {result} | {called} | {seconds:.1} | {failures} |")?;
+    }
+    writeln!(table)?;
+    tally.iter().try_for_each(|(category, (passed, n))| writeln!(table, "{category}: {passed}/{n}"))?;
+    let passed: usize = tally.values().map(|c| c.0).sum();
+    writeln!(table, "Passed {passed} of {} ({:.0}%)", cases.len(), 100.0 * passed as f64 / cases.len() as f64)?;
+    Ok((table, cases.len() - passed))
 }
 
 #[cfg(test)]
@@ -121,7 +179,14 @@ mod tests {
     #[test]
     fn every_case_resolves_against_the_snapshot() {
         let (ctx, cases) = (crate::data::test_ctx(), cases().unwrap());
-        assert!((14..=16).contains(&cases.len()));
+        assert_eq!(cases.len(), 16);
+        // The brief's four questions, one case each, each on its own tool.
+        let brief: Vec<&str> = cases
+            .iter()
+            .filter(|c| c.category == "assignment")
+            .flat_map(|c| c.tools.iter().map(String::as_str))
+            .collect();
+        assert_eq!(brief, ["rank_airports", "compare_congestion", "long_haul_share", "unmet_demand"]);
         let schemas = tools::schemas();
         let known = |name: &str| schemas.as_array().unwrap().iter().any(|t| t["name"] == name);
         for case in &cases {

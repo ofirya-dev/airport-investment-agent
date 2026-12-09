@@ -1,9 +1,19 @@
-//! Sourced reference tables: binding constraints and terminal gate counts.
+//! Sourced reference tables: binding constraints and terminal gate counts, and the evidence
+//! lines every answer prints from them.
 use std::path::Path;
 
 use anyhow::{Context, Result};
 
-use crate::model::{BindingConstraint, GateCount, Reference};
+use crate::model::{BindingConstraint, GateCount, Reference, commas, round_to};
+
+/// The one caveat every answer that shows gate counts carries.
+pub const GATES_CAVEAT: &str = "Gate counts are supporting evidence only: throughput per gate, not utilisation; compare only \
+     within the same gate basis; no count = not checked. They change no score, rank or status.";
+
+/// T12M passengers per sourced gate (throughput, not utilisation).
+pub fn passengers_per_gate(passengers_t12m: i64, gates: i64) -> f64 {
+    round_to(passengers_t12m as f64 / gates as f64, 0)
+}
 
 /// Rows of a headed CSV as closures from column name to trimmed cell.
 fn rows<T>(path: &Path, make: impl Fn(&dyn Fn(&str) -> Result<String>) -> Result<T>) -> Result<Vec<T>> {
@@ -27,10 +37,7 @@ impl Reference {
             Ok(BindingConstraint {
                 airport: f("airport")?.to_uppercase(),
                 kind: f("kind")?,
-                limits: f("limits")?,
                 detail: f("detail")?,
-                effective: f("effective")?,
-                source_title: f("source_title")?,
                 source_url: f("source_url")?,
                 checked: f("checked")?,
             })
@@ -42,7 +49,6 @@ impl Reference {
                 basis: f("basis")?,
                 definition: f("definition")?,
                 effective: f("effective")?,
-                source_title: f("source_title")?,
                 source_url: f("source_url")?,
                 checked: f("checked")?,
                 limitations: f("limitations")?,
@@ -60,6 +66,30 @@ impl Reference {
         let code = airport.trim().to_uppercase();
         self.gates.iter().find(|g| g.airport == code)
     }
+
+    /// One line per sourced limit: kind, the fact, and where it is from.
+    pub fn limit_lines(&self, airport: &str) -> Vec<String> {
+        let line = |c: &&BindingConstraint| {
+            format!("{}: {} (source: {}, checked {})", c.kind.replace('_', " "), c.detail, c.source_url, c.checked)
+        };
+        self.constraints_for(airport).iter().map(line).collect()
+    }
+
+    /// One evidence line for the sourced gate count, None when not checked.
+    pub fn gate_line(&self, airport: &str, passengers_t12m: i64) -> Option<String> {
+        let g = self.gates_for(airport)?;
+        Some(format!(
+            "{} gates ({} basis: {}) {}; {} T12M passengers per gate. Limitations: {} (source: {}, checked {})",
+            g.gates,
+            g.basis,
+            g.definition,
+            g.effective,
+            commas(passengers_per_gate(passengers_t12m, g.gates) as i64),
+            g.limitations,
+            g.source_url,
+            g.checked
+        ))
+    }
 }
 
 #[cfg(test)]
@@ -68,7 +98,7 @@ mod tests {
     fn loads_constraints_and_gates() {
         let refs = &crate::data::test_ctx().refs;
         let jfk = refs.constraints_for("jfk");
-        assert!(jfk.len() >= 2 && jfk.iter().any(|c| c.kind == "slot_controlled" && c.limits == "flights"));
+        assert!(jfk.len() >= 2 && jfk.iter().any(|c| c.kind == "slot_controlled"));
         assert!(refs.constraints_for("ZZZ").is_empty());
         let bos = refs.gates_for("bos").unwrap();
         assert_eq!((bos.gates, bos.basis.as_str()), (105, "contact"));

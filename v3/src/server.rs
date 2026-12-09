@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
+use reqwest::blocking::multipart::{Form, Part};
 use serde_json::{Value, json};
 use tiny_http::{Header, Response, Server};
 
@@ -61,22 +62,6 @@ fn audio_extension(content_type: &str) -> Option<(String, &'static str)> {
         _ => return None,
     };
     Some((base, ext))
-}
-
-/// multipart/form-data body with the fields the transcription endpoint takes: model, response_format, file.
-fn multipart_body(boundary: &str, filename: &str, mime: &str, audio: &[u8]) -> Vec<u8> {
-    let field = |name: &str, value: &str| {
-        format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
-    };
-    let mut body = (field("model", TRANSCRIBE_MODEL) + &field("response_format", "json")).into_bytes();
-    let file = format!(
-        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\n\
-         Content-Type: {mime}\r\n\r\n"
-    );
-    body.extend_from_slice(file.as_bytes());
-    body.extend_from_slice(audio);
-    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
-    body
 }
 
 fn nanos() -> u128 {
@@ -149,14 +134,11 @@ impl<'a> State<'a> {
             return error(413, "the recording must be between 1 byte and 10 MB");
         }
         let Some(agent) = &self.agent else { return error(503, NO_KEY) };
-        let boundary = format!("airport-{:x}", nanos());
-        let body = multipart_body(&boundary, &format!("speech.{ext}"), &mime, audio);
-        let request = agent
-            .http
-            .post(TRANSCRIBE_URL)
-            .bearer_auth(&agent.key)
-            .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
-            .body(body);
+        let Ok(file) = Part::bytes(audio.to_vec()).file_name(format!("speech.{ext}")).mime_str(&mime) else {
+            return error(415, "Unsupported audio format; send WebM, Ogg, MP4, MP3 or WAV.");
+        };
+        let form = Form::new().text("model", TRANSCRIBE_MODEL).text("response_format", "json").part("file", file);
+        let request = agent.http.post(TRANSCRIBE_URL).bearer_auth(&agent.key).multipart(form);
         match request.send() {
             Err(_) => error(502, "Speech-to-text is unavailable; please type instead."),
             Ok(r) if !r.status().is_success() => {
@@ -298,15 +280,5 @@ mod tests {
         assert_eq!(ext("Audio/MP4; codecs=mp4a.40.2"), Some(("audio/mp4".to_string(), "mp4")));
         assert_eq!(ext("audio/x-m4a").unwrap().1, "m4a");
         assert_eq!((ext("application/json"), ext("")), (None, None));
-    }
-
-    #[test]
-    fn multipart_body_carries_the_model_and_the_audio_bytes() {
-        let body = multipart_body("B", "speech.webm", "audio/webm", &[0, 159, 255]);
-        let head = "--B\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\ngpt-transcribe\r\n\
-                    --B\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\njson\r\n\
-                    --B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.webm\"\r\n\
-                    Content-Type: audio/webm\r\n\r\n";
-        assert_eq!(body, [head.as_bytes(), &[0, 159, 255], b"\r\n--B--\r\n"].concat());
     }
 }

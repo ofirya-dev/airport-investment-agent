@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 fn ctx() -> &'static Ctx {
     static CTX: OnceLock<Ctx> = OnceLock::new();
-    CTX.get_or_init(|| Ctx::load(None).expect("snapshot loads"))
+    CTX.get_or_init(|| Ctx::load(Some(concat!(env!("CARGO_MANIFEST_DIR"), "/../data").into())).expect("snapshot loads"))
 }
 
 fn golden() -> &'static Value {

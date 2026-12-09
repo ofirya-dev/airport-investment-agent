@@ -103,14 +103,11 @@ fn airports(ctx: &Ctx, value: &Value) -> Res<Vec<String>> {
     }
     items.iter().map(|v| airport(ctx, v)).collect()
 }
-/// Optional number in `lo..=hi`; missing or null = None.
-fn number(args: &Value, key: &str, lo: f64, hi: f64) -> Res<Option<f64>> {
+/// Optional number in `lo..=hi`; missing or null = None. `range` words the bounds for the model.
+fn number(args: &Value, key: &str, lo: f64, hi: f64, range: &str) -> Res<Option<f64>> {
     match &args[key] {
         Value::Null => Ok(None),
-        v => match v.as_f64().filter(|n| *n >= lo && *n <= hi) {
-            Some(n) => Ok(Some(n)),
-            None => Err(format!("{key} must be a number between {lo} and {hi}")),
-        },
+        v => v.as_f64().filter(|n| *n >= lo && *n <= hi).map(Some).ok_or(format!("{key} must be {range}")),
     }
 }
 fn reply<T: Serialize>(result: Res<T>, text: impl FnOnce(&T) -> String) -> Res<Value> {
@@ -147,7 +144,7 @@ fn run(ctx: &Ctx, name: &str, args: &Value) -> Res<Value> {
             reply(Ok(congestion::compare_congestion(ctx, &codes)), congestion::render)
         }
         "long_haul_share" => {
-            let (code, miles) = (one()?, number(args, "threshold_mi", 1.0, 20_000.0)?);
+            let (code, miles) = (one()?, number(args, "threshold_mi", 1.0, 20_000.0, "between 1 and 20000")?);
             let share = long_haul::long_haul_share(
                 ctx,
                 &code,
@@ -156,13 +153,13 @@ fn run(ctx: &Ctx, name: &str, args: &Value) -> Res<Value> {
             reply(share.ok_or_else(|| no_data(&code)), long_haul::render)
         }
         "unmet_demand" => {
-            let (code, target) = (one()?, number(args, "target_load_factor", 0.5, 1.0)?);
+            let (code, target) = (one()?, number(args, "target_load_factor", 0.5, 1.0, "between 0.5 and 1.0")?);
             let unmet = unmet::unmet_demand(ctx, &code, target.unwrap_or(unmet::DEFAULT_TARGET_LOAD_FACTOR));
             reply(unmet.ok_or_else(|| no_data(&code)), unmet::render)
         }
         "payback_screen" => {
             let code = one()?;
-            let positive = |key| number(args, key, f64::MIN_POSITIVE, 1e15);
+            let positive = |key| number(args, key, f64::MIN_POSITIVE, 1e15, "a positive number");
             let (capex, added, years) =
                 (positive("capex_usd")?, positive("added_annual_enplanements")?, positive("target_payback_years")?);
             let screen = payback::payback_screen(ctx, &code, capex, added, years);
@@ -244,6 +241,11 @@ mod tests {
         assert!(error("rank_airports", json!({"airports": ["ZZZ"], "region": null})).contains("ZZZ"));
         assert!(error("rank_airports", json!({"airports": null, "region": "atlantis"})).contains("unknown region"));
         assert!(error("resolve_airport", json!({"query": "  "})).contains("query must be"));
+        let args =
+            json!({"airport": "PWM", "capex_usd": 0, "added_annual_enplanements": 1, "target_payback_years": null});
+        let reply: Value = serde_json::from_str(&call(crate::data::test_ctx(), "payback_screen", &args)).unwrap();
+        let message = reply["error"].as_str().unwrap();
+        assert!(message == "capex_usd must be a positive number" && message.len() < 80, "{message}");
     }
 
     #[test]

@@ -246,18 +246,10 @@ fn fetch_rows(client: &Client, resource: &str, fields: &[&str], filter: &str, or
             ("$offset", (page * PAGE).to_string()),
         ];
         let body = get(client, resource, &query)?;
-        let mut reader = csv::Reader::from_reader(body.as_bytes());
-        let header = reader.headers()?.clone();
-        let at = fields
-            .iter()
-            .map(|f| header.iter().position(|h| h == *f).with_context(|| format!("{resource}: no field {f}")))
-            .collect::<Result<Vec<_>>>()?;
-        let before = rows.len();
-        for record in reader.records() {
-            let record = record?;
-            rows.push(at.iter().map(|&i| record.get(i).unwrap_or("").to_owned()).collect());
-        }
-        if rows.len() - before < PAGE {
+        let page = files::records(csv::Reader::from_reader(body.as_bytes()), fields).context(resource.to_owned())?;
+        let full = page.len() == PAGE;
+        rows.extend(page);
+        if !full {
             return Ok(rows);
         }
     }

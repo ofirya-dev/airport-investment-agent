@@ -8,8 +8,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::brief::{commas, num, pct};
-use crate::model::{Ctx, Kpis};
+use crate::model::{Ctx, Kpis, OntimeRoute, commas, num, pct};
 
 pub const DEFAULT_THRESHOLD_MI: i64 = 3000;
 pub const ALTERNATIVE_THRESHOLD_MI: i64 = 2485;
@@ -76,9 +75,11 @@ pub struct LongHaulShare {
 
 /// (service class, domestic, distance, departures)
 type Cell<'a> = (&'a str, bool, f64, i64);
+/// Route-level cells, or why there are none.
+type Cells<'a> = Result<Vec<Cell<'a>>, String>;
 
 /// Route-level departures for the airport over the T-100 window, or why there are none.
-fn segment_cells<'a>(ctx: &'a Ctx, k: &Kpis) -> Result<Vec<Cell<'a>>, String> {
+fn segment_cells<'a>(ctx: &'a Ctx, k: &Kpis) -> Cells<'a> {
     let end = ctx.kpis.t100_month;
     let window = |m: i32| m > end - 12 && m <= end;
     let segments = &ctx.snap.segments;
@@ -138,16 +139,10 @@ fn populations(cells: &[Cell], threshold_mi: i64, airport_level: [Option<i64>; 5
         .collect()
 }
 
-pub fn long_haul_share(ctx: &Ctx, airport: &str, threshold_mi: i64) -> Option<LongHaulShare> {
-    let k = ctx.kpis.get(airport)?;
-    let ontime: Vec<_> =
-        ctx.snap.ontime.iter().filter(|r| r.origin == k.airport && r.month > ctx.kpis.ontime_month - 12).collect();
-    let domestic_flights: i64 = ontime.iter().map(|r| r.flights).sum();
-    let dom_long = |t: i64| ontime.iter().filter(|r| r.distance_mi >= t as f64).map(|r| r.flights).sum::<i64>();
-    let dom_share = |t: i64| (domestic_flights != 0).then(|| dom_long(t) as f64 / domestic_flights as f64);
-
+/// The five longest domestic routes (On-Time), by mean distance per destination.
+fn top_routes(ontime: &[&OntimeRoute]) -> Vec<Route> {
     let mut by_dest: BTreeMap<&str, (f64, f64, i64)> = BTreeMap::new();
-    for r in &ontime {
+    for r in ontime {
         let e = by_dest.entry(r.dest.as_str()).or_default();
         *e = (e.0 + r.distance_mi, e.1 + 1.0, e.2 + r.flights);
     }
@@ -157,52 +152,11 @@ pub fn long_haul_share(ctx: &Ctx, airport: &str, threshold_mi: i64) -> Option<Lo
         .collect();
     routes.sort_by(|a, b| b.distance_mi.total_cmp(&a.distance_mi));
     routes.truncate(5);
+    routes
+}
 
-    let t100 = ctx.snap.t100.iter().filter(|r| r.airport == k.airport && r.month > ctx.kpis.t100_month - 12);
-    let (mut intl_deps, mut weighted, mut with_dist) = (0i64, 0.0, 0i64);
-    for r in t100 {
-        intl_deps += r.intl_departures;
-        if let Some(d) = r.intl_avg_distance_mi.filter(|d| *d > 0.0) {
-            weighted += d * r.intl_departures as f64;
-            with_dist += r.intl_departures;
-        }
-    }
-    let intl_dist = (with_dist != 0).then(|| weighted / with_dist as f64);
-    // Estimate over all-carrier departures: the domestic long-haul share applied to domestic
-    // departures, plus international departures only when their average distance qualifies.
-    let domestic_deps = k.departures_t12m - intl_deps;
-    let combined = |t: i64| {
-        let intl_long = if intl_dist.is_some_and(|d| d >= t as f64) { intl_deps } else { 0 };
-        dom_share(t)
-            .filter(|_| k.departures_t12m != 0)
-            .map(|s| (s * domestic_deps as f64 + intl_long as f64) / k.departures_t12m as f64)
-    };
-
-    let cells = segment_cells(ctx, k);
-    // Reconciliation: the airport-level table splits only domestic and international.
-    let level = [Some(k.departures_t12m), None, None, Some(domestic_deps), Some(intl_deps)];
-    let pops = |t: i64| cells.as_ref().map(|c| populations(c, t, level)).unwrap_or_default();
-    let method = if cells.is_ok() { DIRECT } else { FALLBACK };
-    let at = |t: i64| {
-        let p = pops(t);
-        ThresholdShare {
-            threshold_mi: t,
-            passenger_flights_share: dom_share(t),
-            all_departures_share: if cells.is_ok() { p[0].share } else { combined(t) },
-            method: method.into(),
-            passenger_service_share: p.get(1).and_then(|p| p.share),
-        }
-    };
-    let mut by_definition = vec![at(threshold_mi)];
-    for other in [DEFAULT_THRESHOLD_MI, ALTERNATIVE_THRESHOLD_MI] {
-        if other != threshold_mi {
-            by_definition.push(at(other));
-        }
-    }
-    by_definition.sort_by_key(|t| -t.threshold_mi);
-    let populations = pops(threshold_mi);
-    let head = at(threshold_mi);
-
+/// (assumptions, caveats) for the direct count, or for the estimate when there is none.
+fn notes(threshold_mi: i64, cells: &Cells, pops: &[Population]) -> (Vec<String>, Vec<String>) {
     let mut assumptions =
         vec![format!("Long-haul means a stage length of at least {} statute miles.", commas(threshold_mi))];
     let mut caveats = vec![
@@ -212,9 +166,9 @@ pub fn long_haul_share(ctx: &Ctx, airport: &str, threshold_mi: i64) -> Option<Lo
     ];
     let cargo = "T-100 departures include all-cargo flights; a low passengers-per-departure figure \
                  means many departures are freighters.";
-    match &cells {
+    match cells {
         Ok(_) => {
-            let diffs: Vec<String> = populations
+            let diffs: Vec<String> = pops
                 .iter()
                 .filter_map(|p| {
                     let d = p.departures - p.airport_level_departures?;
@@ -252,6 +206,62 @@ pub fn long_haul_share(ctx: &Ctx, airport: &str, threshold_mi: i64) -> Option<Lo
             ]);
         }
     }
+    (assumptions, caveats)
+}
+
+pub fn long_haul_share(ctx: &Ctx, airport: &str, threshold_mi: i64) -> Option<LongHaulShare> {
+    let k = ctx.kpis.get(airport)?;
+    let ontime: Vec<_> =
+        ctx.snap.ontime.iter().filter(|r| r.origin == k.airport && r.month > ctx.kpis.ontime_month - 12).collect();
+    let domestic_flights: i64 = ontime.iter().map(|r| r.flights).sum();
+    let dom_long = |t: i64| ontime.iter().filter(|r| r.distance_mi >= t as f64).map(|r| r.flights).sum::<i64>();
+    let dom_share = |t: i64| (domestic_flights != 0).then(|| dom_long(t) as f64 / domestic_flights as f64);
+
+    let t100 = ctx.snap.t100.iter().filter(|r| r.airport == k.airport && r.month > ctx.kpis.t100_month - 12);
+    let (mut intl_deps, mut weighted, mut with_dist) = (0i64, 0.0, 0i64);
+    for r in t100 {
+        intl_deps += r.intl_departures;
+        if let Some(d) = r.intl_avg_distance_mi.filter(|d| *d > 0.0) {
+            weighted += d * r.intl_departures as f64;
+            with_dist += r.intl_departures;
+        }
+    }
+    let intl_dist = (with_dist != 0).then(|| weighted / with_dist as f64);
+    // Estimate over all-carrier departures: the domestic long-haul share applied to domestic
+    // departures, plus international departures only when their average distance qualifies.
+    let domestic_deps = k.departures_t12m - intl_deps;
+    let combined = |t: i64| {
+        let intl_long = if intl_dist.is_some_and(|d| d >= t as f64) { intl_deps } else { 0 };
+        dom_share(t)
+            .filter(|_| k.departures_t12m != 0)
+            .map(|s| (s * domestic_deps as f64 + intl_long as f64) / k.departures_t12m as f64)
+    };
+
+    let cells = segment_cells(ctx, k);
+    // Reconciliation: the airport-level table splits only domestic and international.
+    let level = [Some(k.departures_t12m), None, None, Some(domestic_deps), Some(intl_deps)];
+    let pops = |t: i64| cells.as_ref().map(|c| populations(c, t, level)).unwrap_or_default();
+    let method = if cells.is_ok() { DIRECT } else { FALLBACK };
+    let at = |t: i64| {
+        let p = pops(t);
+        ThresholdShare {
+            threshold_mi: t,
+            passenger_flights_share: dom_share(t),
+            all_departures_share: if cells.is_ok() { p[0].share } else { combined(t) },
+            method: method.into(),
+            passenger_service_share: p.get(1).and_then(|p| p.share),
+        }
+    };
+    let head = at(threshold_mi);
+    let mut by_definition = vec![head.clone()];
+    for other in [DEFAULT_THRESHOLD_MI, ALTERNATIVE_THRESHOLD_MI] {
+        if other != threshold_mi {
+            by_definition.push(at(other));
+        }
+    }
+    by_definition.sort_by_key(|t| -t.threshold_mi);
+    let populations = pops(threshold_mi);
+    let (assumptions, caveats) = notes(threshold_mi, &cells, &populations);
     let source = ctx.snap.sources.iter().find(|s| s.table == SEGMENTS).filter(|_| cells.is_ok());
     Some(LongHaulShare {
         airport: k.airport.clone(),
@@ -259,7 +269,7 @@ pub fn long_haul_share(ctx: &Ctx, airport: &str, threshold_mi: i64) -> Option<Lo
         domestic_flights,
         domestic_long_haul_flights: dom_long(threshold_mi),
         domestic_long_haul_share: head.passenger_flights_share,
-        top_long_routes: routes,
+        top_long_routes: top_routes(&ontime),
         all_carrier_departures: k.departures_t12m,
         international_departures: intl_deps,
         international_avg_distance_mi: intl_dist,
@@ -289,13 +299,15 @@ pub fn render(l: &LongHaulShare) -> String {
     let p1 = |v| pct(v, 1);
     // A passenger terminal serves passenger flights, so those shares lead; the all-departures
     // share, which all-cargo flights can dominate, follows with its label.
-    let service = l.passenger_service_share.map(|s| format!("{} of passenger-service departures and ", p1(Some(s))));
+    let service = |share: Option<f64>, then: &str| {
+        share.map(|s| format!("{} of passenger-service departures{then}", p1(Some(s)))).unwrap_or_default()
+    };
     let mut lines = vec![
         format!("Long-haul departures from {} (>= {} mi; {})", l.airport, commas(l.threshold_mi), l.period),
         format!(
             "  Passenger flights: {}{} of domestic passenger flights are long-haul; \
              all departures incl. all-cargo flights: {}",
-            service.unwrap_or_default(),
+            service(l.passenger_service_share, " and "),
             p1(l.domestic_long_haul_share),
             p1(l.all_departures_share)
         ),
@@ -329,15 +341,12 @@ pub fn render(l: &LongHaulShare) -> String {
     }));
     lines.push("  The answer depends on the definition:".into());
     lines.extend(l.by_definition.iter().map(|t| {
-        let service = t
-            .passenger_service_share
-            .map(|s| format!("{} of passenger-service departures, ", p1(Some(s))))
-            .unwrap_or_default();
         format!(
-            "    >= {} mi{}: {} of domestic passenger flights, {service}{} of all departures incl. cargo",
+            "    >= {} mi{}: {} of domestic passenger flights, {}{} of all departures incl. cargo",
             commas(t.threshold_mi),
             km_label(t.threshold_mi),
             p1(t.passenger_flights_share),
+            service(t.passenger_service_share, ", "),
             p1(t.all_departures_share)
         )
     }));

@@ -3,8 +3,8 @@
 //! unweighted mean (0..100, higher = more congested).
 use serde::Serialize;
 
-use crate::brief::{commas, num, round_to};
-use crate::model::{Ctx, KpiTable};
+use crate::model::{Ctx, KpiTable, num, round_to};
+use crate::reference::GATES_CAVEAT;
 
 pub const INDICATORS: [&str; 5] =
     ["taxi_out_min", "dep_delay_min", "delayed_15_share", "departures_per_runway", "load_factor"];
@@ -14,8 +14,7 @@ const CAVEATS: [&str; 4] = [
     "Runway count is not runway capacity.",
     "Local limits (curfews, caps, slots) are not in the index; only sourced ones are listed, and an unlisted \
      airport is not checked, never unconstrained.",
-    "Gate counts are supporting evidence only: throughput per gate, not utilisation; compare only within the \
-     same gate basis.",
+    GATES_CAVEAT,
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -49,35 +48,6 @@ pub(crate) fn unique_codes(airports: &[String]) -> Vec<String> {
     out
 }
 
-/// One line per sourced limit: kind, the fact, and where it is from.
-pub(crate) fn limit_lines(ctx: &Ctx, airport: &str) -> Vec<String> {
-    let line = |c: &&crate::model::BindingConstraint| {
-        format!("{}: {} (source: {}, checked {})", c.kind.replace('_', " "), c.detail, c.source_url, c.checked)
-    };
-    ctx.refs.constraints_for(airport).iter().map(line).collect()
-}
-
-/// T12M passengers per sourced gate (throughput, not utilisation).
-pub(crate) fn passengers_per_gate(passengers_t12m: i64, gates: i64) -> f64 {
-    round_to(passengers_t12m as f64 / gates as f64, 0)
-}
-
-/// One evidence line for the sourced gate count, None when not checked.
-pub(crate) fn gate_line(ctx: &Ctx, airport: &str, passengers_t12m: i64) -> Option<String> {
-    let g = ctx.refs.gates_for(airport)?;
-    Some(format!(
-        "{} gates ({} basis: {}) {}; {} T12M passengers per gate. Limitations: {} (source: {}, checked {})",
-        g.gates,
-        g.basis,
-        g.definition,
-        g.effective,
-        commas(passengers_per_gate(passengers_t12m, g.gates) as i64),
-        g.limitations,
-        g.source_url,
-        g.checked
-    ))
-}
-
 pub fn compare_congestion(ctx: &Ctx, airports: &[String]) -> CongestionComparison {
     let (mut results, mut unknown) = (Vec::new(), Vec::new());
     for code in unique_codes(airports) {
@@ -93,8 +63,8 @@ pub fn compare_congestion(ctx: &Ctx, airports: &[String]) -> CongestionCompariso
             name: k.name.clone(),
             index: (!known.is_empty()).then(|| round_to(100.0 * known.iter().sum::<f64>() / known.len() as f64, 1)),
             indicators: raw.iter().zip(pct).map(|((m, v), p)| (m.to_string(), *v, p.map(|p| round_to(p, 4)))).collect(),
-            binding_constraints: limit_lines(ctx, &k.airport),
-            gate_evidence: gate_line(ctx, &k.airport, k.passengers_t12m),
+            binding_constraints: ctx.refs.limit_lines(&k.airport),
+            gate_evidence: ctx.refs.gate_line(&k.airport, k.passengers_t12m),
         });
     }
     results.sort_by(|a, b| b.index.unwrap_or(0.0).total_cmp(&a.index.unwrap_or(0.0)));

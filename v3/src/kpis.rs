@@ -177,17 +177,22 @@ impl KpiTable {
     }
 
     pub fn t12m_label(&self) -> String {
-        format!("{} to {}", month_label(self.t100_month - 11), month_label(self.t100_month))
+        window(self.t100_month)
     }
 
     pub fn ontime_label(&self) -> String {
-        format!("{} to {}", month_label(self.ontime_month - 11), month_label(self.ontime_month))
+        window(self.ontime_month)
     }
 
     /// The two trailing windows every analytic reports on.
     pub fn period(&self) -> String {
         format!("T-100 {}; On-Time {}", self.t12m_label(), self.ontime_label())
     }
+}
+
+/// `YYYY-MM to YYYY-MM`: the twelve months ending at `end`.
+fn window(end: i32) -> String {
+    format!("{} to {}", month_label(end - 11), month_label(end))
 }
 
 /// `(below + 0.5 * equal) / n`; None without peers.

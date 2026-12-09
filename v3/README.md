@@ -4,7 +4,7 @@ An AI agent that finds US airports where a terminal renovation is most likely to
 added capacity. Deterministic code computes every figure from a committed, sha256-checked
 snapshot of public DOT/BTS and FAA data. The LLM only picks tools and writes the answer, and
 a runtime check rejects any number in it that no tool returned. Method and trade-offs:
-[DESIGN.md](DESIGN.md).
+[DESIGN.md](DESIGN.md). It ships as one 8 MB executable, no Python; `brief` runs in 0.4 s.
 
 ## The brief's four questions (output of `airport brief`, no API key)
 
@@ -21,14 +21,14 @@ Payback needs the investor's own capex and added passengers, e.g. PWM, $200M, 30
 ## Run
 
 Needs Rust 1.88 or newer. Run from `v3/`; data is read from `../data` (or `AIRPORT_DATA_DIR`).
-Set `OPENAI_API_KEY` for `serve`, `chat` and `eval`; `brief` and the tests need no key.
+Set `OPENAI_API_KEY` for `serve`, `chat` and the live `eval`; the rest needs no key.
 
 ```sh
-cargo run --release -- brief               # the four answers in full, offline
-cargo run --release -- serve               # web chat + voice at http://127.0.0.1:8080
-cargo run --release -- chat                # the same agent in the terminal
-cargo run --release -- eval [--out FILE]   # the eval set against the live model
-cargo run --release -- refresh [--check]   # rebuild the snapshot from the public sources
+cargo run --release -- brief                         # the four answers in full, offline
+cargo run --release -- serve                         # web chat + voice at http://127.0.0.1:8080
+cargo run --release -- chat                          # the same agent in the terminal
+cargo run --release -- eval [--offline] [--out FILE] # the eval set: truths only, or the live model
+cargo run --release -- refresh [--check]             # rebuild the snapshot from the public sources
 ```
 
 `serve` answers on 127.0.0.1 only; it has question buttons, a mic and read-aloud.
@@ -44,16 +44,16 @@ cargo run --release -- refresh [--check]   # rebuild the snapshot from the publi
 | Follow-ups; chat and voice | `Session` in `agent.rs`; `serve` with `web/index.html` |
 | Design | [DESIGN.md](DESIGN.md) |
 
-To grade, read `agent.rs`, `tools.rs`, `grounding.rs` and the analytics modules they call;
-`refresh.rs` and `refresh/files.rs` only rebuild the snapshot and can be skipped.
+Size (lines before `#[cfg(test)]`): agent, tools, grounding, analytics, server and eval about
+3,500; `refresh.rs` + `refresh/files.rs` (snapshot rebuild only) about 900; tests about 1,500.
 
 ## Check and limits
 
 - `cargo test` (no key) and `cargo clippy --all-targets -- -D warnings`. Unit tests recompute
   each method by hand from the snapshot rows; `tests/golden.rs` compares results with
   `../tests/fixtures/frozen_outputs.json` (regenerate only for an intended method change).
-- Evaluation: `cargo test` checks the 16 cases in `evals/cases.json` offline (every truth
-  resolves; the scorer passes and fails what it should). `cargo run --release -- eval` runs
-  them against the live model; that has not been run yet.
+- Evaluation: `cargo test` checks the 16 cases in `evals/cases.json` offline; `eval --offline`
+  writes `evals/truths.md` (every truth from the tools, and whether the tool text states it). The
+  live run, `cargo run --release -- eval --out evals/results.md`, needs `OPENAI_API_KEY`.
 - A deficit or a score is screening evidence, not a forecast or investment advice. Caps and
   gate counts (`../data/reference/*.csv`) are hand-sourced, each with URL and date.

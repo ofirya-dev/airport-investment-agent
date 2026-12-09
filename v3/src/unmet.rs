@@ -6,9 +6,8 @@
 //! A deficit says flights ran fuller than the target; it does not say anyone was turned away.
 use serde::Serialize;
 
-use crate::brief::{commas, num, pct};
-use crate::congestion::{gate_line, limit_lines};
-use crate::model::{Ctx, KpiTable, month_label};
+use crate::model::{Ctx, KpiTable, commas, month_label, num, pct};
+use crate::reference::GATES_CAVEAT;
 
 pub const DEFAULT_TARGET_LOAD_FACTOR: f64 = 0.85;
 /// The deficit depends heavily on the assumed target, so every answer carries it at these too.
@@ -16,13 +15,6 @@ pub const SENSITIVITY_TARGETS: [f64; 3] = [0.80, 0.85, 0.90];
 pub const MEASURE: &str = "capacity headroom deficit: seats needed to carry observed passengers \
     at the target load factor, minus seats flown, summed over months above the target; not \
     rejected demand";
-pub const GATES_NOTE: &str = "Gate counts are supporting evidence only and do not change the \
-    score, rank, feasibility status, terminal-fit order or payback. Passengers per gate = T-100 \
-    passengers (enplanements) in the trailing twelve months / the sourced gate count: throughput \
-    per gate, not measured gate utilisation, terminal capacity or an expansion requirement. \
-    Compare it only between airports with the same gate basis (contact gates vs all passenger \
-    gates; 'unspecified' is not comparable). An airport without a sourced count is \"not \
-    checked\", never zero.";
 
 /// (signal = Kpis field, definition, reading at or above p75, reading at or below p25)
 const EVIDENCE: [(&str, &str, &str, &str); 5] = [
@@ -104,7 +96,6 @@ pub struct UnmetDemand {
     pub evidence: Vec<Evidence>,
     pub binding_constraints: Vec<String>,
     pub gate_evidence: Option<String>,
-    pub gates_note: String,
     pub period: String,
     pub assumptions: Vec<String>,
     pub caveats: Vec<String>,
@@ -184,6 +175,10 @@ pub fn unmet_demand(ctx: &Ctx, airport: &str, target_load_factor: f64) -> Option
          inflate departure counts."
             .into(),
     ];
+    let gate_evidence = ctx.refs.gate_line(&k.airport, k.passengers_t12m);
+    if gate_evidence.is_some() {
+        caveats.push(GATES_CAVEAT.into());
+    }
     if months.len() < 12 {
         caveats.push(format!(
             "Only {} of 12 months have seat data; missing months are unknown, not zero, so the \
@@ -206,9 +201,8 @@ pub fn unmet_demand(ctx: &Ctx, airport: &str, target_load_factor: f64) -> Option
         sensitivity,
         months,
         evidence,
-        binding_constraints: limit_lines(ctx, &k.airport),
-        gate_evidence: gate_line(ctx, &k.airport, k.passengers_t12m),
-        gates_note: GATES_NOTE.into(),
+        binding_constraints: ctx.refs.limit_lines(&k.airport),
+        gate_evidence,
         period: ctx.kpis.period(),
         assumptions: vec![
             format!(
@@ -238,9 +232,7 @@ pub fn render(u: &UnmetDemand) -> String {
         format!("    {:<18} {:>9}  percentile {:>4}  {}", e.signal, num(e.value, 3), pct(e.percentile, 0), e.reading)
     }));
     lines.extend(u.binding_constraints.iter().map(|x| format!("    sourced limit: {x}")));
-    if let Some(g) = &u.gate_evidence {
-        lines.extend([format!("    gates: {g}"), format!("    {}", u.gates_note)]);
-    }
+    lines.extend(u.gate_evidence.iter().map(|g| format!("    gates: {g}")));
     lines.extend([
         format!(
             "  Capacity headroom deficit: {} seats = about {} equivalent departures at {} seats each",

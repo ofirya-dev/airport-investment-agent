@@ -10,8 +10,7 @@
 //! traffic figure the formula runs backwards: the added enplanements a year the project needs.
 use serde::Serialize;
 
-use crate::brief::{commas, pct, round_to};
-use crate::model::Ctx;
+use crate::model::{Ctx, commas, pct, round_to};
 use crate::revenue;
 
 pub const SENSITIVITY: f64 = 0.20;
@@ -76,8 +75,8 @@ pub fn payback_screen(
 ) -> Option<PaybackScreen> {
     let k = ctx.kpis.get(airport)?;
     // Only the latest fiscal year in the table is used; an airport without a filing for it has none.
-    let year = ctx.snap.cats.iter().map(|f| f.fiscal_year).max();
-    let filing = revenue::filing(ctx, &k.airport).filter(|f| Some(f.fiscal_year) == year);
+    let year = revenue::latest_year(ctx);
+    let filing = revenue::filing(ctx, &k.airport);
     let rpe = filing.and_then(|f| f.revenue_per_enplanement);
     let filed_margin = filing.and_then(|f| {
         let rev = f.operating_revenue_usd.filter(|r| *r > 0)? as f64;

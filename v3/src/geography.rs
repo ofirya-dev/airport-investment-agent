@@ -50,6 +50,11 @@ pub struct Resolution {
     pub note: String,
 }
 
+/// Most T12M passengers first, ties by code.
+fn busiest_first(rows: &mut [&Kpis]) {
+    rows.sort_by(|a, b| b.passengers_t12m.cmp(&a.passengers_t12m).then_with(|| a.airport.cmp(&b.airport)));
+}
+
 /// Airports a loose name may mean: a three-letter code matches itself; otherwise the query (or
 /// the name its abbreviation stands for) is looked for inside city and airport names.
 pub fn resolve_airport(ctx: &Ctx, query: &str) -> Resolution {
@@ -75,7 +80,7 @@ pub fn resolve_airport(ctx: &Ctx, query: &str) -> Resolution {
     let within = |field: &str| field.to_lowercase().contains(needle);
     let mut matches: Vec<&Kpis> =
         ctx.kpis.rows.values().filter(|k| k.city.as_deref().is_some_and(within) || within(&k.name)).collect();
-    matches.sort_by(|a, b| b.passengers_t12m.cmp(&a.passengers_t12m).then_with(|| a.airport.cmp(&b.airport)));
+    busiest_first(&mut matches);
     let candidates: Vec<Candidate> = matches.into_iter().take(MAX_CANDIDATES).map(candidate).collect();
     let note = match candidates.len() {
         0 => "no airport matched; try a code or a city name",
@@ -96,7 +101,7 @@ pub fn airports_in_states(ctx: &Ctx, states: &[&str]) -> Vec<String> {
     let wanted: Vec<String> = states.iter().map(|s| s.to_uppercase()).collect();
     let mut rows: Vec<_> =
         ctx.kpis.rows.values().filter(|k| k.state.as_ref().is_some_and(|s| wanted.contains(s))).collect();
-    rows.sort_by(|a, b| b.passengers_t12m.cmp(&a.passengers_t12m).then_with(|| a.airport.cmp(&b.airport)));
+    busiest_first(&mut rows);
     rows.iter().map(|k| k.airport.clone()).collect()
 }
 

@@ -1,20 +1,14 @@
 //! FAA Form 127 revenue per enplanement, from each airport's latest filing.
 //! Whole-airport operating revenue for one sponsor fiscal year over that filing's enplanements,
 //! placed as a percentile among universe airports with a value. Not terminal-specific, not a forecast.
-use serde::Serialize;
+use crate::model::{CatsFiling, Ctx, round_to};
 
-use crate::brief::round_to;
-use crate::model::{CatsFiling, Ctx};
-
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct AirportRevenue {
     pub airport: String,
     pub fiscal_year: Option<i32>,
-    pub operating_revenue_usd: Option<i64>,
-    pub enplanements: Option<i64>,
     pub revenue_per_enplanement: Option<f64>,
     pub percentile: Option<f64>,
-    pub note: Option<String>,
 }
 
 /// FAA location id: the ICAO code without its "K" in the contiguous US, else the IATA code
@@ -27,7 +21,7 @@ fn faa_loc_id<'a>(iata: &'a str, icao: Option<&'a str>) -> &'a str {
 }
 
 /// The fiscal year compared: the latest one with any filing.
-fn latest_year(ctx: &Ctx) -> Option<i32> {
+pub(crate) fn latest_year(ctx: &Ctx) -> Option<i32> {
     ctx.snap.cats.iter().map(|f| f.fiscal_year).max()
 }
 
@@ -50,31 +44,17 @@ pub fn filing<'a>(ctx: &'a Ctx, airport: &str) -> Option<&'a CatsFiling> {
 pub fn compare_revenue(ctx: &Ctx, airports: &[String]) -> Vec<AirportRevenue> {
     let universe = &ctx.kpis.universe;
     let peers: Vec<f64> = universe.iter().filter_map(|code| filing(ctx, code)?.revenue_per_enplanement).collect();
-    let year = latest_year(ctx);
     airports
         .iter()
         .map(|raw| {
             let code = raw.trim().to_uppercase();
             let filed = filing(ctx, &code);
             let value = filed.and_then(|f| f.revenue_per_enplanement);
-            let note = if filed.is_none() {
-                let fy = year.map(|y| format!("FY{y} ")).unwrap_or_default();
-                Some(format!("no {fy}Form 127 filing in CATS for this airport"))
-            } else if value.is_none() {
-                Some("filing has no enplanements, so no per-enplanement figure".to_string())
-            } else if !universe.contains(&code) {
-                Some("outside the 100,000-passenger universe; percentile is against that universe".to_string())
-            } else {
-                None
-            };
             AirportRevenue {
                 airport: code,
                 fiscal_year: filed.map(|f| f.fiscal_year),
-                operating_revenue_usd: filed.and_then(|f| f.operating_revenue_usd),
-                enplanements: filed.and_then(|f| f.enplanements),
                 revenue_per_enplanement: value,
                 percentile: value.and_then(|v| crate::kpis::percentile_of(&peers, v)).map(|p| round_to(p, 4)),
-                note,
             }
         })
         .collect()
@@ -91,20 +71,18 @@ mod tests {
         let codes: Vec<String> = ["bos", "PWM", "ORH", "AZA", "SFO", "ZZZ"].map(String::from).to_vec();
         let got = compare_revenue(ctx, &codes);
         let expected = [
-            ("BOS", 1_062_670_431, 21_823_395, 48.69, 0.8303),
-            ("PWM", 34_545_695, 1_278_219, 27.03, 0.2149),
-            ("ORH", 3_207_512, 111_280, 28.82, 0.2692),
-            ("AZA", 30_950_228, 1_004_953, 30.8, 0.3529),
-            ("SFO", 1_369_248_462, 26_965_912, 50.78, 0.8484),
+            ("BOS", 48.69, 0.8303),
+            ("PWM", 27.03, 0.2149),
+            ("ORH", 28.82, 0.2692),
+            ("AZA", 30.8, 0.3529),
+            ("SFO", 50.78, 0.8484),
         ];
-        for (r, (code, revenue, enplanements, per, pct)) in got.iter().zip(expected) {
-            assert_eq!((r.airport.as_str(), r.fiscal_year, r.note.as_deref()), (code, Some(2025), None));
-            assert_eq!((r.operating_revenue_usd, r.enplanements), (Some(revenue), Some(enplanements)), "{code}");
+        for (r, (code, per, pct)) in got.iter().zip(expected) {
+            assert_eq!((r.airport.as_str(), r.fiscal_year), (code, Some(2025)));
             assert_eq!((r.revenue_per_enplanement, r.percentile), (Some(per), Some(pct)), "{code}");
         }
         let zzz = &got[5];
-        assert_eq!((zzz.fiscal_year, zzz.percentile), (None, None));
-        assert_eq!(zzz.note.as_deref(), Some("no FY2025 Form 127 filing in CATS for this airport"));
+        assert_eq!((zzz.fiscal_year, zzz.revenue_per_enplanement, zzz.percentile), (None, None, None));
         assert_eq!(filing(ctx, "AZA").unwrap().airport, "IWA");
         assert!(filing(ctx, "IWA").is_none()); // another airport's location id, not an IATA code
         let with_data =
