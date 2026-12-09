@@ -16,5 +16,6 @@ pub mod reference;
 pub mod refresh;
 pub mod revenue;
 pub mod scoring;
+pub mod server;
 pub mod tools;
 pub mod unmet;

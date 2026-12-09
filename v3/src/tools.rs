@@ -32,7 +32,9 @@ pub fn schemas() -> Value {
     json!([
         tool(
             "resolve_airport",
-            "Find the IATA code for an airport given as a name, city or abbreviation ('LA', 'Santa Ana',              'Anchorage'). Give the city or airport name alone, without a state. Returns candidates, busiest              first; ambiguous is true when several match. Use it whenever the user did not give an exact code.",
+            "Find the IATA code for an airport given as a name, city or abbreviation ('LA', 'Santa Ana', \
+             'Anchorage'). Give the city or airport name alone, without a state. Returns candidates, busiest \
+             first; ambiguous is true when several match. Use it whenever the user did not give an exact code.",
             json!({"query": {"type": "string", "description": "Airport name, city or abbreviation as the user wrote it"}})
         ),
         tool(
@@ -227,7 +229,8 @@ mod tests {
             );
             let properties: Vec<&String> = params["properties"].as_object().unwrap().keys().collect();
             assert_eq!(json!(properties), params["required"], "strict mode needs every property required");
-            assert!(tool["description"].as_str().unwrap().len() > 40);
+            let description = tool["description"].as_str().unwrap();
+            assert!(description.len() > 40 && !description.contains("  "), "stray spaces in: {description}");
         }
         assert!(serde_json::from_str::<Value>(&schemas.to_string()).is_ok());
     }

@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Airport investment agent</title>
+<style>
+  :root {
+    --bg: oklch(98% 0.005 250); --surface: oklch(100% 0 0); --text: oklch(25% 0.02 250);
+    --muted: oklch(50% 0.02 250); --accent: oklch(52% 0.15 250); --on-accent: oklch(99% 0 0);
+    --user: oklch(94% 0.03 250); --warn-bg: oklch(95% 0.05 85); --warn: oklch(42% 0.1 70);
+    --error: oklch(48% 0.17 25); --border: rgb(0 0 0 / 0.12); --radius: 16px; --pad: 6px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: oklch(18% 0.01 250); --surface: oklch(24% 0.012 250); --text: oklch(93% 0.01 250);
+      --muted: oklch(70% 0.02 250); --accent: oklch(72% 0.13 250); --on-accent: oklch(18% 0.01 250);
+      --user: oklch(31% 0.04 250); --warn-bg: oklch(30% 0.05 85); --warn: oklch(88% 0.09 85);
+      --error: oklch(75% 0.14 25); --border: rgb(255 255 255 / 0.14);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+  header, main, footer { width: 100%; max-width: 860px; margin: 0 auto; padding: 12px 16px; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 1.1rem; margin: 0; flex: 1; }
+  main { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 92%; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+  .msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .user { align-self: flex-end; background: var(--user); }
+  .agent { align-self: flex-start; background: var(--surface); }
+  .agent p { font-family: ui-monospace, Consolas, monospace; font-size: 0.88rem; overflow-x: auto; }
+  .error p { color: var(--error); }
+  .tools, .hint { color: var(--muted); font-size: 0.8rem; }
+  .tools { margin-top: 8px; }
+  .warning {
+    margin-top: 8px; padding: 6px 10px; border-radius: calc(var(--radius) - 10px);
+    background: var(--warn-bg); color: var(--warn); font-size: 0.85rem;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - var(--pad)); padding: 8px 12px; cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button[aria-pressed="true"], #send { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  form {
+    display: flex; gap: var(--pad); padding: var(--pad); align-items: flex-end; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius);
+  }
+  textarea {
+    flex: 1; font: inherit; color: inherit; background: transparent; border: 0; resize: none; padding: 8px;
+    border-radius: calc(var(--radius) - var(--pad)); max-height: 30dvh;
+  }
+  .hint { margin: 6px 4px 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Airport investment agent</h1>
+  <button id="speak" type="button" aria-pressed="false">Read answers aloud</button>
+  <button id="reset" type="button">New conversation</button>
+</header>
+<main id="log" role="log" aria-live="polite" aria-label="Conversation">
+  <div class="chips" id="chips" role="group" aria-label="Example questions"></div>
+</main>
+<footer>
+  <form id="form">
+    <label class="sr-only" for="input">Your question</label>
+    <textarea id="input" rows="1" maxlength="4000" placeholder="Ask about US airport traffic, congestion or capacity"></textarea>
+    <button id="mic" type="button" aria-pressed="false" aria-label="Record a question">Mic</button>
+    <button id="send" type="submit">Send</button>
+  </form>
+  <p class="hint" id="status" role="status">Runs on this computer. Every number is checked against the tool results; analysis support, not investment advice.</p>
+</footer>
+<script>
+"use strict";
+const EXAMPLES = [
+  "Which airports in New England are strong candidates for terminal expansion?",
+  "Compare LA and Santa Ana airport congestion levels.",
+  "What is the percentage of long haul flights out of Anchorage airport?",
+  "What is the unmet flight demand in SFO airport and why?",
+];
+const $ = (id) => document.getElementById(id);
+const [log, chips, form, input, send, mic, speak, statusLine] =
+  ["log", "chips", "form", "input", "send", "mic", "speak", "status"].map($);
+const DEFAULT_STATUS = statusLine.textContent;
+let sessionId = null, busy = false, recorder = null;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text; // plain text only: nothing from the model is parsed as HTML
+  return node;
+}
+function addMessage(kind, text) {
+  const box = el("div", "msg " + kind);
+  box.append(el("p", "", text));
+  log.append(box);
+  log.scrollTop = log.scrollHeight;
+  return box;
+}
+function setBusy(on, note) {
+  busy = on;
+  send.disabled = mic.disabled = on;
+  chips.querySelectorAll("button").forEach((b) => (b.disabled = on));
+  statusLine.textContent = note || DEFAULT_STATUS;
+}
+async function post(url, body, contentType) {
+  const response = await fetch(url, { method: "POST", headers: { "Content-Type": contentType }, body });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "The server returned HTTP " + response.status);
+  return data;
+}
+function readAloud(text) {
+  if (speak.getAttribute("aria-pressed") !== "true" || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+}
+async function ask(question) {
+  question = question.trim();
+  if (!question || busy) return;
+  input.value = "";
+  addMessage("user", question);
+  setBusy(true, "Working: calling the data tools and checking the numbers...");
+  try {
+    const payload = JSON.stringify({ message: question, session_id: sessionId });
+    const data = await post("/api/chat", payload, "application/json");
+    sessionId = data.session_id;
+    const box = addMessage("agent", data.answer);
+    for (const warning of data.warnings || []) {
+      const note = el("div", "warning", "Warning: " + warning);
+      note.setAttribute("role", "note");
+      box.append(note);
+    }
+    if ((data.tools || []).length) box.append(el("div", "tools", "Tools: " + data.tools.join(", ")));
+    log.scrollTop = log.scrollHeight;
+    readAloud(data.answer);
+  } catch (error) {
+    addMessage("agent error", "Sorry, that failed: " + error.message);
+  } finally {
+    setBusy(false);
+    input.focus();
+  }
+}
+async function toggleMic() {
+  if (recorder) return recorder.stop();
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    statusLine.textContent = "This browser cannot record audio; please type instead.";
+    return;
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    statusLine.textContent = "Microphone access was refused; please type instead.";
+    return;
+  }
+  // Chrome and Firefox record WebM/Opus, Safari MP4/AAC.
+  const type = ["audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
+  const chunks = [];
+  recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+  recorder.ondataavailable = (event) => chunks.push(event.data);
+  recorder.onstop = async () => {
+    const blob = new Blob(chunks, { type: recorder.mimeType || type || "audio/webm" });
+    stream.getTracks().forEach((track) => track.stop());
+    recorder = null;
+    mic.setAttribute("aria-pressed", "false");
+    mic.textContent = "Mic";
+    setBusy(true, "Transcribing...");
+    try {
+      const data = await post("/api/transcribe", blob, blob.type);
+      setBusy(false);
+      if (data.text) { input.value = data.text; ask(data.text); }
+      else statusLine.textContent = "No speech was heard; please try again.";
+    } catch (error) {
+      setBusy(false, error.message);
+    }
+  };
+  recorder.start();
+  mic.setAttribute("aria-pressed", "true");
+  mic.textContent = "Stop";
+  statusLine.textContent = "Recording: press Stop to send.";
+}
+
+for (const question of EXAMPLES) {
+  const chip = el("button", "", question);
+  chip.type = "button";
+  chip.addEventListener("click", () => ask(question));
+  chips.append(chip);
+}
+form.addEventListener("submit", (event) => { event.preventDefault(); ask(input.value); });
+input.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); ask(input.value); }
+});
+mic.addEventListener("click", toggleMic);
+speak.addEventListener("click", () => {
+  const on = speak.getAttribute("aria-pressed") !== "true";
+  speak.setAttribute("aria-pressed", String(on));
+  if (!on && "speechSynthesis" in window) speechSynthesis.cancel();
+});
+$("reset").addEventListener("click", () => {
+  sessionId = null;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  log.querySelectorAll(".msg").forEach((node) => node.remove());
+  input.focus();
+});
+</script>
+</body>
+</html>

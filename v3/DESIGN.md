@@ -51,8 +51,8 @@ Other questions:
   KPI reference values were cross-computed in SQL (DuckDB); float sums may differ in the
   last bits, so those tests allow a relative error of 1e-12. Rounded outputs are identical.
 - **Committed snapshot, refresh on demand.** Results do not drift between runs. `airport
-  refresh` rebuilds only the two API-sourced tables (Socrata); the file-sourced tables stay
-  as committed, with their URLs in `manifest.json`. `refresh --check` reports staleness.
+  refresh` rebuilds all eight tables from their public sources and rewrites the manifest;
+  a failed fetch leaves the snapshot untouched. `refresh --check` reports staleness.
 - **Simple name matching** (`geography.rs`): code, then a short alias list, then a substring
   of city or airport name, busiest first. Ambiguity ("Portland") is returned, not hidden;
   "City, State" is not parsed.
@@ -73,7 +73,7 @@ Other questions:
 
 ## Known gaps
 
-- Stdin chat only (no web UI, no voice); the chat loop is tested offline, never against the
-  live model.
+- `serve` (local web chat, mic, read-aloud) and `chat` are tested offline, never against
+  the live model.
 - The payback screen takes no revenue or margin override; several caps on one airport are
   joined into one reason.

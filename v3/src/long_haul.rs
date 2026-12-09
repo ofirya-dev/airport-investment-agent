@@ -287,8 +287,18 @@ fn km_label(miles: i64) -> String {
 
 pub fn render(_ctx: &Ctx, l: &LongHaulShare) -> String {
     let p1 = |v| pct(v, 1);
+    // A passenger terminal serves passenger flights, so those shares lead; the all-departures
+    // share, which all-cargo flights can dominate, follows with its label.
+    let service = l.passenger_service_share.map(|s| format!("{} of passenger-service departures and ", p1(Some(s))));
     let mut lines = vec![
         format!("Long-haul departures from {} (>= {} mi; {})", l.airport, commas(l.threshold_mi), l.period),
+        format!(
+            "  Passenger flights: {}{} of domestic passenger flights are long-haul; \
+             all departures incl. all-cargo flights: {}",
+            service.unwrap_or_default(),
+            p1(l.domestic_long_haul_share),
+            p1(l.all_departures_share)
+        ),
         format!(
             "  Domestic, reporting carriers: {} of {} flights = {}",
             commas(l.domestic_long_haul_flights),

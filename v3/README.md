@@ -24,18 +24,19 @@ Needs Rust 1.85+. Run from `v3/`; data is read from `../data` (or `AIRPORT_DATA_
 
 ```sh
 cargo run --release -- brief              # the four answers in full, offline
-OPENAI_API_KEY=<key> cargo run --release -- chat      # stdin chat; `exit` quits
-cargo run --release -- refresh --check    # is the snapshot older than the source?
-cargo run --release -- refresh [--out DIR]   # rebuild the API-sourced tables
+OPENAI_API_KEY=<key> cargo run --release -- serve    # web chat + voice at http://127.0.0.1:8080
+OPENAI_API_KEY=<key> cargo run --release -- chat     # the same agent in the terminal
+cargo run --release -- refresh [--out DIR] [--only T] # rebuild the snapshot from the sources
 ```
 
 `chat` accepts everyday names ("LA", "Santa Ana"): the agent resolves them to codes and
 says which airport it picked. `OPENAI_MODEL` selects the model.
 
-`refresh` rebuilds the two API-sourced tables through Socrata (T-100 airport-month from
-data.bts.gov, DOT airfares from data.transportation.gov) and rewrites their `sha256` and row
-counts in `manifest.json`. The file-sourced tables (On-Time, FAA boardings, Form 127, runways,
-airports, T-100 segments) stay as committed; `manifest.json` gives the URL of each.
+`serve` is local only (127.0.0.1; foreign Host or Origin is refused). It has the four
+questions as buttons, a mic (OpenAI transcription) and read-aloud (the browser's voice).
+`refresh` rebuilds all eight tables from their public sources (Socrata APIs, TranStats,
+FAA, OurAirports; Form 127 from the CATS exports in `../data/raw/cats`), then rewrites
+`manifest.json`; `refresh --check` says whether the API tables are older than the source.
 
 ## Check
 
@@ -50,7 +51,7 @@ cargo test; cargo clippy --all-targets -- -D warnings
 
 ## Limitations
 
-- `chat` is a plain stdin conversation: no web UI, no voice. The chat loop, tools and the
-  grounding check are tested offline; no test calls the live model.
+- The chat loop, tools, server and grounding check are tested offline; no test calls the
+  live model.
 - A deficit or a score is screening evidence, not a forecast or investment advice.
 - Caps and gate counts (`../data/reference/*.csv`) are hand-sourced, each with URL and date.

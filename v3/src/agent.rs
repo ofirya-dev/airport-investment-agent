@@ -1,4 +1,4 @@
-//! Stdin chat loop over the OpenAI Responses API. The key is read from the environment
+//! One conversation turn over the OpenAI Responses API, and the stdin chat loop built on it. The key is read from the environment
 //! and only ever sent as the request's bearer token: it is never printed or logged.
 use std::io::{self, BufRead, Write};
 use std::time::Duration;
@@ -13,7 +13,7 @@ use crate::{grounding, tools};
 const URL: &str = "https://api.openai.com/v1/responses";
 const DEFAULT_MODEL: &str = "gpt-6.2-sol"; // override with OPENAI_MODEL
 const MAX_STEPS: usize = 8;
-const MAX_MESSAGE_CHARS: usize = 4_000; // a question, not a document
+pub const MAX_MESSAGE_CHARS: usize = 4_000; // a question, not a document
 const MAX_OUTPUT_TOKENS: u32 = 8_000;
 
 pub const SYSTEM_PROMPT: &str = "\
@@ -64,13 +64,35 @@ sensitivity. Rejected demand is not observable: the deficit is not travellers tu
 - Simple factual questions: give the figure with its period and caveats; do not force the investment structure.
 ";
 
-struct Agent<'a> {
-    ctx: &'a Ctx,
-    http: Client,
-    key: String,
+/// The model connection: HTTP client, key and model settings. Deliberately not `Debug`,
+/// so the key cannot end up in a log line.
+pub struct Agent {
+    pub(crate) http: Client,
+    pub(crate) key: String,
     model: String,
     effort: Option<String>,
 }
+
+/// One answered question.
+#[derive(Debug)]
+pub struct Turn {
+    pub answer: String,
+    /// Grounding warnings: empty when every number in the answer is in a tool result.
+    pub warnings: Vec<String>,
+    pub tools_called: Vec<String>,
+}
+
+/// One conversation: the model's thread id plus the tool outputs and user messages of
+/// successful turns (a failed turn adds nothing).
+#[derive(Default)]
+pub struct Session {
+    previous: Option<String>,
+    evidence: Vec<String>,
+    asked: String,
+}
+
+/// Sends one request (input items, previous response id) to the model and returns its reply.
+type Post<'a> = dyn FnMut(Value, Option<&str>) -> Result<Value> + 'a;
 
 /// `function_call` items of a response as (call_id, name, arguments JSON text).
 fn function_calls(response: &Value) -> Vec<(String, String, String)> {
@@ -88,7 +110,23 @@ fn output_text(response: &Value) -> String {
     parts.filter(|p| p["type"] == "output_text").filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("")
 }
 
-impl Agent<'_> {
+impl Agent {
+    /// Reads OPENAI_API_KEY (required), OPENAI_MODEL and OPENAI_REASONING_EFFORT.
+    pub fn from_env() -> Result<Agent> {
+        let env = |name: &str| std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        let Some(key) = env("OPENAI_API_KEY") else {
+            bail!("OPENAI_API_KEY is not set. Set it to chat, or run `airport brief` for the offline answers.");
+        };
+        let http =
+            Client::builder().connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(120)).build()?;
+        let model = env("OPENAI_MODEL").unwrap_or_else(|| DEFAULT_MODEL.to_string());
+        Ok(Agent { http, key, model, effort: env("OPENAI_REASONING_EFFORT") })
+    }
+
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+
     fn post(&self, input: Value, previous: Option<&str>) -> Result<Value> {
         let mut body = json!({
             "model": self.model, "input": input, "tools": tools::schemas(),
@@ -114,49 +152,89 @@ impl Agent<'_> {
         }
         Ok(reply)
     }
+}
 
-    /// One model turn: run tool calls until the model writes text. Returns (text, response id) and
-    /// appends every tool output to `outputs`.
-    fn turn(&self, message: &str, mut previous: Option<String>, outputs: &mut Vec<String>) -> Result<(String, String)> {
-        let mut input = json!([{"role": "user", "content": message}]);
-        for _ in 0..MAX_STEPS {
-            let response = self.post(input, previous.as_deref())?;
-            let id = response["id"].as_str().context("the model reply has no id")?.to_string();
-            let calls = function_calls(&response);
-            if calls.is_empty() {
-                let text = output_text(&response);
-                if text.trim().is_empty() {
-                    bail!("the model returned no text (status: {})", response["status"].as_str().unwrap_or("unknown"));
-                }
-                return Ok((text, id));
+/// One model message: run tool calls until the model writes text. Returns (text, response id);
+/// appends every tool output to `outputs` and every tool name to `called`.
+fn model_turn(
+    ctx: &Ctx,
+    post: &mut Post,
+    message: &str,
+    mut previous: Option<String>,
+    outputs: &mut Vec<String>,
+    called: &mut Vec<String>,
+) -> Result<(String, String)> {
+    let mut input = json!([{"role": "user", "content": message}]);
+    for _ in 0..MAX_STEPS {
+        let response = post(input, previous.as_deref())?;
+        let id = response["id"].as_str().context("the model reply has no id")?.to_string();
+        let calls = function_calls(&response);
+        if calls.is_empty() {
+            let text = output_text(&response);
+            if text.trim().is_empty() {
+                bail!("the model returned no text (status: {})", response["status"].as_str().unwrap_or("unknown"));
             }
-            let mut results = Vec::new();
-            for (call_id, name, arguments) in calls {
-                let args = serde_json::from_str(&arguments).unwrap_or(Value::Null);
-                eprintln!("  [tool] {name} {arguments}");
-                let output = tools::call(self.ctx, &name, &args);
-                results.push(json!({"type": "function_call_output", "call_id": call_id, "output": output}));
-                outputs.push(output);
-            }
-            (input, previous) = (Value::Array(results), Some(id));
+            return Ok((text, id));
         }
-        bail!("no answer after {MAX_STEPS} tool rounds; try a narrower question")
+        let mut results = Vec::new();
+        for (call_id, name, arguments) in calls {
+            let args = serde_json::from_str(&arguments).unwrap_or(Value::Null);
+            eprintln!("  [tool] {name} {arguments}");
+            let output = tools::call(ctx, &name, &args);
+            results.push(json!({"type": "function_call_output", "call_id": call_id, "output": output}));
+            outputs.push(output);
+            called.push(name);
+        }
+        (input, previous) = (Value::Array(results), Some(id));
+    }
+    bail!("no answer after {MAX_STEPS} tool rounds; try a narrower question")
+}
+
+impl Session {
+    /// Answer one question in this conversation. Numbers the tools did not give are sent back for
+    /// one revision; what is still unverified after that comes back as a warning.
+    pub fn turn(&mut self, agent: &Agent, ctx: &Ctx, question: &str) -> Result<Turn> {
+        self.turn_with(ctx, question, &mut |input, previous| agent.post(input, previous))
+    }
+
+    fn turn_with(&mut self, ctx: &Ctx, question: &str, post: &mut Post) -> Result<Turn> {
+        let question = question.trim();
+        if question.is_empty() {
+            bail!("the message is empty");
+        }
+        if question.chars().count() > MAX_MESSAGE_CHARS {
+            bail!("that message is too long (limit {MAX_MESSAGE_CHARS} characters)");
+        }
+        let (mut outputs, mut tools_called) = (self.evidence.clone(), Vec::new());
+        let user = format!("{}\n{question}", self.asked);
+        let (mut answer, mut id) =
+            model_turn(ctx, post, question, self.previous.clone(), &mut outputs, &mut tools_called)?;
+        let mut missing = grounding::ungrounded(&answer, &outputs, &user);
+        if !missing.is_empty() {
+            eprintln!("  [grounding] not in any tool result: {}; asking for a revision", missing.join(", "));
+            let revise = format!(
+                "These numbers in your answer are not in any tool result: {}. Rewrite the answer using only \
+                 numbers that tool results give (call a tool if one provides the figure), and drop the rest.",
+                missing.join(", ")
+            );
+            (answer, id) = model_turn(ctx, post, &revise, Some(id), &mut outputs, &mut tools_called)?;
+            missing = grounding::ungrounded(&answer, &outputs, &user);
+        }
+        let warnings = if missing.is_empty() {
+            Vec::new()
+        } else {
+            vec![format!("These numbers are not in any tool result and are unverified: {}", missing.join(", "))]
+        };
+        (self.previous, self.evidence, self.asked) = (Some(id), outputs, user);
+        Ok(Turn { answer, warnings, tools_called })
     }
 }
 
+/// The stdin chat loop.
 pub fn chat(ctx: &Ctx) -> Result<()> {
-    let env = |name: &str| std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-    let Some(key) = env("OPENAI_API_KEY") else {
-        bail!("OPENAI_API_KEY is not set. Set it to chat, or run `airport brief` for the offline answers.");
-    };
-    let http = Client::builder().connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(120)).build()?;
-    let model = env("OPENAI_MODEL").unwrap_or_else(|| DEFAULT_MODEL.to_string());
-    let agent = Agent { ctx, http, key, model, effort: env("OPENAI_REASONING_EFFORT") };
-    println!("Airport investment agent ({}). Ask a question; `exit` to quit.", agent.model);
-
-    // Session state: tool outputs and user messages of successful turns (a failed turn adds nothing).
-    let (mut previous, mut evidence, mut asked): (Option<String>, Vec<String>, String) =
-        (None, Vec::new(), String::new());
+    let agent = Agent::from_env()?;
+    println!("Airport investment agent ({}). Ask a question; `exit` to quit.", agent.model());
+    let mut session = Session::default();
     loop {
         print!("\n> ");
         io::stdout().flush()?;
@@ -171,37 +249,10 @@ pub fn chat(ctx: &Ctx) -> Result<()> {
         if matches!(question.to_lowercase().as_str(), "exit" | "quit") {
             break;
         }
-        if question.chars().count() > MAX_MESSAGE_CHARS {
-            println!("That message is too long (limit {MAX_MESSAGE_CHARS} characters).");
-            continue;
-        }
-        let mut outputs = evidence.clone();
-        let user = format!("{asked}\n{question}");
-        let answer = agent.turn(question, previous.clone(), &mut outputs).and_then(|(text, id)| {
-            let missing = grounding::ungrounded(&text, &outputs, &user);
-            if missing.is_empty() {
-                return Ok((text, id, missing));
-            }
-            eprintln!("  [grounding] not in any tool result: {}; asking for a revision", missing.join(", "));
-            let revise = format!(
-                "These numbers in your answer are not in any tool result: {}. Rewrite the answer using only \
-                 numbers that tool results give (call a tool if one provides the figure), and drop the rest.",
-                missing.join(", ")
-            );
-            let (text, id) = agent.turn(&revise, Some(id), &mut outputs)?;
-            let missing = grounding::ungrounded(&text, &outputs, &user);
-            Ok((text, id, missing))
-        });
-        match answer {
-            Ok((text, id, missing)) => {
-                println!("\n{text}");
-                if !missing.is_empty() {
-                    println!(
-                        "\nWARNING: these numbers are not in any tool result and are unverified: {}",
-                        missing.join(", ")
-                    );
-                }
-                (previous, evidence, asked) = (Some(id), outputs, user);
+        match session.turn(&agent, ctx, question) {
+            Ok(turn) => {
+                println!("\n{}", turn.answer);
+                turn.warnings.iter().for_each(|warning| println!("\nWARNING: {warning}"));
             }
             Err(error) => println!("\nSorry, that failed: {error}"),
         }
@@ -226,6 +277,70 @@ mod tests {
         );
         assert_eq!(output_text(&response), "Hello there");
         assert!(function_calls(&json!({})).is_empty() && output_text(&json!({})).is_empty());
+    }
+
+    fn message(id: &str, text: &str) -> Value {
+        json!({"id": id, "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}]})
+    }
+    /// Runs one turn against scripted model replies; returns the turn and the inputs the model was sent.
+    fn scripted(session: &mut Session, question: &str, replies: Vec<Value>) -> (Result<Turn>, Vec<String>) {
+        let (mut replies, mut sent) = (replies.into_iter(), Vec::new());
+        let turn = session.turn_with(crate::data::test_ctx(), question, &mut |input, previous| {
+            sent.push(format!("{} after {}", input, previous.unwrap_or("nothing")));
+            replies.next().context("the script ran out of replies")
+        });
+        (turn, sent)
+    }
+
+    #[test]
+    fn a_turn_runs_the_tools_and_keeps_the_thread() {
+        let mut session = Session::default();
+        let call = json!({"id": "r1", "output": [
+            {"type": "function_call", "call_id": "c1", "name": "resolve_airport", "arguments": "{\"query\":\"Santa Ana\"}"}]});
+        let (turn, sent) =
+            scripted(&mut session, " Which airport is Santa Ana? ", vec![call, message("r2", "It is SNA.")]);
+        let turn = turn.unwrap();
+        assert_eq!(
+            (turn.answer.as_str(), turn.tools_called, turn.warnings.len()),
+            ("It is SNA.", vec!["resolve_airport".to_string()], 0)
+        );
+        assert!(sent[0].contains("Which airport is Santa Ana?") && sent[0].ends_with("after nothing"));
+        assert!(sent[1].contains("function_call_output") && sent[1].contains("SNA") && sent[1].ends_with("after r1"));
+        assert_eq!((session.previous.as_deref(), session.evidence.len()), (Some("r2"), 1));
+        // The next turn continues the thread and still has the earlier tool output as evidence.
+        let (_, sent) = scripted(&mut session, "Thanks", vec![message("r3", "You are welcome.")]);
+        assert!(sent[0].ends_with("after r2") && session.evidence.len() == 1 && session.asked.contains("Santa Ana"));
+    }
+
+    #[test]
+    fn an_ungrounded_number_is_revised_once_then_warned_about() {
+        let mut session = Session::default();
+        let replies =
+            vec![message("r1", "It handled 98,765,432 passengers."), message("r2", "Still 98,765,432 passengers.")];
+        let (turn, sent) = scripted(&mut session, "How busy is it?", replies);
+        let turn = turn.unwrap();
+        assert_eq!(sent.len(), 2, "exactly one revision");
+        assert!(sent[1].contains("not in any tool result") && sent[1].ends_with("after r1"));
+        assert!(turn.warnings.len() == 1 && turn.warnings[0].contains("unverified: 98,765,432"), "{:?}", turn.warnings);
+        // A revision that drops the number leaves no warning.
+        let replies = vec![message("r3", "About 98,765,432."), message("r4", "The data has no figure for that.")];
+        let turn = scripted(&mut session, "And now?", replies).0.unwrap();
+        assert!(turn.warnings.is_empty() && turn.answer.starts_with("The data"));
+    }
+
+    #[test]
+    fn a_failed_or_refused_turn_leaves_the_session_unchanged() {
+        let mut session = Session::default();
+        for (question, replies, reason) in [
+            ("   ", vec![], "empty"),
+            (&*"x".repeat(MAX_MESSAGE_CHARS + 1), vec![], "too long"),
+            ("Hello", vec![], "ran out"),
+            ("Hello", vec![json!({"id": "r1", "output": [], "status": "incomplete"})], "no text (status: incomplete)"),
+        ] {
+            let error = scripted(&mut session, question, replies).0.unwrap_err().to_string();
+            assert!(error.contains(reason), "{error}");
+        }
+        assert!(session.previous.is_none() && session.evidence.is_empty() && session.asked.is_empty());
     }
 
     #[test]
