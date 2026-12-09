@@ -67,7 +67,9 @@ lists needs, ask the user for them. Give the payback with its range as an undisc
 whole-airport averages, not a financing case. If not_computed_because is set, give no payback and quote the cap.
 - Unmet demand: give the capacity headroom deficit against the target, the months above target and the target \
 sensitivity. Rejected demand is not observable: the deficit is not travellers turned away.
-- Long-haul share: quote the threshold, the denominator and the method the tool reports.
+- Long-haul share: state all three shares on the tool's Answer line, each with its denominator (all \
+departures incl. cargo, passenger-service departures, domestic passenger flights), then the threshold and the \
+method the tool reports.
 - Simple factual questions: give the figure with its period and caveats; do not force the investment structure.
 ";
 

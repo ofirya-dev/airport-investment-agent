@@ -72,7 +72,7 @@ Caveat: Gate counts are supporting evidence only: throughput per gate, not utili
 
 === What is the percentage of long haul flights out of Anchorage airport?
 Long-haul departures from ANC (>= 3,000 mi; On-Time 2025-10 to 2026-09; T-100 2025-09 to 2026-08)
-  Passenger flights: 2.7% of passenger-service departures and 4.9% of domestic passenger flights are long-haul; all departures incl. all-cargo flights: 29.2%
+  Answer (state all three): 29.2% of all departures incl. all-cargo flights; 2.7% of passenger-service departures; 4.9% of domestic passenger flights (reporting carriers)
   Domestic, reporting carriers: 990 of 20,199 flights = 4.9%
   All carriers incl. cargo (T-100): 87,705 departures, 12,567 international averaging 4,346 mi
   All departures: 29.2%, direct (T-100 segments); the fallback estimate would give 18.5%

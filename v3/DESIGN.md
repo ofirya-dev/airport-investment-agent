@@ -25,9 +25,9 @@ The agent answers in a fixed order: **screen, then score, then price**.
    New England: PWM, BDL, BTV, then BOS; BGR scores highest but has a weak demand signal.
 5. **Payback** (`payback.rs`): cash per added passenger = Form 127 revenue per enplanement ×
    filed margin (shown beside each score); payback = capex / (added passengers × that cash),
-   ±20% range. Capex and added passengers come from the investor; costs are **never invented**.
-   A filed margin under 5%, or a sourced passenger or gate cap, stops it and says why. Given a
-   target payback instead, the formula runs backwards to the traffic the project needs.
+   ±20% low/base/high, plus discounted payback at an assumed 7% real rate. Capex and traffic
+   come from the investor (**never invented**); a margin under 5% or a sourced passenger/gate
+   cap stops it. Given a target payback, it runs backwards to the traffic the project needs.
 
 Other questions:
 - **Congestion** (`congestion.rs`): mean national percentile of taxi-out, departure delay,

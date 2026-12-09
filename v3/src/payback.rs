@@ -2,6 +2,8 @@
 //!
 //! - annual operating cash = added enplanements x revenue per enplanement x margin
 //! - simple payback (years) = capex / annual operating cash
+//! - discounted payback at a 7% real rate r: n = -ln(1 - capex x r / cash) / ln(1 + r);
+//!   none when cash never covers the return on capex (capex x r >= cash)
 //!
 //! Capex and added passengers come from the investor, never from the agent. Revenue per
 //! enplanement and the margin before depreciation come from the airport's FAA Form 127 filing.
@@ -14,18 +16,21 @@ use crate::model::{Ctx, commas, pct, round_to};
 use crate::revenue;
 
 pub const SENSITIVITY: f64 = 0.20;
+/// Real discount rate for the discounted payback: an assumed cost of capital, not from the data.
+pub const DISCOUNT_RATE: f64 = 0.07;
 /// Below this filed margin the airport runs near break-even, so a payback on it would be
 /// meaningless; the investor's own margin assumption is asked for instead.
 pub const MIN_FILED_MARGIN: f64 = 0.05;
 /// Limits on passengers or gates cap what a terminal can add.
 const TERMINAL_CAP_KINDS: [&str; 2] = ["passenger_cap", "gate_cap"];
-pub const ASSUMPTIONS: [&str; 5] = [
+pub const ASSUMPTIONS: [&str; 6] = [
     "Capex and added enplanements are the investor's inputs, not estimates from the data.",
     "Revenue per enplanement and the margin are the airport's whole-airport historical averages \
      (FAA Form 127); extra passengers may earn a different amount.",
     "Simple payback: undiscounted, before financing, taxes and ramp-up; constant annual cash.",
     "Range: added enplanements and revenue per enplanement both 20% lower (slow end) or 20% \
      higher (fast end).",
+    "Discounted payback: 7% real discount rate (an assumed cost of capital), end-of-year cash; 'never' when the yearly cash does not cover 7% of the capex.",
     "US terminals are usually funded through passenger facility charges, bonds repaid in airline \
      rates and federal grants, not from the operating margin alone; a payback on the margin is a \
      conservative screen, not the project's financing case.",
@@ -46,6 +51,14 @@ pub struct PaybackScreen {
     pub payback_years: Option<f64>,
     /// (fast end, slow end)
     pub payback_years_range: Option<(f64, f64)>,
+    /// Real discount rate used for the discounted payback.
+    pub discount_rate: f64,
+    /// Discounted payback at `discount_rate`; None with a simple payback means it never pays back.
+    pub discounted_payback_years: Option<f64>,
+    /// Discounted payback at the fast and slow ends; None in a slot means never.
+    pub discounted_payback_years_range: Option<(Option<f64>, Option<f64>)>,
+    /// One line: the inputs and assumptions the figures rest on.
+    pub assumptions_line: Option<String>,
     /// Inputs to ask the investor for; empty when the figure is computed. Costs are never invented.
     pub needs: Vec<String>,
     /// Set when a sourced cap stops the computation; holds the cap's sourced text.
@@ -144,7 +157,12 @@ pub fn payback_screen(
     let unit = cash_per_enplanement(ctx, &k.airport).ok();
     let payback = |capex: f64, cash: f64| (cash > 0.0).then(|| round_to(capex / cash, 1));
 
+    let discounted = |capex: f64, cash: f64| {
+        let x = 1.0 - capex * DISCOUNT_RATE / cash;
+        (cash > 0.0 && x > 0.0).then(|| round_to(-x.ln() / (1.0 + DISCOUNT_RATE).ln(), 1))
+    };
     let (mut cash, mut years, mut span) = (None, None, None);
+    let (mut disc, mut disc_span, mut line) = (None, None, None);
     if let (Some(capex), Some(added), Some(unit)) = (capex_usd, added_annual_enplanements, unit) {
         let c = added * unit;
         years = payback(capex, c);
@@ -155,6 +173,22 @@ pub fn payback_screen(
             )
         });
         cash = Some(c.round_ties_even());
+        if years.is_some() {
+            disc = discounted(capex, c);
+            disc_span = Some((
+                discounted(capex, c * (1.0 + SENSITIVITY).powi(2)),
+                discounted(capex, c * (1.0 - SENSITIVITY).powi(2)),
+            ));
+        }
+        line = Some(format!(
+            "capex ${} and {} added passengers a year (investor); ${:.2} revenue per passenger at a {} margin ({source}); {}% real discount rate; range = traffic and revenue both ±{}%",
+            commas(capex.round() as i64),
+            commas(added.round() as i64),
+            rpe.unwrap_or_default(),
+            pct(margin, 1),
+            (DISCOUNT_RATE * 100.0).round(),
+            SENSITIVITY * 100.0
+        ));
     }
 
     let (mut required, mut required_range, mut share) = (None, None, None);
@@ -181,6 +215,10 @@ pub fn payback_screen(
         annual_operating_cash_usd: cash,
         payback_years: years,
         payback_years_range: span,
+        discount_rate: DISCOUNT_RATE,
+        discounted_payback_years: disc,
+        discounted_payback_years_range: disc_span,
+        assumptions_line: line,
         needs,
         not_computed_because: (!caps.is_empty()).then(|| caps.join(" ")),
         target_payback_years,
@@ -196,9 +234,21 @@ pub fn payback_screen(
 
 pub fn render(p: &PaybackScreen) -> String {
     let mut lines = vec![format!("Payback screen for {} {}", p.airport, p.name)];
-    if let (Some(years), Some(range)) = (p.payback_years, p.payback_years_range) {
-        lines.push(format!("  Payback {years:?} years (range {range:?})"));
+    if let (Some(years), Some((fast, slow))) = (p.payback_years, p.payback_years_range) {
+        let never = |y: Option<f64>| y.map_or("never".to_string(), |y| format!("{y:?}"));
+        let (dfast, dslow) = p.discounted_payback_years_range.unwrap_or((None, None));
+        let rate = (p.discount_rate * 100.0).round();
+        lines.push(format!("  Simple payback: {years:?} years (low {slow:?} / base {years:?} / high {fast:?})"));
+        lines.push(format!(
+            "  Discounted payback at {rate}% real: {} years (low {} / base {} / high {})",
+            never(p.discounted_payback_years),
+            never(dslow),
+            never(p.discounted_payback_years),
+            never(dfast)
+        ));
+        lines.push("  (low = traffic and revenue 20% lower, high = 20% higher; 'never' = cash does not cover the return on capex)".into());
     }
+    lines.extend(p.assumptions_line.iter().map(|x| format!("  Assumptions: {x}")));
     if let (Some(n), Some(range), Some(target)) =
         (p.required_added_annual_enplanements, p.required_range, p.target_payback_years)
     {
@@ -249,6 +299,17 @@ mod tests {
         let double = |capex, added| screen("PWM", Some(capex), Some(added), None).payback_years.unwrap();
         assert!((double(2.0 * capex, added) - 2.0 * capex / cash).abs() <= 0.05);
         assert!((double(capex, 2.0 * added) - capex / (2.0 * cash)).abs() <= 0.05);
+        // Discounted payback: present value of `n` years of cash at 7% equals capex.
+        assert!(p.discounted_payback_years.is_none(), "PWM cash is under 7% of $200M: never at 7%");
+        let small = screen("PWM", Some(capex / 10.0), Some(added), None);
+        let (n, simple) = (small.discounted_payback_years.expect("pays back"), small.payback_years.unwrap());
+        let pv = cash * (1.0 - 1.07f64.powf(-n)) / 0.07;
+        assert!(n > simple && (pv - capex / 10.0).abs() / (capex / 10.0) < 0.01, "{n}: pv {pv}");
+        assert!(p.assumptions_line.as_deref().is_some_and(|l| l.contains("7% real")));
+        assert!(render(&p).contains("Discounted payback at 7% real: never"));
+        // Cash below 7% of capex never pays back when discounted, though it has a simple payback.
+        let never = screen("PWM", Some(capex), Some(capex * 0.05 / (rpe * margin)), None);
+        assert!(never.payback_years.is_some() && never.discounted_payback_years.is_none());
     }
 
     #[test]

@@ -68,7 +68,7 @@ pub fn schemas() -> Value {
         ),
         tool(
             "payback_screen",
-            "Simple undiscounted payback of a terminal investment at one airport from the user's own capex and \
+            "Simple and discounted (7% real) payback, each with a low/base/high range and an assumptions line, of a terminal investment at one airport from the user's own capex and \
              added passengers a year, with revenue and margin from the airport's FAA Form 127 filing. If inputs \
              are missing it returns 'needs': ask the user, never invent them. At an airport with a sourced cap it \
              returns the cap and no payback. Use for 'most profitable', 'payback', 'is it worth it'.",

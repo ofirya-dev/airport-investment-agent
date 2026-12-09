@@ -56,4 +56,4 @@ Checks: `cargo test` (no key; unit tests recompute each method by hand, `tests/g
 `../tests/fixtures/frozen_outputs.json`) and `cargo clippy --all-targets -- -D warnings`. A deficit
 or score is screening evidence, not a forecast or investment advice. Caps and gate counts
 (`data/reference/*.csv`) are hand-sourced, each with URL and date.
-Size (measured, `wc -l`): src before `#[cfg(test)]` 4,647 (refresh 880, eval 248); tests 1,579 (in `src/` 1,396, `tests/` 183); web 216.
+Size (measured, `wc -l`): src before `#[cfg(test)]` 4,700 (refresh 880, eval 248); tests 1,589 (in `src/` 1,406, `tests/` 183); web 216.

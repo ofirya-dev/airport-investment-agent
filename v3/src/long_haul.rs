@@ -297,19 +297,20 @@ fn km_label(miles: i64) -> String {
 
 pub fn render(l: &LongHaulShare) -> String {
     let p1 = |v| pct(v, 1);
-    // A passenger terminal serves passenger flights, so those shares lead; the all-departures
-    // share, which all-cargo flights can dominate, follows with its label.
+    // One answer line carries all three shares, each with its denominator, because no single one
+    // answers the question: all-cargo flights can dominate all departures, while a passenger
+    // terminal serves the passenger flights.
     let service = |share: Option<f64>, then: &str| {
         share.map(|s| format!("{} of passenger-service departures{then}", p1(Some(s)))).unwrap_or_default()
     };
     let mut lines = vec![
         format!("Long-haul departures from {} (>= {} mi; {})", l.airport, commas(l.threshold_mi), l.period),
         format!(
-            "  Passenger flights: {}{} of domestic passenger flights are long-haul; \
-             all departures incl. all-cargo flights: {}",
-            service(l.passenger_service_share, " and "),
-            p1(l.domestic_long_haul_share),
-            p1(l.all_departures_share)
+            "  Answer (state all three): {} of all departures incl. all-cargo flights; {}\
+             {} of domestic passenger flights (reporting carriers)",
+            p1(l.all_departures_share),
+            service(l.passenger_service_share, "; "),
+            p1(l.domestic_long_haul_share)
         ),
         format!(
             "  Domestic, reporting carriers: {} of {} flights = {}",
