@@ -67,10 +67,10 @@ pub fn round_to(x: f64, digits: usize) -> f64 {
     format!("{x:.digits$}").parse().unwrap_or(x)
 }
 
-/// `dir`, else `$AIRPORT_DATA_DIR`, else `<repo>/data`.
+/// `dir`, else `$AIRPORT_DATA_DIR`, else `v3/data`.
 pub fn data_dir(dir: Option<PathBuf>) -> PathBuf {
     dir.or_else(|| std::env::var_os("AIRPORT_DATA_DIR").map(PathBuf::from))
-        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../data")))
+        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/data")))
 }
 
 /// Lower-case hex SHA-256 of `bytes` (snapshot files are checked against manifest.json).
@@ -260,7 +260,7 @@ pub struct Ctx {
 }
 
 impl Ctx {
-    /// Load from `dir`, else `$AIRPORT_DATA_DIR`, else `<repo>/data`.
+    /// Load from `dir`, else `$AIRPORT_DATA_DIR`, else `v3/data`.
     pub fn load(dir: Option<PathBuf>) -> anyhow::Result<Ctx> {
         let dir = data_dir(dir);
         let snap = Snapshot::load(&dir.join("snapshot"))?;

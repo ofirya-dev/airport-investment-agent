@@ -31,14 +31,14 @@ $200M, 300,000 a year: 79.4 years (range 55.1 to 124.1), undiscounted.
 
 ## Run
 
-Rust 1.88+, run from `v3/`; data from `../data` (or `AIRPORT_DATA_DIR`). `OPENAI_API_KEY` for `serve`, `chat`, live `eval`.
+Rust 1.88+, run from `v3/`; data from `data/` (or `AIRPORT_DATA_DIR`). `OPENAI_API_KEY` for `serve`, `chat`, live `eval`.
 
 ```sh
 cargo run --release -- brief                         # the four answers in full, offline
 cargo run --release -- serve                         # web chat, mic, read-aloud; 127.0.0.1:8080 only
 cargo run --release -- chat                          # the same agent in the terminal
 cargo run --release -- eval [--offline] [--out FILE] # the eval set: truths only, or the live model
-cargo run --release -- refresh [--check]             # rebuild the snapshot from the public sources
+cargo run --release --features refresh -- refresh [--check]  # rebuild snapshot (opt-in feature)
 ```
 
 ## Assignment -> where
@@ -55,5 +55,5 @@ cargo run --release -- refresh [--check]             # rebuild the snapshot from
 Checks: `cargo test` (no key; unit tests recompute each method by hand, `tests/golden.rs` checks
 `../tests/fixtures/frozen_outputs.json`) and `cargo clippy --all-targets -- -D warnings`. A deficit
 or score is screening evidence, not a forecast or investment advice. Caps and gate counts
-(`../data/reference/*.csv`) are hand-sourced, each with URL and date.
-Size (measured, `wc -l`): src before `#[cfg(test)]` 4,644 (refresh 880, eval 248); tests 1,656 (in-file 1,473, `tests/` 183); web 216.
+(`data/reference/*.csv`) are hand-sourced, each with URL and date.
+Size (measured, `wc -l`): src before `#[cfg(test)]` 4,647 (refresh 880, eval 248); tests 1,579 (in `src/` 1,396, `tests/` 183); web 216.

@@ -428,7 +428,7 @@ mod tests {
 
     #[test]
     fn manifest_round_trips_byte_for_byte() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../data/snapshot/manifest.json");
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/data/snapshot/manifest.json");
         let text = fs::read_to_string(path).unwrap().replace("\r\n", "\n");
         let manifest: Manifest = serde_json::from_str(&text).unwrap();
         assert_eq!(serde_json::to_string_pretty(&manifest).unwrap() + "\n", text);

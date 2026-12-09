@@ -202,7 +202,7 @@ impl Snapshot {
 #[cfg(test)]
 pub fn test_ctx() -> &'static Ctx {
     static CTX: std::sync::OnceLock<Ctx> = std::sync::OnceLock::new();
-    CTX.get_or_init(|| Ctx::load(Some(concat!(env!("CARGO_MANIFEST_DIR"), "/../data").into())).expect("snapshot loads"))
+    CTX.get_or_init(|| Ctx::load(Some(concat!(env!("CARGO_MANIFEST_DIR"), "/data").into())).expect("snapshot loads"))
 }
 
 #[cfg(test)]

@@ -9,13 +9,13 @@ use serde_json::{Value, json};
 
 fn ctx() -> &'static Ctx {
     static CTX: OnceLock<Ctx> = OnceLock::new();
-    CTX.get_or_init(|| Ctx::load(Some(concat!(env!("CARGO_MANIFEST_DIR"), "/../data").into())).expect("snapshot loads"))
+    CTX.get_or_init(|| Ctx::load(Some(concat!(env!("CARGO_MANIFEST_DIR"), "/data").into())).expect("snapshot loads"))
 }
 
 fn golden() -> &'static Value {
     static GOLDEN: OnceLock<Value> = OnceLock::new();
     GOLDEN.get_or_init(|| {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures/frozen_outputs.json");
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/frozen_outputs.json");
         serde_json::from_str(&std::fs::read_to_string(path).expect("fixture")).expect("json")
     })
 }

@@ -5,7 +5,12 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         // Rebuilds the API tables from the public sources; needs no loaded snapshot.
+        #[cfg(feature = "refresh")]
         Some("refresh") => airport_v3::refresh::run(&args[1..])?,
+        #[cfg(not(feature = "refresh"))]
+        Some("refresh") => {
+            anyhow::bail!("`refresh` is not in this build; rebuild with `cargo build --release --features refresh`")
+        }
         Some("brief") => print!("{}", airport_v3::brief::brief(&Ctx::load(None)?)?),
         Some("serve") => airport_v3::server::serve(&Ctx::load(None)?, &args[1..])?,
         Some("eval") => {
