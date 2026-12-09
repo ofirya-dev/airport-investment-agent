@@ -1,4 +1,4 @@
-//! Long-haul share by route (worker 4): port of v2 analytics/long_haul.py.
+//! Long-haul share of departures, counted route by route.
 //!
 //! Long-haul has no single definition, so the threshold is a parameter (default 3,000 statute
 //! miles; 2,485 mi = 4,000 km is the other common one). On-Time gives the exact domestic share
@@ -342,4 +342,81 @@ pub fn render(_ctx: &Ctx, l: &LongHaulShare) -> String {
     lines.extend(l.assumptions.iter().map(|x| format!("Assumption: {x}")));
     lines.extend(l.caveats.iter().map(|x| format!("Caveat: {x}")));
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::test_ctx;
+
+    const AIRPORTS: [&str; 5] = ["ANC", "LAX", "JFK", "HNL", "BOS"];
+
+    /// (all, long-haul) departures from the airport's T-100 segment rows that pass `keep`.
+    fn count(code: &str, threshold: f64, keep: impl Fn(&crate::model::T100Segment) -> bool) -> (i64, i64) {
+        let ctx = test_ctx();
+        let end = ctx.kpis.t100_month;
+        let rows = ctx.snap.segments.iter().filter(|s| s.origin == code && s.month > end - 12 && s.month <= end);
+        rows.filter(|s| keep(s)).fold((0, 0), |(all, long), s| {
+            (all + s.departures, long + if s.distance_mi >= threshold { s.departures } else { 0 })
+        })
+    }
+
+    #[test]
+    fn share_is_long_haul_departures_over_all_departures_from_the_segment_rows() {
+        for code in AIRPORTS {
+            for threshold in [ALTERNATIVE_THRESHOLD_MI, DEFAULT_THRESHOLD_MI] {
+                let l = long_haul_share(test_ctx(), code, threshold).expect(code);
+                assert_eq!(l.method, DIRECT, "{code}");
+                let (all, long) = count(code, threshold as f64, |_| true);
+                let p = &l.populations[0];
+                assert_eq!((p.departures, p.long_haul_departures, p.unknown_distance_departures), (all, long, 0));
+                let share = l.all_departures_share.expect("share");
+                assert!((share - long as f64 / all as f64).abs() < 1e-12, "{code} at {threshold}");
+                // The route-level total reconciles with the airport-level table.
+                let gap = (all as f64 / l.all_carrier_departures as f64 - 1.0).abs();
+                assert!(gap <= RECONCILE_TOLERANCE, "{code}: {gap}");
+                // The domestic passenger-flight share is its own ratio, from On-Time.
+                let domestic = l.domestic_long_haul_flights as f64 / l.domestic_flights as f64;
+                assert!((l.domestic_long_haul_share.expect("domestic") - domestic).abs() < 1e-12);
+            }
+        }
+    }
+
+    #[test]
+    fn populations_partition_the_departures() {
+        for code in AIRPORTS {
+            let l = long_haul_share(test_ctx(), code, DEFAULT_THRESHOLD_MI).expect(code);
+            let pair = |i: usize| (l.populations[i].departures, l.populations[i].long_haul_departures);
+            let (all, passenger, cargo, domestic, international) = (pair(0), pair(1), pair(2), pair(3), pair(4));
+            // Domestic and international split every departure exactly.
+            assert_eq!((domestic.0 + international.0, domestic.1 + international.1), all, "{code}");
+            // Passenger and cargo service split it too, apart from any other service class.
+            let other = count(code, 3000.0, |s| !matches!(s.service_class.as_str(), "F" | "L" | "G" | "P"));
+            assert_eq!((passenger.0 + cargo.0 + other.0, passenger.1 + cargo.1 + other.1), all, "{code}");
+            assert_eq!(passenger, count(code, 3000.0, |s| matches!(s.service_class.as_str(), "F" | "L")), "{code}");
+            assert_eq!(international, count(code, 3000.0, |s| !s.domestic), "{code}");
+            for p in &l.populations {
+                assert!(p.long_haul_departures <= p.departures && p.share.is_none_or(|s| (0.0..=1.0).contains(&s)));
+            }
+        }
+    }
+
+    #[test]
+    fn a_lower_threshold_never_lowers_the_share() {
+        for code in AIRPORTS {
+            let l = long_haul_share(test_ctx(), code, DEFAULT_THRESHOLD_MI).expect(code);
+            let thresholds: Vec<i64> = l.by_definition.iter().map(|t| t.threshold_mi).collect();
+            assert_eq!(thresholds, [DEFAULT_THRESHOLD_MI, ALTERNATIVE_THRESHOLD_MI]);
+            let (strict, loose) = (&l.by_definition[0], &l.by_definition[1]);
+            assert!(loose.all_departures_share >= strict.all_departures_share, "{code}");
+            assert!(loose.passenger_service_share >= strict.passenger_service_share, "{code}");
+            assert!(loose.passenger_flights_share >= strict.passenger_flights_share, "{code}");
+            let wide = long_haul_share(test_ctx(), code, ALTERNATIVE_THRESHOLD_MI).expect(code);
+            for (a, b) in wide.populations.iter().zip(&l.populations) {
+                assert!(a.long_haul_departures >= b.long_haul_departures && a.departures == b.departures, "{code}");
+            }
+            // No route is 20,000 miles long.
+            assert_eq!(long_haul_share(test_ctx(), code, 20_000).expect(code).all_departures_share, Some(0.0));
+        }
+    }
 }

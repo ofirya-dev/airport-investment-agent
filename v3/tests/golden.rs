@@ -1,5 +1,6 @@
-//! v3 must reproduce v2's frozen investment outputs (tests/fixtures/frozen_outputs.json) and the
-//! figures v2 prints for the brief's four questions.
+//! Golden outputs: `tests/fixtures/frozen_outputs.json` holds the committed expected results for
+//! the brief's questions (scores, ranks, statuses, congestion, deficit, paybacks), and the list
+//! below holds the lines `brief` must print. Regenerate only for an intended method change.
 use std::sync::OnceLock;
 
 use airport_v3::model::Ctx;
@@ -11,16 +12,16 @@ fn ctx() -> &'static Ctx {
     CTX.get_or_init(|| Ctx::load(None).expect("snapshot loads"))
 }
 
-fn frozen() -> &'static Value {
-    static FROZEN: OnceLock<Value> = OnceLock::new();
-    FROZEN.get_or_init(|| {
+fn golden() -> &'static Value {
+    static GOLDEN: OnceLock<Value> = OnceLock::new();
+    GOLDEN.get_or_init(|| {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures/frozen_outputs.json");
         serde_json::from_str(&std::fs::read_to_string(path).expect("fixture")).expect("json")
     })
 }
 
 #[test]
-fn new_england_ranking_matches_v2() {
+fn new_england_ranking_matches_golden() {
     let states = geography::region_states("new-england").expect("region");
     let ranking = scoring::rank_airports(ctx(), &geography::airports_in_states(ctx(), &states));
     let scores: Vec<Value> = ranking
@@ -33,37 +34,37 @@ fn new_england_ranking_matches_v2() {
             })
         })
         .collect();
-    let expected = frozen()["ranking"].as_array().expect("ranking");
+    let expected = golden()["ranking"].as_array().expect("ranking");
     assert_eq!(scores.len(), expected.len());
     for (got, want) in scores.iter().zip(expected) {
         assert_eq!(got, want, "ranking entry {}", want["airport"]);
     }
-    assert_eq!(json!(ranking.terminal_fit_order), frozen()["terminal_fit_order"]);
-    assert_eq!(json!(ranking.near_tie), frozen()["near_tie"]);
+    assert_eq!(json!(ranking.terminal_fit_order), golden()["terminal_fit_order"]);
+    assert_eq!(json!(ranking.near_tie), golden()["near_tie"]);
 }
 
 #[test]
-fn congestion_matches_v2() {
+fn la_vs_santa_ana_congestion_matches_golden() {
     let c = congestion::compare_congestion(ctx(), &["LAX".to_string(), "SNA".to_string()]);
     let got: serde_json::Map<String, Value> = c.airports.iter().map(|a| (a.airport.clone(), json!(a.index))).collect();
-    assert_eq!(Value::Object(got), frozen()["congestion"]);
+    assert_eq!(Value::Object(got), golden()["congestion"]);
 }
 
 #[test]
-fn sfo_unmet_demand_matches_v2() {
+fn sfo_headroom_deficit_matches_golden() {
     let u = unmet::unmet_demand(ctx(), "SFO", 0.85).expect("SFO");
     let got = json!({
         "seat_shortfall_t12m": u.seat_shortfall_t12m,
         "months_above_target": u.months_above_target,
         "target_sensitivity": u.target_sensitivity,
     });
-    assert_eq!(got, frozen()["sfo"]);
+    assert_eq!(got, golden()["sfo"]);
     assert_eq!(u.extra_departures_t12m, Some(396));
     assert_eq!(u.months_covered, 12);
 }
 
 #[test]
-fn payback_matches_v2() {
+fn payback_matches_golden() {
     let inputs = [("PWM", 2e8, 3e5), ("BOS", 5e8, 5e5), ("SNA", 5e8, 5e5), ("DAL", 5e8, 5e5), ("BGR", 1e8, 5e4)];
     for (code, capex, added) in inputs {
         let p = payback::payback_screen(ctx(), code, Some(capex), Some(added), None).expect(code);
@@ -74,13 +75,13 @@ fn payback_matches_v2() {
             "needs": p.needs,
             "capped": p.not_computed_because.is_some(),
         });
-        assert_eq!(got, frozen()["payback"][code], "payback {code}");
+        assert_eq!(got, golden()["payback"][code], "payback {code}");
     }
 }
 
 #[test]
 fn payback_inverse_and_missing_inputs() {
-    // v2: `airport-agent payback BOS --capex 200e6 --target-payback-years 20`
+    // BOS, $200M capex, 20-year target: the traffic the project needs, not a payback.
     let p = payback::payback_screen(ctx(), "BOS", Some(2e8), None, Some(20.0)).expect("BOS");
     let need = p.required_added_annual_enplanements.expect("required");
     let (low, high) = p.required_range.expect("range");
@@ -99,7 +100,7 @@ fn payback_inverse_and_missing_inputs() {
 }
 
 #[test]
-fn anc_long_haul_matches_v2() {
+fn anc_long_haul_counts_and_shares() {
     let l = long_haul::long_haul_share(ctx(), "ANC", 3000).expect("ANC");
     assert_eq!((l.domestic_long_haul_flights, l.domestic_flights), (990, 20_199));
     assert_eq!(l.method, "direct (T-100 segments)");
@@ -116,9 +117,9 @@ fn anc_long_haul_matches_v2() {
     assert!(long_haul::long_haul_share(ctx(), "ZZZ", 3000).is_none());
 }
 
-/// Lines and figures taken from v2's `airport-agent brief` output.
+/// The headline lines of the four answers, as `airport brief` must print them.
 #[test]
-fn brief_carries_v2_figures() {
+fn brief_prints_the_golden_figures() {
     let text = brief::brief(ctx()).expect("brief");
     let expected = [
         "=== Which airports in New England are strong candidates for terminal expansion?",
@@ -175,5 +176,5 @@ fn brief_carries_v2_figures() {
         "Assumption: A load factor of 85% is an assumed target",
     ];
     let missing: Vec<&str> = expected.iter().copied().filter(|line| !text.contains(line)).collect();
-    assert!(missing.is_empty(), "v2 brief figures missing from v3 brief:\n{}", missing.join("\n"));
+    assert!(missing.is_empty(), "golden figures missing from the brief:\n{}", missing.join("\n"));
 }

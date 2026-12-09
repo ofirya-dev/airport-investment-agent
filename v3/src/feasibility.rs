@@ -1,4 +1,4 @@
-//! Feasibility screen (worker 2): port of v2 analytics/feasibility.py.
+//! Feasibility screen: one status per airport, shown beside the score and never part of it.
 //! Sits beside the expansion score and never changes it: from the national percentiles it sorts
 //! an airport into one of four screening categories. Rules are uncalibrated assumptions.
 use serde::Serialize;
@@ -22,7 +22,7 @@ pub const PROFITABILITY_NOTE: &str = "Demand opportunity is not profitability: c
     revenue the airport would capture and actual terminal and gate capacity are not in the data; \
     payback_screen gives a simple payback from the investor's capex and the airport's filed revenue and margin.";
 
-/// (group, KPI field) in v2 order; fare premium is supporting evidence only.
+/// (group, KPI field) in evidence order; fare premium is supporting evidence only.
 const SIGNALS: [(&str, &str); 6] = [
     ("demand", "load_factor"),
     ("demand", "growth_yoy"),

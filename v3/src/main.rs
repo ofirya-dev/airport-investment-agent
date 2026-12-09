@@ -3,11 +3,14 @@ use anyhow::Result;
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let ctx = Ctx::load(None)?;
     match args.first().map(String::as_str) {
-        Some("brief") => print!("{}", airport_v3::brief::brief(&ctx)?),
-        Some("chat") | None => airport_v3::agent::chat(&ctx)?,
-        Some(other) => anyhow::bail!("unknown command `{other}`; use `brief` or `chat`"),
+        // Rebuilds the API tables from the public sources; needs no loaded snapshot.
+        Some("refresh") => airport_v3::refresh::run(&args[1..])?,
+        Some("brief") => print!("{}", airport_v3::brief::brief(&Ctx::load(None)?)?),
+        Some("chat") | None => airport_v3::agent::chat(&Ctx::load(None)?)?,
+        Some(other) => {
+            anyhow::bail!("unknown command `{other}`; use `brief`, `chat` or `refresh [--check] [--out DIR]`")
+        }
     }
     Ok(())
 }

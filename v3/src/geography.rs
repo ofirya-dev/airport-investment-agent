@@ -1,5 +1,11 @@
-//! Regions and airport lookup (worker 2): port of v2 analytics/geography.py.
-use crate::model::Ctx;
+//! Regions and airport name resolution, so questions can use everyday names.
+//!
+//! Regions are the US Census Bureau divisions. Name resolution is deliberately simple: an exact
+//! code first, then a known abbreviation, then city and airport-name matches ordered by traffic.
+//! Ambiguity is returned to the caller, never hidden.
+use serde::Serialize;
+
+use crate::model::{Ctx, Kpis};
 
 /// US Census Bureau divisions: https://www2.census.gov/geo/pdfs/maps-data/maps/reference/us_regdiv.pdf
 const REGIONS: [(&str, &[&str]); 9] = [
@@ -13,6 +19,71 @@ const REGIONS: [(&str, &[&str]); 9] = [
     ("mountain", &["AZ", "CO", "ID", "MT", "NM", "NV", "UT", "WY"]),
     ("pacific", &["AK", "CA", "HI", "OR", "WA"]),
 ];
+
+/// Everyday abbreviations that do not appear in airport or city names.
+const ALIASES: [(&str, &str); 7] = [
+    ("la", "los angeles"),
+    ("sf", "san francisco"),
+    ("nyc", "new york"),
+    ("dc", "washington"),
+    ("oc", "santa ana"),
+    ("orange county", "santa ana"),
+    ("vegas", "las vegas"),
+];
+const MAX_CANDIDATES: usize = 5;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Candidate {
+    pub airport: String,
+    pub name: String,
+    pub city: Option<String>,
+    pub state: Option<String>,
+    pub passengers_t12m: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Resolution {
+    pub query: String,
+    /// Busiest first; more than one means the caller must choose or ask.
+    pub candidates: Vec<Candidate>,
+    pub ambiguous: bool,
+    pub note: String,
+}
+
+/// Airports a loose name may mean: a three-letter code matches itself; otherwise the query (or
+/// the name its abbreviation stands for) is looked for inside city and airport names.
+pub fn resolve_airport(ctx: &Ctx, query: &str) -> Resolution {
+    let text = query.trim();
+    let candidate = |k: &Kpis| Candidate {
+        airport: k.airport.clone(),
+        name: k.name.clone(),
+        city: k.city.clone(),
+        state: k.state.clone(),
+        passengers_t12m: k.passengers_t12m,
+    };
+    let done = |candidates: Vec<Candidate>, note: &str| Resolution {
+        query: query.into(),
+        ambiguous: candidates.len() > 1,
+        candidates,
+        note: note.into(),
+    };
+    if let Some(k) = ctx.kpis.get(text).filter(|_| text.chars().count() == 3) {
+        return done(vec![candidate(k)], "matched an airport code");
+    }
+    let lower = text.to_lowercase();
+    let needle = ALIASES.iter().find(|(short, _)| *short == lower).map_or(lower.as_str(), |(_, full)| full);
+    let within = |field: &str| field.to_lowercase().contains(needle);
+    let mut matches: Vec<&Kpis> =
+        ctx.kpis.rows.values().filter(|k| k.city.as_deref().is_some_and(within) || within(&k.name)).collect();
+    matches.sort_by(|a, b| b.passengers_t12m.cmp(&a.passengers_t12m).then_with(|| a.airport.cmp(&b.airport)));
+    let candidates: Vec<Candidate> = matches.into_iter().take(MAX_CANDIDATES).map(candidate).collect();
+    let note = match candidates.len() {
+        0 => "no airport matched; try a code or a city name",
+        1 => "single match",
+        _ => "several airports match; candidates are ordered by passenger traffic",
+    };
+    done(candidates, note)
+}
 
 /// States of a Census division; accepts "New England", "new_england", "new-england".
 pub fn region_states(region: &str) -> Option<Vec<&'static str>> {
@@ -37,9 +108,50 @@ mod tests {
     fn regions_and_candidates() {
         assert_eq!(region_states(" New England "), Some(vec!["CT", "MA", "ME", "NH", "RI", "VT"]));
         assert_eq!(region_states("atlantis"), None);
-        let ctx = Ctx::load(None).unwrap();
-        let ne = airports_in_states(&ctx, &region_states("new_england").unwrap());
-        assert_eq!(ne.len(), 57); // 10 ranked + 47 below the 100k threshold, as v2
+        let ctx = crate::data::test_ctx();
+        let ne = airports_in_states(ctx, &region_states("new_england").unwrap());
+        assert_eq!(ne.len(), 57); // 10 in the percentile universe + 47 below its 100k-passenger floor
         assert_eq!(&ne[..3], ["BOS", "BDL", "PVD"]);
+    }
+
+    fn codes(query: &str) -> (Vec<String>, bool) {
+        let r = resolve_airport(crate::data::test_ctx(), query);
+        assert_eq!(r.ambiguous, r.candidates.len() > 1, "{query}");
+        (r.candidates.into_iter().map(|c| c.airport).collect(), r.ambiguous)
+    }
+
+    #[test]
+    fn everyday_names_resolve_to_codes() {
+        let one = |code: &str| (vec![code.to_string()], false);
+        for query in ["LA", "la", "Los Angeles", " lax "] {
+            assert_eq!(codes(query), one("LAX"), "{query}");
+        }
+        for query in ["Santa Ana", "Orange County", "OC", "John Wayne", "SNA"] {
+            assert_eq!(codes(query), one("SNA"), "{query}");
+        }
+        assert_eq!(resolve_airport(crate::data::test_ctx(), "sfo").note, "matched an airport code");
+    }
+
+    #[test]
+    fn ambiguous_names_list_candidates_busiest_first() {
+        // A city with several airports is reported as ambiguous, the main airport first.
+        assert_eq!(codes("Anchorage"), (vec!["ANC".into(), "MRI".into()], true));
+        assert_eq!(codes("San Francisco"), (vec!["SFO".into(), "OAK".into()], true));
+        assert_eq!(codes("SF").0[0], "SFO");
+        // Portland is Oregon or Maine: both are returned, neither is chosen silently.
+        let (portland, ambiguous) = codes("Portland");
+        assert!(ambiguous && portland[..2] == ["PDX", "PWM"]);
+        let r = resolve_airport(crate::data::test_ctx(), "New York");
+        assert_eq!(r.candidates.len(), MAX_CANDIDATES);
+        assert!(r.candidates.windows(2).all(|w| w[0].passengers_t12m >= w[1].passengers_t12m));
+    }
+
+    #[test]
+    fn unmatched_names_return_nothing_rather_than_a_guess() {
+        // Matching is a plain substring of the city or airport name: "City, State" is not parsed.
+        for query in ["Portland, Maine", "Atlantis", "ZZZ"] {
+            let r = resolve_airport(crate::data::test_ctx(), query);
+            assert!(r.candidates.is_empty() && !r.ambiguous && r.note.starts_with("no airport matched"), "{query}");
+        }
     }
 }

@@ -1,4 +1,4 @@
-//! Form 127 revenue per enplanement: port of v2 analytics/revenue.py.
+//! FAA Form 127 revenue per enplanement, from each airport's latest filing.
 //! Whole-airport operating revenue for one sponsor fiscal year over that filing's enplanements,
 //! placed as a percentile among universe airports with a value. Not terminal-specific, not a forecast.
 use serde::Serialize;
@@ -30,7 +30,7 @@ fn latest_year(ctx: &Ctx) -> Option<i32> {
     ctx.snap.cats.iter().map(|f| f.fiscal_year).max()
 }
 
-/// Latest-fiscal-year filing for an airport (IATA code; maps to FAA LOC ID like v2 `faa_loc_id`).
+/// Latest-fiscal-year filing for an airport (IATA code; mapped to the FAA LOC ID the filing uses).
 /// A location id matching no airport's IATA code is looked up as filed, unless it is the
 /// location id of another airport.
 pub fn filing<'a>(ctx: &'a Ctx, airport: &str) -> Option<&'a CatsFiling> {
@@ -45,7 +45,7 @@ pub fn filing<'a>(ctx: &'a Ctx, airport: &str) -> Option<&'a CatsFiling> {
     ctx.snap.cats.iter().find(|f| f.fiscal_year == year && f.airport == loc)
 }
 
-/// Python `round(x, 4)`: correctly rounded on the exact binary value.
+/// Four decimals, correctly rounded on the exact binary value.
 fn round4(x: f64) -> f64 {
     format!("{x:.4}").parse().unwrap_or(x)
 }
@@ -88,9 +88,9 @@ pub fn compare_revenue(ctx: &Ctx, airports: &[String]) -> Vec<AirportRevenue> {
 mod tests {
     use super::*;
 
-    /// Expected values printed by v2 `compare_revenue` on the same snapshot.
+    /// Reference values computed independently with SQL (DuckDB) over the same snapshot.
     #[test]
-    fn matches_v2() {
+    fn revenue_matches_reference_values() {
         let ctx = crate::data::test_ctx();
         let codes: Vec<String> = ["bos", "PWM", "ORH", "AZA", "SFO", "ZZZ"].map(String::from).to_vec();
         let got = compare_revenue(ctx, &codes);

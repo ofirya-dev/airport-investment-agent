@@ -1,4 +1,4 @@
-//! Payback screen from filed revenue and the investor's capex (worker 4): port of v2 payback.py.
+//! Payback screen from filed revenue and the investor's capex.
 //!
 //! - annual operating cash = added enplanements x revenue per enplanement x margin
 //! - simple payback (years) = capex / annual operating cash
@@ -49,7 +49,7 @@ pub struct PaybackScreen {
     pub payback_years_range: Option<(f64, f64)>,
     /// Inputs to ask the investor for; empty when the figure is computed. Costs are never invented.
     pub needs: Vec<String>,
-    /// Set when a sourced cap stops the computation (v2 `not_computed_because`).
+    /// Set when a sourced cap stops the computation; holds the cap's sourced text.
     pub not_computed_because: Option<String>,
     pub target_payback_years: Option<f64>,
     /// capex / (target x revenue per enplanement x margin); a requirement, not a forecast.
@@ -75,7 +75,7 @@ pub fn payback_screen(
     target_payback_years: Option<f64>,
 ) -> Option<PaybackScreen> {
     let k = ctx.kpis.get(airport)?;
-    // v2 reads the latest fiscal year in the table; an airport without a filing for it has none.
+    // Only the latest fiscal year in the table is used; an airport without a filing for it has none.
     let year = ctx.snap.cats.iter().map(|f| f.fiscal_year).max();
     let filing = revenue::filing(ctx, &k.airport).filter(|f| Some(f.fiscal_year) == year);
     let rpe = filing.and_then(|f| f.revenue_per_enplanement);
@@ -204,4 +204,112 @@ pub fn render(_ctx: &Ctx, p: &PaybackScreen) -> String {
     lines.extend(p.needs.iter().map(|x| format!("  Needs input: {x}")));
     lines.extend(p.assumptions.iter().map(|x| format!("Assumption: {x}")));
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::test_ctx;
+
+    /// (revenue per enplanement, margin before depreciation) straight from the Form 127 filing.
+    fn filed(code: &str) -> (f64, f64) {
+        let f = revenue::filing(test_ctx(), code).expect("filing");
+        let revenue = f.operating_revenue_usd.expect("revenue") as f64;
+        let costs = f.operating_expenses_before_depreciation_usd.expect("costs") as f64;
+        (f.revenue_per_enplanement.expect("revenue per enplanement"), (revenue - costs) / revenue)
+    }
+    fn screen(code: &str, capex: Option<f64>, added: Option<f64>, target: Option<f64>) -> PaybackScreen {
+        payback_screen(test_ctx(), code, capex, added, target).expect(code)
+    }
+
+    #[test]
+    fn payback_is_capex_over_annual_operating_cash() {
+        let (capex, added) = (2e8, 3e5);
+        let (rpe, margin) = filed("PWM");
+        let cash = added * rpe * margin; // the formula in the module header, by hand
+        let p = screen("PWM", Some(capex), Some(added), None);
+        assert!(p.needs.is_empty() && p.not_computed_because.is_none());
+        assert!((p.annual_operating_cash_usd.unwrap() - cash).abs() <= 0.5);
+        let years = p.payback_years.unwrap();
+        assert!((years - capex / cash).abs() <= 0.05, "{years} vs {}", capex / cash);
+        // The range moves traffic and revenue 20% each way and brackets the central figure.
+        let (fast, slow) = p.payback_years_range.unwrap();
+        assert!(fast < years && years < slow);
+        assert!((fast - capex / (cash * 1.2 * 1.2)).abs() <= 0.05 && (slow - capex / (cash * 0.8 * 0.8)).abs() <= 0.05);
+        // Linear in capex, inverse in traffic.
+        let double = |capex, added| screen("PWM", Some(capex), Some(added), None).payback_years.unwrap();
+        assert!((double(2.0 * capex, added) - 2.0 * capex / cash).abs() <= 0.05);
+        assert!((double(capex, 2.0 * added) - capex / (2.0 * cash)).abs() <= 0.05);
+    }
+
+    #[test]
+    fn target_payback_inverse_round_trips() {
+        let (rpe, margin) = filed("PWM");
+        for target in [10.0, 15.0, 25.0] {
+            let p = screen("PWM", Some(2e8), None, Some(target));
+            let need = p.required_added_annual_enplanements.unwrap();
+            assert!((need as f64 - 2e8 / (target * rpe * margin)).abs() <= 0.5);
+            let (low, high) = p.required_range.unwrap();
+            assert!(low < need && need < high);
+            assert!(p.needs.is_empty() && p.payback_years.is_none(), "a requirement, not a payback");
+            let share = p.required_share_of_t12m.unwrap();
+            assert!((share - need as f64 / p.enplanements_t12m as f64).abs() <= 0.0005);
+            // The required traffic, fed back in, pays back in the target period.
+            assert_eq!(screen("PWM", Some(2e8), Some(need as f64), None).payback_years, Some(target));
+        }
+    }
+
+    #[test]
+    fn missing_investor_inputs_are_asked_for_not_invented() {
+        let p = screen("PWM", None, None, None);
+        assert!(p.needs.iter().any(|n| n.starts_with("capex_usd")));
+        assert!(p.needs.iter().any(|n| n.starts_with("added_annual_enplanements")));
+        assert!(p.payback_years.is_none() && p.annual_operating_cash_usd.is_none() && p.required_range.is_none());
+        assert!(payback_screen(test_ctx(), "ZZZ", Some(1e8), Some(1e5), None).is_none());
+    }
+
+    #[test]
+    fn a_thin_filed_margin_stops_the_computation_with_a_reason() {
+        let ctx = test_ctx();
+        let mut thin = 0;
+        for code in &ctx.kpis.universe {
+            let p = screen(code, Some(1e8), Some(1e5), Some(20.0));
+            let Some(margin) = p.operating_margin else { continue };
+            if p.not_computed_because.is_some() {
+                continue;
+            }
+            if margin < MIN_FILED_MARGIN - 0.0005 {
+                thin += 1;
+                assert!(p.needs.iter().any(|n| n.starts_with("operating_margin") && n.contains("too thin")), "{code}");
+                assert!(p.payback_years.is_none() && p.required_added_annual_enplanements.is_none(), "{code}");
+            } else if margin > MIN_FILED_MARGIN + 0.0005 && p.revenue_per_enplanement.is_some() {
+                assert!(p.payback_years.is_some() && p.needs.is_empty(), "{code}");
+            }
+        }
+        assert!(thin > 0, "the snapshot has airports filing a margin under 5%");
+    }
+
+    #[test]
+    fn a_sourced_passenger_or_gate_cap_stops_the_computation_with_a_reason() {
+        let ctx = test_ctx();
+        let capped: Vec<&str> = ctx
+            .refs
+            .constraints
+            .iter()
+            .filter(|c| TERMINAL_CAP_KINDS.contains(&c.kind.as_str()))
+            .map(|c| c.airport.as_str())
+            .collect();
+        assert!(capped.contains(&"SNA"));
+        for code in &ctx.kpis.universe {
+            let p = screen(code, Some(5e8), Some(5e5), Some(20.0));
+            if capped.contains(&code.as_str()) {
+                let reason = p.not_computed_because.expect(code);
+                assert!(reason.contains("cap") && reason.contains("no payback is computed"), "{code}: {reason}");
+                assert!(p.payback_years.is_none() && p.payback_years_range.is_none(), "{code}");
+                assert!(p.annual_operating_cash_usd.is_none() && p.required_added_annual_enplanements.is_none());
+            } else {
+                assert!(p.not_computed_because.is_none(), "{code}: a flight limit is not a terminal cap");
+            }
+        }
+    }
 }

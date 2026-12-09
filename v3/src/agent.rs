@@ -1,4 +1,4 @@
-//! Stdin chat loop over the OpenAI Responses API (worker 3). The key is read from the environment
+//! Stdin chat loop over the OpenAI Responses API. The key is read from the environment
 //! and only ever sent as the request's bearer token: it is never printed or logged.
 use std::io::{self, BufRead, Write};
 use std::time::Duration;
@@ -11,7 +11,7 @@ use crate::model::Ctx;
 use crate::{grounding, tools};
 
 const URL: &str = "https://api.openai.com/v1/responses";
-const DEFAULT_MODEL: &str = "gpt-6.2-sol"; // the model v2 recommends (.env.example)
+const DEFAULT_MODEL: &str = "gpt-6.2-sol"; // override with OPENAI_MODEL
 const MAX_STEPS: usize = 8;
 const MAX_MESSAGE_CHARS: usize = 4_000; // a question, not a document
 const MAX_OUTPUT_TOKENS: u32 = 8_000;
@@ -37,8 +37,12 @@ no tool confirms is the user's, not data: say so.
 expansions, airline news) may appear only as 'background to verify'.
 
 Method
-- Call the tools before answering any question about airport data; tools take exact IATA codes, so say which \
-airport you picked for a loose name. If a tool returns an error, correct the arguments once or say what is missing.
+- Call the tools before answering any question about airport data. The analytic tools take exact IATA codes: \
+when the user names an airport any other way ('LA', 'Santa Ana', 'Anchorage airport'), call resolve_airport \
+first and say in the answer which airport you picked (code and name). If it returns several candidates, take \
+the one the question clearly means (normally the first, the busiest) and name the alternatives, or ask when it \
+is not clear (Portland: Oregon or Maine?). If it finds none, ask for a city name or a code.
+- If a tool returns an error, correct the arguments once or say what is missing.
 - Lead with the answer, then the evidence; be concise; use a markdown table to compare airports.
 - Cite the sources and data period the tools report, the key assumptions (long-haul threshold, target load \
 factor, score weights) and the main caveat.
@@ -232,6 +236,8 @@ mod tests {
             "terminal_fit_order",
             "Cite the sources",
             "what the data lacks",
+            "call resolve_airport",
+            "which airport you picked",
         ] {
             assert!(SYSTEM_PROMPT.contains(rule), "{rule}");
         }

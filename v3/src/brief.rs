@@ -1,5 +1,5 @@
-//! The brief's four example questions, answered offline from data only (worker 4),
-//! plus the number formatting the text renderers share (Python `{:,}` / `{:.1%}` style).
+//! The brief's four example questions, answered offline from data only,
+//! plus the number formatting the text renderers share (thousands separators, percentages).
 use anyhow::{Context, Result};
 
 use crate::model::Ctx;
@@ -33,7 +33,7 @@ pub fn pct(value: Option<f64>, digits: usize) -> String {
     value.map_or("n/a".into(), |v| format!("{:.digits$}%", v * 100.0))
 }
 
-/// Python `round(x, 1)`.
+/// `x` to `digits` decimals, correctly rounded on the exact binary value.
 pub fn round_to(x: f64, digits: usize) -> f64 {
     format!("{x:.digits$}").parse().unwrap_or(x)
 }

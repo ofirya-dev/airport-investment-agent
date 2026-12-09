@@ -1,4 +1,4 @@
-//! Expansion score, robustness and terminal-fit order (worker 2): port of v2 analytics/scoring.py.
+//! Expansion score, weight robustness and terminal-fit order.
 //! Each component is the airport's percentile among US airports with 100k+ passengers; the score
 //! is the weighted sum scaled to 0..100. It measures demand opportunity, not profitability.
 use serde::Serialize;
@@ -78,7 +78,7 @@ pub struct Ranking {
     pub period: String,
 }
 
-/// Python-style `round(x, dp)`: correctly rounded on the exact binary value.
+/// `x` to `dp` decimals, correctly rounded on the exact binary value.
 pub(crate) fn round_dp(x: f64, dp: usize) -> f64 {
     format!("{x:.dp$}").parse().unwrap_or(x)
 }
@@ -409,7 +409,7 @@ mod tests {
 
     #[test]
     fn rounding_and_formatting() {
-        assert_eq!(round_dp(2.675, 2), 2.67); // as Python: the binary value is just below the tie
+        assert_eq!(round_dp(2.675, 2), 2.67); // the binary value is just below the tie
         assert_eq!(round_dp(0.5, 0), 0.0);
         assert_eq!(thousands(66705.04, 1), "66,705.0");
         assert_eq!(thousands(100000.0, 0), "100,000");
@@ -417,7 +417,7 @@ mod tests {
     }
 
     #[test]
-    fn new_england_matches_v2() {
+    fn new_england_scores_statuses_and_order() {
         let ctx = Ctx::load(None).unwrap();
         let r = rank_airports(&ctx, &airports_in_states(&ctx, &region_states("new-england").unwrap()));
         let c = |g, u, s, p, a| [g, u, s, p, a];

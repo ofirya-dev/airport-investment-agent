@@ -1,4 +1,4 @@
-//! Congestion index (worker 2): port of v2 analytics/congestion.py.
+//! Congestion index: the mean national percentile of five congestion indicators.
 //! Five indicators, each a percentile among US airports with 100k+ passengers; the index is their
 //! unweighted mean (0..100, higher = more congested).
 use serde::Serialize;
@@ -132,7 +132,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn la_vs_santa_ana_matches_v2() {
+    fn la_vs_santa_ana_index_and_limits() {
         let ctx = Ctx::load(None).unwrap();
         let c = compare_congestion(&ctx, &["sna".to_string(), "LAX".to_string(), "ZZZ".to_string(), "SNA".to_string()]);
         let got: Vec<_> = c.airports.iter().map(|a| (a.airport.as_str(), a.index)).collect();

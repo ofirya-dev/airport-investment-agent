@@ -1,4 +1,4 @@
-//! Capacity headroom deficit (worker 4): port of v2 analytics/unmet_demand.py.
+//! Capacity headroom deficit, the measurable proxy for unmet demand.
 //!
 //! Rejected demand cannot be observed in public data, so it is not estimated. What is measured
 //! is capacity headroom: per month, the seats needed to carry that month's passengers at an
@@ -109,7 +109,7 @@ pub struct UnmetDemand {
     pub caveats: Vec<String>,
 }
 
-/// One evidence line for the sourced gate count, None when not checked (v2 `gates.summary`).
+/// One evidence line for the sourced gate count, None when not checked.
 pub fn gate_line(ctx: &Ctx, airport: &str, passengers_t12m: i64) -> Option<String> {
     let g = ctx.refs.gates_for(airport)?;
     let per_gate = (passengers_t12m as f64 / g.gates as f64).round_ties_even();
@@ -278,4 +278,75 @@ pub fn render(_ctx: &Ctx, u: &UnmetDemand) -> String {
     lines.extend(u.assumptions.iter().map(|x| format!("Assumption: {x}")));
     lines.extend(u.caveats.iter().map(|x| format!("Caveat: {x}")));
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::test_ctx;
+
+    /// (passengers, seats) per month for the airport's trailing twelve T-100 months.
+    fn months(code: &str) -> Vec<(i64, i64)> {
+        let ctx = test_ctx();
+        let end = ctx.kpis.t100_month;
+        let rows = ctx.snap.t100.iter().filter(|r| r.airport == code && r.month > end - 12 && r.month <= end);
+        rows.filter(|r| r.seats > 0).map(|r| (r.passengers, r.seats)).collect()
+    }
+
+    #[test]
+    fn deficit_equals_a_hand_count_over_the_monthly_rows() {
+        for code in ["SFO", "LAX", "BOS", "PWM"] {
+            let rows = months(code);
+            assert_eq!(rows.len(), 12, "{code}");
+            for target in [0.80, 0.85, 0.90] {
+                // Seats needed at the target minus seats flown, whole seats (a half seat rounds to
+                // the even number), months above the target only.
+                let need = |&(p, s): &(i64, i64)| (p as f64 / target - s as f64).round_ties_even().max(0.0);
+                let by_hand: f64 = rows.iter().map(need).sum();
+                let above = rows.iter().filter(|&&(p, s)| p as f64 / s as f64 > target).count() as i64;
+                let u = unmet_demand(test_ctx(), code, target).expect(code);
+                assert_eq!(u.seat_shortfall_t12m, by_hand as i64, "{code} at {target}");
+                assert_eq!((u.months_above_target, u.months_covered), (above, 12), "{code} at {target}");
+                assert_eq!(u.months.iter().map(|m| m.seat_shortfall).sum::<i64>(), u.seat_shortfall_t12m);
+                // Equivalent departures = the deficit at the airport's average seats per departure.
+                let per_departure = u.seats_per_departure.expect("seats per departure");
+                let departures = u.extra_departures_t12m.expect("departures") as f64;
+                assert!((departures - u.seat_shortfall_t12m as f64 / per_departure).abs() <= 0.5);
+            }
+        }
+    }
+
+    #[test]
+    fn deficit_falls_as_the_target_rises() {
+        for code in ["SFO", "LAX", "SNA", "ANC"] {
+            let at = |target: f64| unmet_demand(test_ctx(), code, target).expect(code);
+            let runs: Vec<UnmetDemand> = (0..=10).map(|i| at(0.70 + 0.025 * i as f64)).collect();
+            for pair in runs.windows(2) {
+                assert!(pair[0].seat_shortfall_t12m >= pair[1].seat_shortfall_t12m, "{code}");
+                assert!(pair[0].months_above_target >= pair[1].months_above_target, "{code}");
+            }
+            for u in &runs {
+                assert_eq!(
+                    u.months_above_target == 0,
+                    u.seat_shortfall_t12m == 0,
+                    "{code}: no month above, no deficit"
+                );
+                assert!(u.months_above_target as usize <= u.months_covered);
+            }
+            // A target of 100% can never be exceeded: passengers never outnumber seats.
+            assert_eq!(at(1.0).seat_shortfall_t12m, 0, "{code}");
+        }
+    }
+
+    #[test]
+    fn sensitivity_carries_the_standard_targets_and_the_one_asked_for() {
+        let u = unmet_demand(test_ctx(), "SFO", 0.82).expect("SFO");
+        let targets: Vec<f64> = u.sensitivity.iter().map(|t| t.target_load_factor).collect();
+        assert_eq!(targets, [0.80, 0.82, 0.85, 0.90]);
+        assert_eq!(u.sensitivity[1].seat_shortfall_t12m, u.seat_shortfall_t12m);
+        assert_eq!(u.sensitivity[1].months_above_target, u.months_above_target);
+        assert_eq!(unmet_demand(test_ctx(), "SFO", 0.85).expect("SFO").sensitivity.len(), 3);
+        assert!(u.caveats[0].contains("Actual rejected demand is unknown"));
+        assert!(unmet_demand(test_ctx(), "ZZZ", 0.85).is_none());
+    }
 }

@@ -159,7 +159,7 @@ pub struct Reference {
     pub gates: Vec<GateCount>,
 }
 
-/// Per-airport KPIs over the trailing twelve months (port of v2 `AirportKpis`).
+/// Per-airport KPIs over the trailing twelve months.
 #[derive(Debug, Clone, Serialize)]
 pub struct Kpis {
     pub airport: String,

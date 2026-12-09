@@ -1,4 +1,4 @@
-//! Runtime number-grounding check (worker 3): port of v2 agent/grounding.py, without a regex crate.
+//! Runtime number-grounding check, hand-written scanning without a regex crate.
 //!
 //! 1. Extraction: digits with optional thousands commas and decimals, optional leading `$` or sign,
 //!    optional unit (`%`/`percent`/`pp`, `k`/`thousand`, `M`/`million`, `B`/`bn`/`billion`).
@@ -104,7 +104,7 @@ struct Match {
     end: usize,
 }
 
-/// The v2 `_NUMBER` pattern anchored at `p`.
+/// One number token anchored at `p`.
 fn number_at(t: &[char], p: usize) -> Option<Match> {
     if p > 0 && (word(t[p - 1]) || matches!(t[p - 1], '.' | ',')) {
         return None; // inside a word or another number

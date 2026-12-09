@@ -1,4 +1,4 @@
-//! Typed tools the model can call (worker 3): JSON schemas + dispatch onto the analytics.
+//! Typed tools the model can call: JSON schemas + dispatch onto the analytics.
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use serde::Serialize;
@@ -30,6 +30,11 @@ pub fn schemas() -> Value {
     };
     let number = |description: &str| json!({"type": ["number", "null"], "description": description});
     json!([
+        tool(
+            "resolve_airport",
+            "Find the IATA code for an airport given as a name, city or abbreviation ('LA', 'Santa Ana',              'Anchorage'). Give the city or airport name alone, without a state. Returns candidates, busiest              first; ambiguous is true when several match. Use it whenever the user did not give an exact code.",
+            json!({"query": {"type": "string", "description": "Airport name, city or abbreviation as the user wrote it"}})
+        ),
         tool(
             "rank_airports",
             "Rank airports by the expansion-opportunity score (0-100, weighted national KPI percentiles: growth, \
@@ -86,7 +91,9 @@ fn airport(ctx: &Ctx, value: &Value) -> Res<String> {
     let code = value.as_str().ok_or("airport must be a string IATA code")?.trim().to_uppercase();
     match ctx.kpis.get(&code) {
         Some(_) => Ok(code),
-        None => Err(format!("unknown airport `{code}`: not in the data; give a US IATA code such as BOS")),
+        None => Err(format!(
+            "unknown airport `{code}`: not an IATA code in the data; use resolve_airport with the name to find the code"
+        )),
     }
 }
 fn airports(ctx: &Ctx, value: &Value) -> Res<Vec<String>> {
@@ -118,6 +125,11 @@ fn run(ctx: &Ctx, name: &str, args: &Value) -> Res<Value> {
     let one = || airport(ctx, &args["airport"]);
     let no_data = |code: &str| format!("no data for {code} in the snapshot");
     match name {
+        "resolve_airport" => {
+            let query = args["query"].as_str().map(str::trim).filter(|q| !q.is_empty());
+            let found = geography::resolve_airport(ctx, query.ok_or("query must be an airport name, city or code")?);
+            serde_json::to_value(found).map(|result| json!({"result": result})).map_err(|e| e.to_string())
+        }
         "rank_airports" => {
             let mut codes = if args["airports"].is_null() { Vec::new() } else { airports(ctx, &args["airports"])? };
             if let Some(region) = args["region"].as_str() {
@@ -198,6 +210,7 @@ mod tests {
         assert_eq!(
             names,
             [
+                "resolve_airport",
                 "rank_airports",
                 "compare_congestion",
                 "long_haul_share",
@@ -234,5 +247,25 @@ mod tests {
         assert!(error("airport_kpis", json!({"airport": "zzz"})).contains("unknown airport `ZZZ`"));
         assert!(error("rank_airports", json!({"airports": ["ZZZ"], "region": null})).contains("ZZZ"));
         assert!(error("rank_airports", json!({"airports": null, "region": "atlantis"})).contains("unknown region"));
+        assert!(error("resolve_airport", json!({"query": "  "})).contains("query must be"));
+    }
+
+    #[test]
+    fn a_loose_name_resolves_to_the_code_the_other_tools_take() {
+        let ctx = crate::data::test_ctx();
+        let reply = |name: &str, args: Value| serde_json::from_str::<Value>(&call(ctx, name, &args)).unwrap();
+        // The analytic tools refuse a name and point at the resolver.
+        let refused = reply("compare_congestion", json!({"airports": ["LA", "Santa Ana"]}));
+        assert!(refused["error"].as_str().unwrap().contains("resolve_airport"));
+        let code = |query: &str| {
+            let found = reply("resolve_airport", json!({"query": query}));
+            assert_eq!(found["result"]["ambiguous"], json!(false), "{query}");
+            found["result"]["candidates"][0]["airport"].as_str().unwrap().to_string()
+        };
+        let codes = [code("LA"), code("Santa Ana")];
+        assert_eq!(codes, ["LAX", "SNA"]);
+        let compared = reply("compare_congestion", json!({"airports": codes}));
+        assert!(compared["text"].as_str().unwrap().contains("LAX") && compared["error"].is_null());
+        assert_eq!(reply("resolve_airport", json!({"query": "Portland"}))["result"]["ambiguous"], json!(true));
     }
 }

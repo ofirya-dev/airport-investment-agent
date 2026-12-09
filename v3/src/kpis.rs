@@ -1,4 +1,4 @@
-//! KPI table: port of v2 analytics/kpis.py (trailing-twelve-month KPIs and percentiles).
+//! KPI table: trailing-twelve-month KPIs per airport and their national percentiles.
 use std::collections::HashMap;
 
 use crate::model::{KpiTable, Kpis, Snapshot, month_label};
@@ -29,7 +29,7 @@ struct Ops {
     delayed_15: i64,
 }
 
-/// `n / d`, None when the denominator is zero (v2 `_ratio`, SQL `nullif`).
+/// `n / d`, None when the denominator is zero (as SQL `nullif`).
 fn ratio(n: f64, d: f64) -> Option<f64> {
     (d != 0.0).then(|| n / d)
 }
@@ -214,9 +214,9 @@ mod tests {
         got.is_some_and(|g| (g - want).abs() <= 1e-12 * want.abs().max(1.0))
     }
 
-    /// Expected values printed by v2 (`KpiTable(Store())`) on the same snapshot.
+    /// Reference values computed independently with SQL (DuckDB) over the same snapshot.
     #[test]
-    fn matches_v2() {
+    fn kpis_match_reference_values() {
         let t = &crate::data::test_ctx().kpis;
         assert_eq!((t.rows.len(), t.universe.len()), (1052, 228));
         assert_eq!((t.t12m_label().as_str(), t.ontime_label().as_str()), ("2025-09 to 2026-08", "2025-10 to 2026-09"));
