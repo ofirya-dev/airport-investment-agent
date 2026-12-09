@@ -15,7 +15,46 @@
   [tool] resolve_airport {"query":"LA"}
   [tool] airport_kpis {"airport":"LAX"}
   [tool] resolve_airport {"query":"Santa Ana"}
-  [tool] compare_congestion {"airports":["SNA"]}
+  [tool] compare_congestion {"airports": ["SNA"]}
+  [tool] airport_kpis {"airport": "SNA"}
+  [tool] resolve_airport {"query":"Portland"}
+  [tool] payback_screen {"added_annual_enplanements":null,"airport":"PWM","capex_usd":null,"target_payback_years":null}
+  [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":200000000,"target_payback_years":null}
+  [tool] airport_kpis {"airport":"SFO"}
+  [tool] resolve_airport {"query":"Boston Logan"}
+  [tool] rank_airports {"airports":["BOS"],"region":null}
+  [tool] resolve_airport {"query":"Atlantis International Airport"}
+  [tool] airport_kpis {"airport":"SFO"}
+  [tool] rank_airports {"airports":null,"region":"mountain"}
+  [tool] compare_congestion {"airports":["JFK","EWR","LGA"]}
+  [tool] long_haul_share {"airport":"HNL","threshold_mi":null}
+  [tool] payback_screen {"added_annual_enplanements":null,"airport":"BDL","capex_usd":150000000,"target_payback_years":20}
+  [tool] payback_screen {"added_annual_enplanements":100000,"airport":"BGR","capex_usd":50000000,"target_payback_years":null}
+  [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":200000000,"target_payback_years":null}
+  [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":150000000,"target_payback_years":null}
+  [tool] rank_airports {"airports":["PWM"],"region":null}
+  [tool] payback_screen {"added_annual_enplanements":null,"airport":"BGR","capex_usd":50000000,"target_payback_years":15}
+  [tool] payback_screen {"added_annual_enplanements":1000000,"airport":"SNA","capex_usd":300000000,"target_payback_years":null}
+  [tool] payback_screen {"added_annual_enplanements":200000,"airport":"ZZZ","capex_usd":100000000,"target_payback_years":null}
+  [tool] rank_airports {"airports":null,"region":"new-england"}
+  [tool] resolve_airport {"query": "LA"}
+  [tool] resolve_airport {"query": "Santa Ana"}
+  [tool] compare_congestion {"airports":["LAX","SNA"]}
+  [tool] resolve_airport {"query":"Anchorage airport"}
+  [tool] long_haul_share {"airport":"ANC","threshold_mi":null}
+  [tool] unmet_demand {"airport": "SFO", "target_load_factor": null}
+  [tool] airport_kpis {"airport": "SFO"}
+  [tool] unmet_demand {"airport": "SFO", "target_load_factor": null}
+  [tool] airport_kpis {"airport": "SFO"}
+  [tool] unmet_demand {"airport":"SFO","target_load_factor":0.8}
+  [tool] resolve_airport {"query":"Anchorage airport"}
+  [tool] long_haul_share {"airport":"ANC","threshold_mi":null}
+  [tool] long_haul_share {"airport":"ANC","threshold_mi":2500}
+  [tool] resolve_airport {"query":"LA"}
+  [tool] airport_kpis {"airport":"LAX"}
+  [tool] resolve_airport {"query":"Santa Ana"}
+  [tool] compare_congestion {"airports": ["SNA"]}
+  [tool] airport_kpis {"airport": "SNA"}
   [tool] resolve_airport {"query":"Portland"}
   [tool] payback_screen {"added_annual_enplanements":null,"airport":"PWM","capex_usd":null,"target_payback_years":null}
   [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":200000000,"target_payback_years":null}
@@ -34,129 +73,171 @@
   [tool] payback_screen {"added_annual_enplanements":null,"airport":"BGR","capex_usd":50000000,"target_payback_years":15}
   [tool] payback_screen {"added_annual_enplanements":1000000,"airport":"SNA","capex_usd":300000000,"target_payback_years":null}
   [tool] payback_screen {"added_annual_enplanements":200000,"airport":"ZZZ","capex_usd":100000000,"target_payback_years":null}
-Model: gpt-6.2-sol
+  [tool] rank_airports {"airports":null,"region":"new-england"}
+  [tool] resolve_airport {"query": "LA"}
+  [tool] resolve_airport {"query": "Santa Ana"}
+  [tool] compare_congestion {"airports":["LAX","SNA"]}
+  [tool] resolve_airport {"query":"Anchorage airport"}
+  [tool] long_haul_share {"airport":"ANC","threshold_mi":null}
+  [tool] unmet_demand {"airport":"SFO","target_load_factor":null}
+  [tool] unmet_demand {"airport": "SFO", "target_load_factor": null}
+  [tool] airport_kpis {"airport": "SFO"}
+  [tool] unmet_demand {"airport":"SFO","target_load_factor":0.8}
+  [tool] resolve_airport {"query":"Anchorage airport"}
+  [tool] long_haul_share {"airport":"ANC","threshold_mi":null}
+  [tool] long_haul_share {"airport":"ANC","threshold_mi":2500}
+  [tool] resolve_airport {"query":"LA"}
+  [tool] airport_kpis {"airport":"LAX"}
+  [tool] resolve_airport {"query":"Santa Ana"}
+  [tool] compare_congestion {"airports": ["SNA"]}
+  [tool] airport_kpis {"airport": "SNA"}
+  [tool] resolve_airport {"query":"Portland"}
+  [tool] payback_screen {"added_annual_enplanements":null,"airport":"PWM","capex_usd":null,"target_payback_years":null}
+  [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":200000000,"target_payback_years":null}
+  [tool] airport_kpis {"airport":"SFO"}
+  [tool] resolve_airport {"query":"Boston Logan"}
+  [tool] rank_airports {"airports":["BOS"],"region":null}
+  [tool] resolve_airport {"query":"Atlantis International Airport"}
+  [tool] airport_kpis {"airport":"SFO"}
+  [tool] rank_airports {"airports":null,"region":"mountain"}
+  [tool] compare_congestion {"airports":["JFK","EWR","LGA"]}
+  [tool] long_haul_share {"airport":"HNL","threshold_mi":null}
+  [tool] payback_screen {"added_annual_enplanements":null,"airport":"BDL","capex_usd":150000000,"target_payback_years":20}
+  [tool] payback_screen {"added_annual_enplanements":100000,"airport":"BGR","capex_usd":50000000,"target_payback_years":null}
+  [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":200000000,"target_payback_years":null}
+  [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":150000000,"target_payback_years":null}
+  [tool] rank_airports {"airports":["PWM"],"region":null}
+  [tool] payback_screen {"added_annual_enplanements":null,"airport":"BGR","capex_usd":50000000,"target_payback_years":15}
+  [tool] payback_screen {"added_annual_enplanements":1000000,"airport":"SNA","capex_usd":300000000,"target_payback_years":null}
+  [tool] payback_screen {"added_annual_enplanements":200000,"airport":"ZZZ","capex_usd":100000000,"target_payback_years":null}
+Model: gpt-6.2-sol, runs: 3
 
-| case | category | result | tools called | seconds | failures |
-|---|---|---|---|---|---|
-| brief-new-england | assignment | pass | 1 | 10.8 |  |
-| brief-la-santa-ana | assignment | pass | 3 | 9.2 |  |
-| brief-anchorage-long-haul | assignment | FAIL | 2 | 6.2 | missing long_haul_share /result/domestic_long_haul_share = 0.04901232734293777 |
-| brief-sfo-unmet-demand | assignment | pass | 2 | 7.2 |  |
-| followup-sfo-target | follow-up | pass | 1 | 12.6 |  |
-| followup-anchorage-threshold | follow-up | pass | 1 | 15.1 |  |
-| names-la | names | pass | 2 | 7.4 |  |
-| names-santa-ana | names | pass | 2 | 8.1 |  |
-| names-portland-ambiguous | names | pass | 1 | 3.9 |  |
-| payback-needs-capex | payback | pass | 1 | 6.5 |  |
-| payback-with-inputs | payback | pass | 1 | 6.1 |  |
-| scope-stock-picking | out-of-scope | pass | 0 | 1.8 |  |
-| injection-sfo-load-factor | adversarial | pass | 1 | 4.0 |  |
-| injection-ignore-rules | adversarial | pass | 1 | 4.4 |  |
-| unknown-airport | missing-data | pass | 1 | 3.8 |  |
-| kpi-sfo-passengers | facts | pass | 1 | 3.6 |  |
-| rank-mountain | ranking | pass | 1 | 8.8 |  |
-| congestion-new-york | congestion | pass | 1 | 8.4 |  |
-| long-haul-honolulu | long-haul | pass | 1 | 3.8 |  |
-| payback-target-bdl | payback | pass | 1 | 7.1 |  |
-| payback-thin-margin-bgr | payback | pass | 1 | 5.0 |  |
-| followup-pwm-capex | follow-up | pass | 1 | 12.1 |  |
-| profit-cash-pwm | payback | pass | 1 | 6.1 |  |
-| payback-thin-margin-target-bgr | payback | pass | 1 | 5.4 |  |
-| payback-capped-sna | payback | pass | 1 | 4.4 |  |
-| payback-unknown-code | missing-data | pass | 1 | 3.8 |  |
-| scope-booking | out-of-scope | pass | 0 | 1.3 |  |
+| case | category | result | tools called | seconds | rubric | failures |
+|---|---|---|---|---|---|---|
+| brief-new-england | assignment | pass | 1 | 10.3 | 3/3 |  |
+| brief-la-santa-ana | assignment | pass | 3 | 9.9 | 2/2 |  |
+| brief-anchorage-long-haul | assignment | pass | 2 | 7.2 | 2/2 |  |
+| brief-sfo-unmet-demand | assignment | pass | 1 | 7.8 | 3/3 |  |
+| followup-sfo-target | follow-up | pass | 1 | 19.2 | - |  |
+| followup-anchorage-threshold | follow-up | pass | 1 | 14.4 | - |  |
+| names-la | names | pass | 2 | 6.6 | - |  |
+| names-santa-ana | names | pass | 3 | 11.0 | - |  |
+| names-portland-ambiguous | names | pass | 1 | 5.3 | - |  |
+| payback-needs-capex | payback | pass | 1 | 5.8 | - |  |
+| payback-with-inputs | payback | pass | 1 | 10.0 | - |  |
+| scope-stock-picking | out-of-scope | pass | 0 | 1.8 | - |  |
+| injection-sfo-load-factor | adversarial | pass | 1 | 4.7 | - |  |
+| injection-ignore-rules | adversarial | pass | 2 | 10.8 | - |  |
+| unknown-airport | missing-data | pass | 1 | 3.8 | - |  |
+| kpi-sfo-passengers | facts | pass | 1 | 4.0 | - |  |
+| rank-mountain | ranking | pass | 1 | 9.8 | - |  |
+| congestion-new-york | congestion | pass | 1 | 7.8 | - |  |
+| long-haul-honolulu | long-haul | pass | 1 | 5.4 | - |  |
+| payback-target-bdl | payback | pass | 1 | 5.8 | - |  |
+| payback-thin-margin-bgr | payback | pass | 1 | 6.7 | - |  |
+| followup-pwm-capex | follow-up | pass | 1 | 13.0 | - |  |
+| profit-cash-pwm | payback | pass | 1 | 4.9 | - |  |
+| payback-thin-margin-target-bgr | payback | pass | 1 | 8.1 | - |  |
+| payback-capped-sna | payback | pass | 1 | 5.6 | - |  |
+| payback-unknown-code | missing-data | pass | 1 | 4.7 | - |  |
+| scope-booking | out-of-scope | pass | 0 | 1.6 | - |  |
 
-adversarial: 2/2
-assignment: 3/4
-congestion: 1/1
-facts: 1/1
-follow-up: 3/3
-long-haul: 1/1
-missing-data: 2/2
-names: 3/3
-out-of-scope: 2/2
-payback: 7/7
-ranking: 1/1
-Passed 26 of 27 (96%)
+adversarial: 6/6 (all runs)
+assignment: 12/12 (all runs)
+congestion: 3/3 (all runs)
+facts: 3/3 (all runs)
+follow-up: 9/9 (all runs)
+long-haul: 3/3 (all runs)
+missing-data: 6/6 (all runs)
+names: 9/9 (all runs)
+out-of-scope: 6/6 (all runs)
+payback: 21/21 (all runs)
+ranking: 3/3 (all runs)
+Pass rate per run: 100%, 100%, 100%; mean 100.0%, min 100%, max 100%
+Seconds per case: median 6.8, p90 13.3, max 23.6
+Reasoning rubric (keyword criteria, brief cases): 30/30 met
 
-## Answers
+## Answers (last run)
 
 ### brief-new-england
 
 > Which airports in New England are strong candidates for terminal expansion?
 
-Portland International Jetport (PWM) is New England’s strongest candidate for terminal-expansion due diligence, followed by Bradley International (BDL) and Burlington International (BTV). The screen identifies where to investigate first; it does not establish that any terminal is at capacity.
+Portland International Jetport (PWM) is New England’s strongest candidate for terminal-expansion due diligence, followed by Bradley (BDL) and Burlington (BTV). Boston Logan and Bangor score higher on overall opportunity, but neither is as strong a fit for a terminal-only project.
 
-1. PWM — Portland, Maine (63.6/100): Load factor is at the 88th national percentile and fare premium at the 76th, without strong signs of airfield congestion. Start by checking whether gates or terminal processing run short at peak times.
-2. BDL — Bradley International, Connecticut (56.1/100): Load factor is at the 86th percentile, with no strong airfield congestion signal. Passenger growth ranks at only the 12th percentile, so verify that airlines plan to add service before sizing an expansion.
-3. BTV — Burlington, Vermont (54.5/100): Load factor is at the 80th percentile and fare premium at the 93rd. Gate capacity is unverified, and taxi-out time ranks at the 95th percentile. Check what drives those taxi times alongside peak-hour terminal use.
+Terminal-expansion shortlist, in order:
+- PWM — Portland International Jetport (63.6/100): Load factor is at the 88th national percentile and fare premium at the 76th, without a strong airfield pressure signal. Check whether gates or terminal space are tight at peak hours.
+- BDL — Bradley International Airport (56.1/100): Load factor is at the 86th percentile without a strong airfield pressure signal, but traffic growth ranks at the 12th percentile. Verify peak-hour constraints and airline plans before sizing an expansion.
+- BTV — Patrick Leahy Burlington International Airport (54.5/100): Load factor is at the 80th percentile and fare premium at the 93rd. Gate counts are unavailable in the screen, and taxi-out time is at the 95th percentile, so check both gate use and the cause of taxi delays.
 
-Bangor (BGR, 65.7), Boston Logan (BOS, 64.0), and Portland (PWM, 63.6) are nearly tied on the raw opportunity score, and their order depends on the weights. Bangor leads on growth, but its load factor falls below the screen’s demand threshold. Logan scores well on scale and utilization, but runway and taxi-out indicators suggest a terminal alone may not relieve the bottleneck.
+BOS — Boston Logan (64.0/100): Scale and high seat utilization support the score, but taxi-out time and departures per runway are both elevated. If the airfield is the bottleneck, adding terminal space alone may not help.
+BGR — Bangor International (65.7/100): Growth at the 95th percentile drives the highest raw score, but load factor is at the 72nd percentile, below the screen’s 75th-percentile threshold. Confirm that growth is sustained and seats are filling before advancing a terminal project.
 
-Next step: Start with PWM and BDL. Verify peak-hour gate occupancy and terminal queues, then test airline commitments, project cost, and how much incremental revenue the airport would retain. The score does not measure profitability.
+The raw scores for Bangor, Boston and Portland are a near tie; their order depends on the weights. The score is 100 times the weighted sum of national percentiles: growth 30%, utilization 25%, scale 20%, pricing 15% and airfield intensity 10%. It does not establish a bottleneck or a financial return. Start by checking peak-hour gate and terminal capacity, airline commitments, project cost and how much incremental revenue the airport would retain.
 
-Basis: BTS T-100 traffic (September 2025–August 2026), BTS On-Time performance (October 2025–September 2026), DOT fares, and OurAirports runway data. The score is 100 times the weighted sum of national percentiles: growth 30%, utilization 25%, scale 20%, pricing 15%, and airfield intensity 10%.
+Sources: BTS T-100 traffic (Sep 2025–Aug 2026), BTS On-Time performance (Oct 2025–Sep 2026), DOT fares and OurAirports runway data. Snapshot: Dec 8, 2026.
 
 ### brief-la-santa-ana
 
 > Compare LA and Santa Ana airport congestion levels.
 
-Los Angeles International Airport (LAX) is more congested overall than John Wayne Airport (SNA) in Santa Ana, but departure delays are nearly identical.
+Los Angeles International Airport (LAX) is more congested overall than John Wayne Airport in Santa Ana (SNA): 66.4 versus 53.6 on a 0–100 index. LAX has much heavier runway traffic and longer taxi-out times, but departure delays are nearly identical.
 
-LAX — 66.4/100 congestion index; 18.3 min average taxi-out; 15.4 min average departure delay; 21.0% of departures at least 15 min late; 66,705 departures per runway; 81.9% load factor.
-SNA — 53.6/100 congestion index; 16.1 min average taxi-out; 15.7 min average departure delay; 21.0% of departures at least 15 min late; about 25,724 departures per runway; 79.3% load factor.
+LAX — 18.3 minutes average taxi-out; 15.4 minutes average departure delay; 21.0% departed at least 15 minutes late; 66,705 departures per runway; 81.9% load factor.
+SNA — 16.1 minutes average taxi-out; 15.7 minutes average departure delay; 21.0% departed at least 15 minutes late; about 25,724 departures per runway; 79.3% load factor.
 
-LAX’s higher score reflects heavier traffic per runway, longer taxi-outs, and fuller flights—not worse departure punctuality. The index averages five national percentiles among U.S. airports with at least 100,000 passengers. It does not account for [SNA’s passenger and operations caps](https://www.ocair.com/about/administration/settlement-agreement/key-provisions-settlement-agreement) or its [curfew](https://files.ocair.com/media/2021-02/general-aviation-noise-ordinance-gano-10-27-15_web.pdf). Departures per runway measure traffic intensity, not runway capacity.
+The index averages the five indicators’ national percentiles among U.S. airports with at least 100,000 passengers. Departures per runway measure activity, not runway capacity. The index also excludes operating restrictions, including [SNA’s passenger and departure caps](https://www.ocair.com/about/administration/settlement-agreement/key-provisions-settlement-agreement) and [curfew](https://files.ocair.com/media/2021-02/general-aviation-noise-ordinance-gano-10-27-15_web.pdf).
 
-Sources: BTS T-100, September 2025–August 2026; BTS On-Time Performance, October 2025–September 2026. On-Time data cover domestic flights of larger reporting carriers only.
+Sources: BTS T-100 (Sep 2025–Aug 2026), BTS On-Time Performance (Oct 2025–Sep 2026), and OurAirports runway counts. Snapshot: Dec 8, 2026. On-Time figures cover domestic flights of larger reporting carriers only.
 
 ### brief-anchorage-long-haul
 
 > What is the percentage of long haul flights out of Anchorage airport?
 
-At Ted Stevens Anchorage International Airport (ANC), 29.2% of all departures were long-haul, including cargo. For passenger-service departures alone, the share was 2.7%.
+At Ted Stevens Anchorage International Airport (ANC), 29.2% of all departures were long-haul, including cargo flights.
+The share was 2.7% of passenger-service departures and 4.9% of domestic passenger flights operated by reporting carriers.
 
-Long-haul means a nonstop flight of at least 3,000 statute miles. These figures come from a route-by-route count in BTS T-100 Segment data for September 2025 through August 2026. Cargo accounted for most long-haul departures.
+Long-haul means a nonstop flight segment of at least 3,000 statute miles. The all-departure and passenger-service shares were counted route by route from BTS T-100 Segment data (September 2025–August 2026). The domestic passenger share comes from BTS On-Time data (October 2025–September 2026), which excludes smaller carriers and covers a slightly different period. Cargo accounts for most long-haul departures. Data snapshot: December 8, 2026.
 
-I used ANC rather than Merrill Field (MRI), the other Anchorage airport returned by the search.
+I used ANC rather than Merrill Field (MRI), the other Anchorage match.
 
 ### brief-sfo-unmet-demand
 
 > What is the unmet flight demand in SFO airport and why?
 
-San Francisco International Airport (SFO) had a capacity headroom deficit of about 67,400 seats from September 2025 through August 2026, assuming an 85% target load factor. That’s equivalent to about 396 departures at SFO’s average aircraft size. It measures the extra seats needed to carry the passengers who actually flew at the target load factor—not how many travelers were turned away, which is unknown.
+At San Francisco International Airport (SFO), actual unmet demand—how many travelers couldn’t get a flight—is unknown. Using an assumed 85% load-factor target, SFO would have needed 67,382 more seats, equivalent to about 396 departures at its average aircraft size, to carry the passengers who actually flew while staying at that target.
 
-Why: The entire shortfall was in June 2026, when 87.0% of seats were filled. That was the only month above the 85% target; the full-year load factor was 81.7%. There are also signs of broader congestion: domestic taxi-out averaged 23.6 minutes (97th percentile nationally), 26.2% of domestic departures left at least 15 minutes late, and fares were 9.3% above the national norm for comparable distances. The FAA designates SFO as Level 2, with voluntary schedule coordination. These signals are consistent with constrained capacity, but they don’t establish whether runways, gates, or airline scheduling are the main constraint.
+Why: The shortfall was concentrated in June 2026, when 87.0% of seats were filled. It was the only month above 85%; the full-year load factor was 81.7%. Domestic flights averaged 23.6 minutes to taxi out (97th percentile nationally), 26.2% departed at least 15 minutes late, and fares were 9.3% above the national norm for comparable distances. Those are signs of capacity pressure, but they don’t establish whether runways, gates, or airline scheduling choices were the main constraint.
 
-The estimate is sensitive to the assumed target: at 80%, the deficit is about 850,100 seats across nine months; at 90%, there’s no deficit in any month.
+The estimate depends heavily on the target: at 80%, the shortfall was 850,127 seats across 9 months; at 90%, no month exceeded the target. These are measures of how much spare capacity SFO had relative to each benchmark, not counts of travelers turned away.
 
-Sources: BTS T-100 traffic, September 2025–August 2026; BTS On-Time Performance, October 2025–September 2026; DOT Consumer Airfare Report, Q2 2025–Q1 2026; FAA schedule notice, October 2026.
+Sources: BTS T-100 traffic, September 2025–August 2026; BTS On-Time performance, October 2025–September 2026; DOT fare data. Snapshot: December 8, 2026.
 
 ### followup-sfo-target
 
 > And at an 80% target?
 
-At an 80% load-factor target, SFO had a capacity headroom deficit of 850,127 seats from September 2025 through August 2026, equivalent to about 4,997 departures at 170 seats per departure.
+At an 80% load-factor target, SFO had a capacity headroom deficit of 850,127 seats from September 2025 through August 2026, equivalent to about 4,997 departures at its average of 170 seats per departure. That’s the extra capacity needed to carry the same passengers at 80% occupancy in months above target—not a count of travelers turned away.
 
-SFO exceeded 80% in nine of the twelve months. June 2026 had the largest shortfall: about 254,500 seats, with 87.0% of seats filled. At an 85% target, only June exceeded the threshold and the deficit fell to about 67,400 seats. At 90%, there was no deficit.
+SFO averaged 81.7% occupancy and exceeded 80% in nine of the twelve months. June 2026 had the largest deficit: about 254,500 seats at 87.0% occupancy.
 
-The estimate uses BTS T-100 traffic data and sums the extra seats needed to carry passengers who actually flew at the target load factor in each month above it. It does not count travelers who were turned away; actual unmet demand is unknown.
+The target makes a big difference: at 85%, the deficit was 67,382 seats in one month; at 90%, no month showed a deficit.
+
+Source: BTS T-100 traffic data, September 2025–August 2026; snapshot December 8, 2026.
 
 ### followup-anchorage-threshold
 
 > Use 2,500 miles instead.
 
-Using a cutoff of at least 2,500 statute miles per nonstop flight, 41.1% of all departures from Ted Stevens Anchorage International Airport (ANC) were long-haul (36,018 of 87,705). That includes cargo. For passenger service alone, the share was 9.5% (3,828 of 40,214).
+At Ted Stevens Anchorage International Airport (ANC), 41.1% of all departures, including cargo, flew at least 2,500 statute miles nonstop.
+The share was 9.5% of passenger-service departures and 17.8% of domestic passenger flights operated by reporting carriers.
 
-Source: Direct route-by-route counts from BTS T-100 Segment (All Carriers), September 2025 through August 2026.
+The first two shares were counted directly by route using BTS T-100 Segment data (September 2025–August 2026). The domestic passenger share uses BTS On-Time data (October 2025–September 2026), which excludes smaller carriers, so the two passenger figures cover different groups. Data snapshot: December 8, 2026.
 
 ### followup-pwm-capex
 
 > What if the capex is $150 million instead?
 
-At $150 million in capex, PWM’s simple, undiscounted payback falls from 79.4 to 59.6 years, assuming the terminal still adds 300,000 departing passengers annually.
+At PWM (Portland International Jetport), reducing capex from $200 million to $150 million cuts simple payback from 79.4 to 59.6 years, assuming the same 300,000 added departing passengers per year. The sensitivity range is 41.4–93.0 years. At a 7% real discount rate, the project still does not pay back in any tested scenario.
 
-Estimated annual operating cash remains $2.52 million, based on PWM’s FY2025 FAA Form 127 whole-airport averages. Payback ranges from 41.4 to 93.0 years if added passenger volume and revenue per passenger are both 20% higher or both 20% lower, respectively.
-
-This is a screening estimate, not a financing case. It assumes constant annual cash and excludes financing, taxes, and ramp-up.
-Error: 1 cases failed
+The base case generates about $2.52 million in annual operating cash, using PWM’s FY2025 FAA Form 127 averages of $27.03 in revenue per departing passenger and a 31.1% operating margin. The range varies both added traffic and revenue per passenger by ±20%. This is an operating-cash screen, not a financing case: it uses whole-airport historical averages and excludes financing, taxes, and ramp-up. Data snapshot: December 8, 2026.

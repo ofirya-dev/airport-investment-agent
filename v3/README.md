@@ -48,8 +48,8 @@ reproducible and needs no network.
   number to check: they pass only if the answer states no figure (and declines call no tool).
 - The brief's four cases also carry a **reasoning rubric** (the "why", the stated assumption,
   the caveat), a keyword check reported apart from pass/fail; not an LLM judge.
-- `eval --offline`: scripted replay 27/27 (harness self-check). Live (gpt-6.2-sol, one run): 26/27;
-  see [evals/live-result.md](evals/live-result.md) for the failure, the check since relaxed, and the pending `--runs 3` rerun.
+- `eval --offline`: scripted replay 27/27 (harness self-check). Live (gpt-6.2-sol, 3 runs): 27/27 each (81/81);
+  see [evals/live-result.md](evals/live-result.md) for the earlier failures and how they were fixed.
 
 ## Deliberately left out (one-day scope)
 

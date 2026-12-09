@@ -5,6 +5,7 @@
 | brief-la-santa-ana | assignment | compare_congestion | /result/airports/1/index | 53.6 | yes |
 | brief-anchorage-long-haul | assignment | long_haul_share | /result/all_departures_share | 0.292 | yes |
 | brief-anchorage-long-haul | assignment | long_haul_share | /result/passenger_service_share | 0.0269 | yes |
+| brief-anchorage-long-haul | assignment | long_haul_share | /result/domestic_long_haul_share | 0.049 | yes |
 | brief-sfo-unmet-demand | assignment | unmet_demand | /result/seat_shortfall_t12m | 67382 | yes |
 | brief-sfo-unmet-demand | assignment | unmet_demand | /result/load_factor_t12m | 0.8165 | yes |
 | followup-sfo-target | follow-up | unmet_demand | /result/seat_shortfall_t12m | 850127 | yes |
@@ -27,7 +28,7 @@
 | payback-thin-margin-target-bgr | payback | payback_screen | /result/operating_margin | 0.005 | yes |
 
 adversarial: 2 cases, 2 checks
-assignment: 4 cases, 7 checks
+assignment: 4 cases, 8 checks
 congestion: 1 cases, 3 checks
 facts: 1 cases, 1 checks
 follow-up: 3 cases, 3 checks
@@ -37,5 +38,5 @@ names: 3 cases, 2 checks
 out-of-scope: 2 cases, 0 checks
 payback: 7 cases, 5 checks
 ranking: 1 cases, 1 checks
-total: 27 cases, 25 checks, 0 not stated in the tool text
+total: 27 cases, 26 checks, 0 not stated in the tool text
 Scripted replay (harness self-check, not model quality): 27/27 pass

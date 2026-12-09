@@ -1,9 +1,10 @@
 # Live eval result
 
 - Date: 2026-12-09
-- Command: `cargo build --release && ./target/release/airport.exe eval` (key loaded into the process env from the local `.env`, never printed)
+- Command: `cargo build --release && ./target/release/airport.exe eval --runs 3` (key loaded into the process env from the local `.env`, never printed)
 - Model: gpt-6.2-sol
-- Result: **26 of 27 passed (96%)** (second run, after fixing the two failures of the first run: 25/27). Cost is not reported by the tool.
+- Result: **27 of 27 in each of 3 runs (81/81, 100%)**, latest run at 18:00. Earlier single runs: 25/27, then 26/27 (history below). Cost is not reported by the tool.
+- The per-case table below is from the earlier single run; the 3-run table is in `evals/live-run.log`.
 - Raw output (tool calls, table, answers): `evals/live-run.log`
 
 | case | category | result |
@@ -46,10 +47,7 @@ First run (25/27), both fixed before the second run:
 Second run (26/27), open: `brief-anchorage-long-haul` answered correctly (29.2% of departures, 2.7% of
 passenger departures) but left out the domestic split the check requires.
 
-Since the second run: that check was too strict (the answer was right; the domestic split is one of
-several definitions). It now requires the passenger-service share (2.7%) beside the all-departures
-share (29.2%), and the brief's four cases carry a keyword reasoning rubric (why, assumption,
-caveat). Not yet rerun live: the next step is
-`airport eval --runs 3 --out evals/live-run.log`, which reports the pass rate per run, its mean,
-min and max, seconds per case (median, p90, max) and the rubric score. Token cost is still not
-reported. Live runs are not deterministic; rerun before quoting the rate.
+Since the second run: the long-haul tool output now leads with all three shares (all departures,
+passenger service, domestic), and the Anchorage check requires the all-departures, passenger and
+domestic figures (not relaxed). The brief's four cases also carry a keyword reasoning rubric.
+Third run, `--runs 3`: every case passed in every run. Live runs are not deterministic; rerun before quoting the rate.
