@@ -4,14 +4,14 @@
 - Command: `cargo build --release && ./target/release/airport.exe eval --runs 3` (key loaded into the process env from the local `.env`, never printed)
 - Model: gpt-6.2-sol
 - Result: **27 of 27 in each of 3 runs (81/81, 100%)**, latest run at 18:00. Earlier single runs: 25/27, then 26/27 (history below). Cost is not reported by the tool.
-- The per-case table below is from the earlier single run; the 3-run table is in `evals/live-run.log`.
+- The per-case table below is from the second single run; the 3-run table is in `evals/live-run.log`.
 - Raw output (tool calls, table, answers): `evals/live-run.log`
 
 | case | category | result |
 |---|---|---|
 | brief-new-england | assignment | pass |
 | brief-la-santa-ana | assignment | pass |
-| brief-anchorage-long-haul | assignment | FAIL (answered ANC 29.2% all / 2.7% passenger; omitted the 4.9% domestic split the check requires) |
+| brief-anchorage-long-haul | assignment | FAIL in run 2 (omitted the domestic split); pass in all 3 later runs |
 | brief-sfo-unmet-demand | assignment | pass |
 | followup-sfo-target | follow-up | pass |
 | followup-anchorage-threshold | follow-up | pass |

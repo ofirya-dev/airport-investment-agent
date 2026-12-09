@@ -47,7 +47,7 @@ Other questions:
   so the agent reports a deficit against a stated target and asks for capex.
 - **Percentiles, not absolute thresholds.** Comparable across metrics and robust to units;
   the weights are a judgement, hence the sensitivity run and the near-tie rule.
-- **Rust, not Python.** The agent loop (`agent.rs`, about 300 lines) is plain HTTP against the
+- **Rust, not Python.** The agent loop (`agent.rs`, about 311 lines without tests) is plain HTTP against the
   Responses API, no framework: every model call and tool result is visible, and tests drive it
   with scripted replies. One typed struct per tool result is both the analytics output and the
   JSON the model reads, so schema and numbers cannot drift. A forward-deployed analyst gets one
