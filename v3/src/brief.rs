@@ -1,6 +1,62 @@
-//! The brief's four example questions, answered offline from data only (worker 4).
-use crate::model::Ctx;
+//! The brief's four example questions, answered offline from data only (worker 4),
+//! plus the number formatting the text renderers share (Python `{:,}` / `{:.1%}` style).
+use anyhow::{Context, Result};
 
-pub fn brief(_ctx: &Ctx) -> anyhow::Result<String> {
-    todo!("worker 4")
+use crate::model::Ctx;
+use crate::{congestion, geography, long_haul, scoring, unmet};
+
+/// `1234567` -> `1,234,567`.
+pub fn commas(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::from(if n < 0 { "-" } else { "" });
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Thousands-separated number with `digits` decimals, or `n/a`.
+pub fn num(value: Option<f64>, digits: usize) -> String {
+    let Some(v) = value else { return "n/a".into() };
+    let text = format!("{v:.digits$}");
+    let (int, frac) = text.split_once('.').unwrap_or((&text, ""));
+    let (sign, int) = int.strip_prefix('-').map_or(("", int), |i| ("-", i));
+    let int = commas(int.parse().unwrap_or(0));
+    if frac.is_empty() { format!("{sign}{int}") } else { format!("{sign}{int}.{frac}") }
+}
+
+/// Share as a percentage with `digits` decimals, or `n/a`.
+pub fn pct(value: Option<f64>, digits: usize) -> String {
+    value.map_or("n/a".into(), |v| format!("{:.digits$}%", v * 100.0))
+}
+
+/// Python `round(x, 1)`.
+pub fn round_to(x: f64, digits: usize) -> f64 {
+    format!("{x:.digits$}").parse().unwrap_or(x)
+}
+
+pub fn brief(ctx: &Ctx) -> Result<String> {
+    let states = geography::region_states("new-england").unwrap_or_default();
+    let new_england = geography::airports_in_states(ctx, &states);
+    let anc = long_haul::long_haul_share(ctx, "ANC", long_haul::DEFAULT_THRESHOLD_MI)
+        .context("ANC is not in the snapshot")?;
+    let sfo =
+        unmet::unmet_demand(ctx, "SFO", unmet::DEFAULT_TARGET_LOAD_FACTOR).context("SFO is not in the snapshot")?;
+    let pair = ["LAX".to_string(), "SNA".to_string()];
+    let sections = [
+        (
+            "Which airports in New England are strong candidates for terminal expansion?",
+            scoring::render(ctx, &scoring::rank_airports(ctx, &new_england)),
+        ),
+        (
+            "Compare LA and Santa Ana airport congestion levels.",
+            congestion::render(ctx, &congestion::compare_congestion(ctx, &pair)),
+        ),
+        ("What is the percentage of long haul flights out of Anchorage airport?", long_haul::render(ctx, &anc)),
+        ("What is the unmet flight demand in SFO airport and why?", unmet::render(ctx, &sfo)),
+    ];
+    Ok(sections.iter().map(|(q, a)| format!("\n=== {q}\n{}\n", a.trim_end())).collect())
 }

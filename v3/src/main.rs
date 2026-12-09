@@ -1,5 +1,5 @@
-use anyhow::Result;
 use airport_v3::model::Ctx;
+use anyhow::Result;
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
