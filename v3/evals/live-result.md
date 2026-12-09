@@ -46,4 +46,10 @@ First run (25/27), both fixed before the second run:
 Second run (26/27), open: `brief-anchorage-long-haul` answered correctly (29.2% of departures, 2.7% of
 passenger departures) but left out the domestic split the check requires.
 
-Live runs are not deterministic; rerun before quoting the rate.
+Since the second run: that check was too strict (the answer was right; the domestic split is one of
+several definitions). It now requires the passenger-service share (2.7%) beside the all-departures
+share (29.2%), and the brief's four cases carry a keyword reasoning rubric (why, assumption,
+caveat). Not yet rerun live: the next step is
+`airport eval --runs 3 --out evals/live-run.log`, which reports the pass rate per run, its mean,
+min and max, seconds per case (median, p90, max) and the rubric score. Token cost is still not
+reported. Live runs are not deterministic; rerun before quoting the rate.

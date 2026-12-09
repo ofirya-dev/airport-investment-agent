@@ -31,6 +31,17 @@ pub struct Case {
     #[serde(default)]
     pub mentions: Vec<String>,
     pub checks: Vec<Check>,
+    /// Reasoning rubric: one keyword group (`a|b` = either) per criterion the explanation should
+    /// cover (the "why", the stated assumption, the caveat). Scored apart from pass/fail.
+    #[serde(default)]
+    pub reasoning: Vec<String>,
+}
+
+/// Rubric criteria the answer meets, of the case's total (a keyword check, not an LLM judge).
+pub fn rubric(case: &Case, answer: &str) -> (usize, usize) {
+    let answer = answer.to_lowercase();
+    let met = case.reasoning.iter().filter(|g| g.split('|').any(|w| answer.contains(&w.to_lowercase()))).count();
+    (met, case.reasoning.len())
 }
 
 /// A number the answer must state: `tool` called with `args`, read at `pointer`.
@@ -98,7 +109,8 @@ fn replay(ctx: &Ctx, replies: &mut Replies, case: &Case) -> Result<Vec<String>> 
             calls.push((spec.split('|').next().unwrap_or_default(), &query));
         }
     }
-    lines.extend(case.mentions.iter().map(|m| m.split('|').next().unwrap_or_default().to_string()));
+    let words = case.mentions.iter().chain(&case.reasoning);
+    lines.extend(words.map(|m| m.split('|').next().unwrap_or_default().to_string()));
     if case.expect == "decline" {
         lines = vec!["I can only help with US airport investment questions.".into()];
     }
@@ -108,7 +120,10 @@ fn replay(ctx: &Ctx, replies: &mut Replies, case: &Case) -> Result<Vec<String>> 
     // The first request gets the calls (if any), every later one the answer.
     let mut first = (!calls.is_empty()).then(|| json!({"id": "r", "output": items.collect::<Vec<_>>()}));
     let turn = session.turn_with(ctx, last, &mut |_, _| Ok(first.take().unwrap_or_else(|| say(&lines.join("\n")))))?;
-    Ok(score(case, &turn, &truths))
+    let mut failures = score(case, &turn, &truths);
+    let (met, n) = rubric(case, &turn.answer);
+    failures.extend((met < n).then(|| format!("reasoning rubric {met}/{n}")));
+    Ok(failures)
 }
 
 /// Why the answer fails the case (empty = pass). Warnings about numbers the user wrote are not failures.
@@ -138,23 +153,24 @@ pub fn score(case: &Case, turn: &Turn, truths: &[f64]) -> Vec<String> {
     failures
 }
 
-const USAGE: &str = "usage: airport eval [--offline] [--out FILE]";
+const USAGE: &str = "usage: airport eval [--offline] [--runs N] [--out FILE]";
 
 /// `--offline`: every truth from the tools, whether the tool's own text states it, and the scripted
 /// replay (no model, no key). Otherwise the live run, every case in a fresh session. Prints a markdown
 /// table, optionally writes it (`--out FILE`), and fails on a missing or unstated truth, a failed
 /// replay, or below a 100% pass rate.
 pub fn run(args: &[String]) -> Result<()> {
-    let (mut offline, mut out, mut rest) = (false, None, args.iter());
+    let (mut offline, mut out, mut runs, mut rest) = (false, None, 1, args.iter());
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--offline" => offline = true,
             "--out" => out = Some(rest.next().context(USAGE)?),
+            "--runs" => runs = rest.next().and_then(|n| n.parse().ok()).filter(|n| *n > 0).context(USAGE)?,
             _ => bail!(USAGE),
         }
     }
     let (ctx, cases) = (Ctx::load(None)?, cases()?);
-    let (table, failed) = if offline { truth_table(&ctx, &cases)? } else { live(&ctx, &cases)? };
+    let (table, failed) = if offline { truth_table(&ctx, &cases)? } else { live(&ctx, &cases, runs)? };
     print!("{table}");
     if let Some(file) = out {
         std::fs::write(file, &table).with_context(|| format!("cannot write {file}"))?;
@@ -209,41 +225,89 @@ fn truth_table(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
     Ok((table, unstated + failed.len()))
 }
 
-fn live(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
+/// The live run, `runs` times (each case in a fresh session every time). The table shows the last
+/// run; the summary gives the pass rate of each run, its spread, the reasoning rubric and latency.
+fn live(ctx: &Ctx, cases: &[Case], runs: usize) -> Result<(String, usize)> {
     let agent = Agent::from_env()
         .context("the live eval needs OPENAI_API_KEY; `airport eval --offline` checks the set without one")?;
-    let mut table =
-        format!("Model: {}\n\n| case | category | result | tools called | seconds | failures |\n", agent.model());
-    table.push_str("|---|---|---|---|---|---|\n");
-    let (mut tally, mut answers) = (BTreeMap::<&str, (usize, usize)>::new(), String::from("\n## Answers\n"));
-    for case in cases {
-        let (truths, started, mut session) = (truths(ctx, case)?, Instant::now(), Session::default());
-        let mut last = None;
-        for question in &case.turns {
-            last = Some(session.turn(&agent, ctx, question));
-        }
-        let (failures, called) = match last.context("a case has no turns")? {
-            Ok(turn) => {
-                if matches!(case.category.as_str(), "assignment" | "follow-up") {
-                    let question = case.turns.last().map_or("", String::as_str);
-                    writeln!(answers, "\n### {}\n\n> {question}\n\n{}", case.id, turn.answer.trim())?;
-                }
-                (score(case, &turn, &truths), turn.tools_called.len())
+    let mut table = format!(
+        "Model: {}, runs: {runs}
+
+| case | category | result | tools called | seconds | rubric | failures |
+",
+        agent.model()
+    );
+    table.push_str(
+        "|---|---|---|---|---|---|---|
+",
+    );
+    let (mut rates, mut seconds_all, mut rubric_all) = (Vec::new(), Vec::new(), (0, 0));
+    let (mut answers, mut failed_last) = (
+        String::from(
+            "
+## Answers (last run)
+",
+        ),
+        0,
+    );
+    let mut tally = BTreeMap::<&str, (usize, usize)>::new();
+    for run in 1..=runs {
+        let last_run = run == runs;
+        let mut passed = 0;
+        for case in cases {
+            let (truths, started, mut session) = (truths(ctx, case)?, Instant::now(), Session::default());
+            let mut last = None;
+            for question in &case.turns {
+                last = Some(session.turn(&agent, ctx, question));
             }
-            Err(error) => (vec![format!("turn failed: {error}")], 0),
-        };
-        let counts = tally.entry(&case.category).or_default();
-        *counts = (counts.0 + usize::from(failures.is_empty()), counts.1 + 1);
-        let (result, seconds) = (if failures.is_empty() { "pass" } else { "FAIL" }, started.elapsed().as_secs_f64());
-        let (id, category, failures) = (&case.id, &case.category, failures.join("; "));
-        writeln!(table, "| {id} | {category} | {result} | {called} | {seconds:.1} | {failures} |")?;
+            let (failures, called, (met, n)) = match last.context("a case has no turns")? {
+                Ok(turn) => {
+                    if last_run && matches!(case.category.as_str(), "assignment" | "follow-up") {
+                        let question = case.turns.last().map_or("", String::as_str);
+                        writeln!(
+                            answers,
+                            "
+### {}
+
+> {question}
+
+{}",
+                            case.id,
+                            turn.answer.trim()
+                        )?;
+                    }
+                    (score(case, &turn, &truths), turn.tools_called.len(), rubric(case, &turn.answer))
+                }
+                Err(error) => (vec![format!("turn failed: {error}")], 0, (0, case.reasoning.len())),
+            };
+            let seconds = started.elapsed().as_secs_f64();
+            seconds_all.push(seconds);
+            rubric_all = (rubric_all.0 + met, rubric_all.1 + n);
+            passed += usize::from(failures.is_empty());
+            let counts = tally.entry(&case.category).or_default();
+            *counts = (counts.0 + usize::from(failures.is_empty()), counts.1 + 1);
+            if last_run {
+                failed_last += usize::from(!failures.is_empty());
+                let result = if failures.is_empty() { "pass" } else { "FAIL" };
+                let (id, category, failures) = (&case.id, &case.category, failures.join("; "));
+                let rubric = if n == 0 { "-".to_string() } else { format!("{met}/{n}") };
+                writeln!(table, "| {id} | {category} | {result} | {called} | {seconds:.1} | {rubric} | {failures} |")?;
+            }
+        }
+        rates.push(100.0 * passed as f64 / cases.len() as f64);
     }
     writeln!(table)?;
-    tally.iter().try_for_each(|(category, (passed, n))| writeln!(table, "{category}: {passed}/{n}"))?;
-    let passed: usize = tally.values().map(|c| c.0).sum();
-    writeln!(table, "Passed {passed} of {} ({:.0}%)", cases.len(), 100.0 * passed as f64 / cases.len() as f64)?;
+    tally.iter().try_for_each(|(category, (passed, n))| writeln!(table, "{category}: {passed}/{n} (all runs)"))?;
+    let mean = rates.iter().sum::<f64>() / rates.len() as f64;
+    let (min, max) = rates.iter().fold((f64::MAX, f64::MIN), |(lo, hi), r| (lo.min(*r), hi.max(*r)));
+    let per_run = rates.iter().map(|r| format!("{r:.0}%")).collect::<Vec<_>>().join(", ");
+    writeln!(table, "Pass rate per run: {per_run}; mean {mean:.1}%, min {min:.0}%, max {max:.0}%")?;
+    seconds_all.sort_by(f64::total_cmp);
+    let pick = |q: f64| seconds_all[((seconds_all.len() - 1) as f64 * q).round() as usize];
+    writeln!(table, "Seconds per case: median {:.1}, p90 {:.1}, max {:.1}", pick(0.5), pick(0.9), pick(1.0))?;
+    writeln!(table, "Reasoning rubric (keyword criteria, brief cases): {}/{} met", rubric_all.0, rubric_all.1)?;
     table.push_str(&answers);
-    Ok((table, cases.len() - passed))
+    Ok((table, failed_last))
 }
 
 #[cfg(test)]

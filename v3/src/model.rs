@@ -179,6 +179,8 @@ pub struct Snapshot {
     pub runways: Vec<Runway>,
     pub cats: Vec<CatsFiling>,
     pub sources: Vec<Source>,
+    /// manifest.json `built_at`: when the snapshot was last refreshed from the public sources.
+    pub built_at: String,
 }
 
 /// One sourced limit from `data/reference/binding_constraints.csv`.

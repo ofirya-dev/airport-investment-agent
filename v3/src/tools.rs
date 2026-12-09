@@ -187,7 +187,16 @@ fn run(ctx: &Ctx, name: &str, args: &Value) -> Res<Value> {
 pub fn call(ctx: &Ctx, name: &str, args: &Value) -> String {
     let result = catch_unwind(AssertUnwindSafe(|| run(ctx, name, args)))
         .unwrap_or_else(|_| Err(format!("{name} failed unexpectedly; say the figure is unavailable")));
-    result.unwrap_or_else(|error| json!({"error": error})).to_string()
+    match result {
+        // Every answer can name its data vintage: the snapshot date rides on each successful reply.
+        Ok(mut reply) => {
+            if let Some(object) = reply.as_object_mut() {
+                object.insert("snapshot_built".into(), json!(ctx.snap.built_at));
+            }
+            reply.to_string()
+        }
+        Err(error) => json!({"error": error}).to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -271,5 +280,8 @@ mod tests {
         let compared = reply("compare_congestion", json!({"airports": codes}));
         assert!(compared["text"].as_str().unwrap().contains("LAX") && compared["error"].is_null());
         assert_eq!(reply("resolve_airport", json!({"query": "Portland"}))["result"]["ambiguous"], json!(true));
+        // Every successful reply names the snapshot it was computed from.
+        assert_eq!(compared["snapshot_built"], json!(ctx.snap.built_at));
+        assert!(!ctx.snap.built_at.is_empty() && refused["snapshot_built"].is_null());
     }
 }

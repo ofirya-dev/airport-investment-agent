@@ -359,7 +359,14 @@ pub fn render(r: &Ranking) -> String {
         })
         .collect();
     if !revenue.is_empty() {
-        out.push(format!("{REVENUE_NOTE}: {}", revenue.join("; ")));
+        out.push(format!(
+            "{REVENUE_NOTE}:
+  {}",
+            revenue.join(
+                "
+  "
+            )
+        ));
     }
     if !r.excluded.is_empty() {
         let shown: Vec<String> = r.excluded.iter().take(5).map(|(a, why)| format!("{a} ({why})")).collect();

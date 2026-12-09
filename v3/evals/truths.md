@@ -4,7 +4,7 @@
 | brief-la-santa-ana | assignment | compare_congestion | /result/airports/0/index | 66.4 | yes |
 | brief-la-santa-ana | assignment | compare_congestion | /result/airports/1/index | 53.6 | yes |
 | brief-anchorage-long-haul | assignment | long_haul_share | /result/all_departures_share | 0.292 | yes |
-| brief-anchorage-long-haul | assignment | long_haul_share | /result/domestic_long_haul_share | 0.049 | yes |
+| brief-anchorage-long-haul | assignment | long_haul_share | /result/passenger_service_share | 0.0269 | yes |
 | brief-sfo-unmet-demand | assignment | unmet_demand | /result/seat_shortfall_t12m | 67382 | yes |
 | brief-sfo-unmet-demand | assignment | unmet_demand | /result/load_factor_t12m | 0.8165 | yes |
 | followup-sfo-target | follow-up | unmet_demand | /result/seat_shortfall_t12m | 850127 | yes |

@@ -1,5 +1,18 @@
+Data: committed public-API snapshot built 2026-12-08T18:15:57+00:00; rebuild it from the APIs with `airport refresh` (a `--features refresh` build).
+  - T-100 Segment (All Carriers) (2025-09 to 2026-08 (12 of 12 months; departures performed from US airports, all carriers, by route, service class and domestic/international))
+  - AFF - T100 Segment Summary By Origin Airport (2019-01 to 2026-08 (monthly))
+  - Reporting Carrier On-Time Performance (1987-present) (2025-10 to 2026-09 (monthly, domestic, reporting carriers; summed per route and month))
+  - Consumer Airfare Report: Table 1a - All U.S. Airport Pair Markets (2025-Q2 to 2026-Q1 (quarterly, domestic))
+  - Passenger Boarding (Enplanement) and All-Cargo Data for U.S. Airports (CY2025 (annual, commercial service airports))
+  - OurAirports open data: airports.csv (current (US airports with an IATA code))
+  - OurAirports open data: runways.csv (current (open runways only))
+  - CATS Form 127: Operating and Financial Summary (Individual Airports) (FY2025 (annual, sponsor fiscal years; 434 airport filings))
 
 === Which airports in New England are strong candidates for terminal expansion?
+Verdict: shortlist PWM, BDL, BTV for terminal expansion.
+Highest demand score is BGR (65.7), but a high score alone does not shortlist: see each status below.
+BGR, BOS, PWM are a near tie: their order depends on the weights.
+--- Evidence
 Expansion-opportunity ranking (T-100 2025-09 to 2026-08; On-Time 2025-10 to 2026-09)
 Terminal-fit shortlist (the answer to a terminal question): feasibility status group, then demand score; a sourced cap on passengers or gates places an airport after the airfield group, a sourced cap on flights moves a terminal candidate into it.
    1. PWM  investigate_terminal_expansion (demand score 63.6; 14 gates (all_passenger), about 91k passengers/gate)
@@ -28,7 +41,17 @@ Demand score = 100 x sum(weight x percentile among US airports with 100,000+ T12
 Note ACK: under 30 passengers per departure: small aircraft or all-cargo flights dominate, so departure-based measures overstate passenger activity
 Note ORH: fare_premium unavailable; treated as the median
 Bounds ORH: 30.6-45.7 (weighted coverage 85%)
-Revenue per enplanement x filed operating margin = operating cash per added passenger (FAA Form 5100-127, whole airport, beside the score, not in it): BGR $57.68 (p90, FY2025) n/a (thin margin); BOS $48.69 (p83, FY2025) x margin 51% = $24.85 per added passenger; PWM $27.03 (p21, FY2025) x margin 31% = $8.40 per added passenger; BDL $33.47 (p52, FY2025) x margin 24% = $7.96 per added passenger; BTV $32.90 (p49, FY2025) n/a (thin margin); HVN $23.58 (p12, FY2025) x margin 30% = $7.07 per added passenger; ACK $135.95 (p99, FY2025) x margin 47% = $64.14 per added passenger; PVD $31.87 (p42, FY2025) x margin 39% = $12.57 per added passenger; ORH $28.82 (p27, FY2025) n/a (thin margin); MHT $54.56 (p87, FY2025) x margin 20% = $10.96 per added passenger
+Revenue per enplanement x filed operating margin = operating cash per added passenger (FAA Form 5100-127, whole airport, beside the score, not in it):
+  BGR $57.68 (p90, FY2025) n/a (thin margin)
+  BOS $48.69 (p83, FY2025) x margin 51% = $24.85 per added passenger
+  PWM $27.03 (p21, FY2025) x margin 31% = $8.40 per added passenger
+  BDL $33.47 (p52, FY2025) x margin 24% = $7.96 per added passenger
+  BTV $32.90 (p49, FY2025) n/a (thin margin)
+  HVN $23.58 (p12, FY2025) x margin 30% = $7.07 per added passenger
+  ACK $135.95 (p99, FY2025) x margin 47% = $64.14 per added passenger
+  PVD $31.87 (p42, FY2025) x margin 39% = $12.57 per added passenger
+  ORH $28.82 (p27, FY2025) n/a (thin margin)
+  MHT $54.56 (p87, FY2025) x margin 20% = $10.96 per added passenger
 Excluded 47: PSM (86,109 passengers in T12M, below the 100,000 threshold), MVY (84,838 passengers in T12M, below the 100,000 threshold), HYA (31,460 passengers in T12M, below the 100,000 threshold), BED (21,842 passengers in T12M, below the 100,000 threshold), PQI (21,439 passengers in T12M, below the 100,000 threshold) and 42 more
 Robustness: top 3 changes in 8 of 10 weight variants (each weight +/-10 points); first place: BGR 6, BOS 3, PWM 1
   Near tie: BGR, BOS, PWM are within 3 points of the leader; their order depends on the weights
@@ -45,6 +68,9 @@ Caveat: Screening rules, not calibrated: a signal is elevated at or above the 75
 Caveat: Gate counts are supporting evidence only: throughput per gate, not utilisation; compare only within the same gate basis; no count = not checked. They change no score, rank or status.
 
 === Compare LA and Santa Ana airport congestion levels.
+Verdict: LAX is the more congested airport (index LAX 66.4/100 vs SNA 53.6/100).
+The index is a percentile average of five indicators; sourced local limits (caps, curfews) are listed separately.
+--- Evidence
 Congestion comparison (T-100 2025-09 to 2026-08; On-Time 2025-10 to 2026-09)
 Index = mean national percentile of five indicators among US airports with 100k+ passengers (0-100, higher = more congested); delayed = departed 15+ minutes late.
 LAX Los Angeles International Airport: index 66.4 / 100
@@ -71,6 +97,9 @@ Caveat: Local limits (curfews, caps, slots) are not in the index; only sourced o
 Caveat: Gate counts are supporting evidence only: throughput per gate, not utilisation; compare only within the same gate basis; no count = not checked. They change no score, rank or status.
 
 === What is the percentage of long haul flights out of Anchorage airport?
+Verdict: it depends on which flights count (long haul = 3,000+ mi).
+29.2% of all departures (incl. cargo), 2.7% of passenger-service departures, 4.9% of domestic passenger flights.
+--- Evidence
 Long-haul departures from ANC (>= 3,000 mi; On-Time 2025-10 to 2026-09; T-100 2025-09 to 2026-08)
   Answer (state all three): 29.2% of all departures incl. all-cargo flights; 2.7% of passenger-service departures; 4.9% of domestic passenger flights (reporting carriers)
   Domestic, reporting carriers: 990 of 20,199 flights = 4.9%
@@ -96,6 +125,9 @@ Caveat: combined_estimate_share is the earlier estimate, kept only for compariso
 Caveat: Route-level minus airport-level T-100 departures: all departures +0; domestic +0; international +0.
 
 === What is the unmet flight demand in SFO airport and why?
+Verdict: about 67,382 seats (396 equivalent departures) of capacity pressure in the last 12 months at a 85% target load factor.
+Why: load_factor, fare_premium, taxi_out_min, delayed_15_share are at or above the 75th national percentile. This is a proxy: travellers turned away are not observed.
+--- Evidence
 Capacity pressure (unmet-demand proxy) at SFO San Francisco International Airport (T-100 2025-09 to 2026-08; On-Time 2025-10 to 2026-09)
   T12M load factor 81.7% vs target 85%; 1 of 12 months above target
   Why (national percentiles):

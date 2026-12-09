@@ -81,7 +81,7 @@ impl Snapshot {
         let manifest = std::fs::read(dir.join("manifest.json"))
             .with_context(|| format!("no snapshot manifest in {}", dir.display()))?;
         let manifest: Manifest = serde_json::from_slice(&manifest)?;
-        let mut s = Snapshot::default();
+        let mut s = Snapshot { built_at: manifest.built_at.clone(), ..Snapshot::default() };
         for e in manifest.tables {
             let path = dir.join(&e.file);
             if e.supplementary == Some(true) && !path.exists() {
