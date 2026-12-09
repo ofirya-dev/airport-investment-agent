@@ -83,6 +83,13 @@ pub fn resolve_airport(ctx: &Ctx, query: &str) -> Resolution {
         ctx.kpis.rows.values().filter(|k| k.city.as_deref().is_some_and(within) || within(&k.name)).collect()
     };
     let mut matches = find(text);
+    // "Anchorage airport", "Boston Logan International": retry without generic trailing words.
+    let generic = ["airport", "international", "intl", "regional", "intl."];
+    let mut words: Vec<&str> = text.split_whitespace().collect();
+    while matches.is_empty() && words.len() > 1 && generic.contains(&words[words.len() - 1].to_lowercase().as_str()) {
+        words.pop();
+        matches = find(&words.join(" "));
+    }
     // "City, ST": the city alone, kept to the state when a two-letter code follows the comma.
     if let (true, Some((city, state))) = (matches.is_empty(), text.split_once(',')) {
         let state = state.trim().to_uppercase();
@@ -146,6 +153,7 @@ mod tests {
             assert_eq!(codes(query), one("SNA"), "{query}");
         }
         assert_eq!(resolve_airport(crate::data::test_ctx(), "sfo").note, "matched an airport code");
+        assert_eq!(codes("Anchorage airport").0[0], "ANC");
     }
 
     #[test]

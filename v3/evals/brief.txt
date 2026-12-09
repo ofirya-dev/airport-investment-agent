@@ -46,7 +46,7 @@ Caveat: Gate counts are supporting evidence only: throughput per gate, not utili
 
 === Compare LA and Santa Ana airport congestion levels.
 Congestion comparison (T-100 2025-09 to 2026-08; On-Time 2025-10 to 2026-09)
-Index = mean national percentile of five indicators among US airports with 100k+ passengers (0-100, higher = more congested).
+Index = mean national percentile of five indicators among US airports with 100k+ passengers (0-100, higher = more congested); delayed = departed 15+ minutes late.
 LAX Los Angeles International Airport: index 66.4 / 100
   taxi_out_min                 18.3   percentile 67%
   dep_delay_min                15.4   percentile 24%

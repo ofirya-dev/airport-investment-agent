@@ -14,7 +14,7 @@ tool that is both the analytics and the JSON the model reads, and one executable
 names, payback and profitability (thin-margin and cap stops), injection, unknown airports, declines.
 Truths come from the tools, never typed ([evals/truths.md](evals/truths.md)); the replay drives the
 real agent loop, tools, grounding check and scorer with a scripted model (harness self-check, not
-model quality). Live eval (gpt-6.2-sol, 2026-12-09): 25/27 (93%), see [evals/live-result.md](evals/live-result.md).
+model quality). Live eval (gpt-6.2-sol, 2026-12-09): 26/27 (96%), see [evals/live-result.md](evals/live-result.md).
 
 ## The brief's four questions (`airport brief`, no API key; full output in [evals/brief.txt](evals/brief.txt))
 

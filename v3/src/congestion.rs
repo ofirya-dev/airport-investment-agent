@@ -10,7 +10,7 @@ pub const INDICATORS: [&str; 5] =
     ["taxi_out_min", "dep_delay_min", "delayed_15_share", "departures_per_runway", "load_factor"];
 
 const INDEX_NOTE: &str = "Index = mean national percentile of five indicators among US airports with 100k+ \
-    passengers (0-100, higher = more congested).";
+    passengers (0-100, higher = more congested); delayed = departed 15+ minutes late.";
 
 const CAVEATS: [&str; 4] = [
     "On-Time covers domestic flights of the larger reporting carriers only.",
