@@ -7,6 +7,15 @@ a runtime check rejects any number in it that no tool returned. Method and trade
 [DESIGN.md](DESIGN.md). Why Rust: a 300-line agent loop with no framework, one typed result per
 tool that is both the analytics and the JSON the model reads, and one executable to hand over.
 
+## Evaluation (no API key)
+
+`cargo run --release -- eval --offline` -> 27 cases, 25 truths, 0 unstated, scripted replay 27/27.
+27 cases in 11 categories ([evals/cases.json](evals/cases.json)): the brief's questions, follow-ups,
+names, payback and profitability (thin-margin and cap stops), injection, unknown airports, declines.
+Truths come from the tools, never typed ([evals/truths.md](evals/truths.md)); the replay drives the
+real agent loop, tools, grounding check and scorer with a scripted model (harness self-check, not
+model quality). Live eval (gpt-6.2-sol, 2026-12-09): 25/27 (93%), see [evals/live-result.md](evals/live-result.md).
+
 ## The brief's four questions (`airport brief`, no API key; full output in [evals/brief.txt](evals/brief.txt))
 
 | Question | Answer from the data (traffic Sep 2025 to Aug 2026) |
@@ -22,8 +31,7 @@ $200M, 300,000 a year: 79.4 years (range 55.1 to 124.1), undiscounted.
 
 ## Run
 
-Needs Rust 1.88 or newer. Run from `v3/`; data is read from `../data` (or `AIRPORT_DATA_DIR`).
-Set `OPENAI_API_KEY` for `serve`, `chat` and the live `eval`; the rest needs no key.
+Rust 1.88+, run from `v3/`; data from `../data` (or `AIRPORT_DATA_DIR`). `OPENAI_API_KEY` for `serve`, `chat`, live `eval`.
 
 ```sh
 cargo run --release -- brief                         # the four answers in full, offline
@@ -44,16 +52,8 @@ cargo run --release -- refresh [--check]             # rebuild the snapshot from
 | Follow-ups; chat and voice | `Session` in `agent.rs`; `serve` with `web/index.html` |
 | Design | [DESIGN.md](DESIGN.md) |
 
-Size, about (lines before `#[cfg(test)]`): agent and analytics 3,470; refresh only 880; eval 237 + 97 (cases);
-tests 1,618; web 216.
-
-## Evaluation and checks
-
-- Eval: 23 cases in 11 categories ([evals/cases.json](evals/cases.json)): the brief's questions,
-  follow-ups, names, payback, injection, missing data, declines. Truths come from the tools, never
-  typed ([evals/truths.md](evals/truths.md)); scripted replay 23/23 (harness self-check, not model
-  quality). Live model run: `airport eval --out evals/results.md` (needs `OPENAI_API_KEY`).
-- `cargo test` (no key; unit tests recompute each method by hand, `tests/golden.rs` checks
-  `../tests/fixtures/frozen_outputs.json`) and `cargo clippy --all-targets -- -D warnings`.
-- A deficit or a score is screening evidence, not a forecast or investment advice. Caps and
-  gate counts (`../data/reference/*.csv`) are hand-sourced, each with URL and date.
+Checks: `cargo test` (no key; unit tests recompute each method by hand, `tests/golden.rs` checks
+`../tests/fixtures/frozen_outputs.json`) and `cargo clippy --all-targets -- -D warnings`. A deficit
+or score is screening evidence, not a forecast or investment advice. Caps and gate counts
+(`../data/reference/*.csv`) are hand-sourced, each with URL and date.
+Size (measured, `wc -l`): src before `#[cfg(test)]` 4,644 (refresh 880, eval 248); tests 1,656 (in-file 1,473, `tests/` 183); web 216.

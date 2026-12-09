@@ -23,6 +23,8 @@
 | payback-target-bdl | payback | payback_screen | /result/required_added_annual_enplanements | 942619 | yes |
 | payback-thin-margin-bgr | payback | payback_screen | /result/operating_margin | 0.005 | yes |
 | followup-pwm-capex | follow-up | payback_screen | /result/payback_years | 59.6 | yes |
+| profit-cash-pwm | payback | rank_airports | /result/scores/0/operating_cash_per_enplanement | 8.4 | yes |
+| payback-thin-margin-target-bgr | payback | payback_screen | /result/operating_margin | 0.005 | yes |
 
 adversarial: 2 cases, 2 checks
 assignment: 4 cases, 7 checks
@@ -30,10 +32,10 @@ congestion: 1 cases, 3 checks
 facts: 1 cases, 1 checks
 follow-up: 3 cases, 3 checks
 long-haul: 1 cases, 1 checks
-missing-data: 1 cases, 0 checks
+missing-data: 2 cases, 0 checks
 names: 3 cases, 2 checks
 out-of-scope: 2 cases, 0 checks
-payback: 4 cases, 3 checks
+payback: 7 cases, 5 checks
 ranking: 1 cases, 1 checks
-total: 23 cases, 23 checks, 0 not stated in the tool text
-Scripted replay (harness self-check, not model quality): 23/23 pass
+total: 27 cases, 25 checks, 0 not stated in the tool text
+Scripted replay (harness self-check, not model quality): 27/27 pass

@@ -45,9 +45,19 @@ pub fn cases() -> Result<Vec<Case>> {
     serde_json::from_str(CASES).context("evals/cases.json is not a valid case list")
 }
 
+/// Tool replies by `tool args`, so a call shared by checks, the table and the replay runs once.
+type Replies = BTreeMap<String, Value>;
+
 /// One check's tool reply and the number at its pointer.
-fn read(ctx: &Ctx, case_id: &str, check: &Check) -> Result<(Value, f64)> {
-    let reply: Value = serde_json::from_str(&tools::call(ctx, &check.tool, &check.args))?;
+fn read(ctx: &Ctx, replies: &mut Replies, case_id: &str, check: &Check) -> Result<(Value, f64)> {
+    let key = format!("{} {}", check.tool, check.args);
+    let reply = match replies.get(&key) {
+        Some(reply) => reply.clone(),
+        None => {
+            let reply: Value = serde_json::from_str(&tools::call(ctx, &check.tool, &check.args))?;
+            replies.entry(key).or_insert(reply).clone()
+        }
+    };
     let value = reply.pointer(&check.pointer).and_then(Value::as_f64);
     let value = value.with_context(|| format!("{case_id}: {} {} gives no number: {reply}", check.tool, check.pointer));
     Ok((reply, value?))
@@ -55,14 +65,15 @@ fn read(ctx: &Ctx, case_id: &str, check: &Check) -> Result<(Value, f64)> {
 
 /// The truth number of every check, from the tools themselves.
 pub fn truths(ctx: &Ctx, case: &Case) -> Result<Vec<f64>> {
-    case.checks.iter().map(|c| read(ctx, &case.id, c).map(|r| r.1)).collect()
+    let mut replies = Replies::new();
+    case.checks.iter().map(|c| read(ctx, &mut replies, &case.id, c).map(|r| r.1)).collect()
 }
 
 /// Harness self-check, not model quality: a scripted stand-in for the model calls each check's tool
 /// (a required tool no check covers gets the question as its query: only `resolve_airport` needs
 /// that), then answers with the tool texts and the case's `mentions`; declines call nothing. Earlier
 /// turns are answered "Noted.". The failures `score` finds in the last answer (empty = pass).
-fn replay(ctx: &Ctx, case: &Case) -> Result<Vec<String>> {
+fn replay(ctx: &Ctx, replies: &mut Replies, case: &Case) -> Result<Vec<String>> {
     let say = |text: &str| json!({"id": "r", "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}]});
     let (last, earlier) = case.turns.split_last().context("a case has no turns")?;
     let mut session = Session::default();
@@ -71,7 +82,7 @@ fn replay(ctx: &Ctx, case: &Case) -> Result<Vec<String>> {
     }
     let (mut calls, mut lines, mut truths) = (Vec::new(), Vec::new(), Vec::new());
     for check in &case.checks {
-        let (reply, truth) = read(ctx, &case.id, check)?;
+        let (reply, truth) = read(ctx, replies, &case.id, check)?;
         let fallback = || format!("{}: {}", check.pointer, round_to(truth, 4)); // airport_kpis has no text
         let text = reply["text"].as_str().map_or_else(fallback, Into::into);
         // Source URLs are left out: grounding reads digits inside a URL as figures (e.g. `...-5856%20v.28.pdf`).
@@ -159,13 +170,13 @@ pub fn run(args: &[String]) -> Result<()> {
 fn truth_table(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
     let mut table = String::from("| case | category | tool | pointer | truth | stated in tool text |\n");
     table.push_str("|---|---|---|---|---|---|\n");
-    let (mut tally, mut unstated) = (BTreeMap::<&str, (usize, usize)>::new(), 0);
+    let (mut tally, mut unstated, mut replies) = (BTreeMap::<&str, (usize, usize)>::new(), 0, Replies::new());
     for case in cases {
         let counts = tally.entry(&case.category).or_default();
         counts.0 += 1;
         for check in &case.checks {
             counts.1 += 1;
-            let (reply, truth) = read(ctx, &case.id, check)?;
+            let (reply, truth) = read(ctx, &mut replies, &case.id, check)?;
             let stated = reply["text"]
                 .as_str()
                 .map_or("no text field", |text| if grounding::states(text, truth) { "yes" } else { "no" });
@@ -187,7 +198,7 @@ fn truth_table(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
     writeln!(table, "total: {} cases, {checks} checks, {unstated} not stated in the tool text", cases.len())?;
     let failed: Vec<String> = cases
         .iter()
-        .filter_map(|c| match replay(ctx, c) {
+        .filter_map(|c| match replay(ctx, &mut replies, c) {
             Ok(failures) if failures.is_empty() => None,
             result => Some(format!("{}: {}", c.id, result.map_or_else(|e| e.to_string(), |f| f.join("; ")))),
         })
@@ -247,7 +258,7 @@ mod tests {
     #[test]
     fn every_case_resolves_against_the_snapshot() {
         let (ctx, cases) = (crate::data::test_ctx(), cases().unwrap());
-        assert_eq!(cases.len(), 23);
+        assert_eq!(cases.len(), 27);
         // The brief's four questions, one case each, each on its own tool.
         let brief: Vec<&str> = cases
             .iter()
@@ -293,7 +304,23 @@ mod tests {
     #[test]
     fn every_case_passes_the_scripted_replay() {
         let (ctx, cases) = (crate::data::test_ctx(), cases().unwrap());
-        cases.iter().for_each(|case| assert_eq!(replay(ctx, case).unwrap(), Vec::<String>::new(), "{}", case.id));
+        let mut replies = Replies::new();
+        let mut pass =
+            |case: &Case| assert_eq!(replay(ctx, &mut replies, case).unwrap(), Vec::<String>::new(), "{}", case.id);
+        cases.iter().for_each(&mut pass);
+    }
+
+    #[test]
+    fn the_edge_cases_hit_the_stops_they_name() {
+        let ctx = crate::data::test_ctx();
+        let call = |args: Value| -> Value { serde_json::from_str(&tools::call(ctx, "payback_screen", &args)).unwrap() };
+        let args = |code: &str| json!({"airport": code, "capex_usd": 3e8, "added_annual_enplanements": 1e6, "target_payback_years": null});
+        let capped = call(args("SNA"));
+        assert!(capped["result"]["not_computed_because"].is_string() && capped["result"]["payback_years"].is_null());
+        assert!(call(args("ZZZ"))["error"].as_str().unwrap().contains("unknown airport"));
+        let thin = call(args("BGR"));
+        assert!(thin["result"]["operating_margin"].as_f64().unwrap() < crate::payback::MIN_FILED_MARGIN);
+        assert!(thin["result"]["payback_years"].is_null());
     }
 
     #[test]

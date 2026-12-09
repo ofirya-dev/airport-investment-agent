@@ -47,13 +47,12 @@ fn error(status: u16, message: impl Into<String>) -> Reply {
     json_reply(status, json!({"error": message.into()}))
 }
 
-/// Browser recorders send WebM/Opus (Chrome, Firefox) or MP4/AAC (Safari); the transcription
+/// The web page records `audio/webm` (Chrome, Firefox) or `audio/mp4` (Safari); the transcription
 /// service needs a filename with a matching extension. Returns (bare MIME type, extension).
 fn audio_extension(content_type: &str) -> Option<(String, &'static str)> {
     let base = content_type.split(';').next().unwrap_or_default().trim().to_lowercase();
     let ext = match base.as_str() {
-        "audio/webm" | "video/webm" => "webm",
-        "audio/ogg" => "ogg",
+        "audio/webm" => "webm",
         "audio/mp4" => "mp4",
         _ => return None,
     };
@@ -125,14 +124,14 @@ impl<'a> State<'a> {
 
     fn transcribe(&self, content_type: &str, audio: &[u8]) -> Reply {
         let Some((mime, ext)) = audio_extension(content_type) else {
-            return error(415, "Unsupported audio format; send WebM, Ogg or MP4.");
+            return error(415, "Unsupported audio format; send WebM or MP4.");
         };
         if audio.is_empty() || audio.len() > MAX_AUDIO_BYTES {
             return error(413, "the recording must be between 1 byte and 10 MB");
         }
         let Some(agent) = &self.agent else { return error(503, NO_KEY) };
         let Ok(file) = Part::bytes(audio.to_vec()).file_name(format!("speech.{ext}")).mime_str(&mime) else {
-            return error(415, "Unsupported audio format; send WebM, Ogg or MP4.");
+            return error(415, "Unsupported audio format; send WebM or MP4.");
         };
         let form = Form::new().text("model", TRANSCRIBE_MODEL).text("response_format", "json").part("file", file);
         let request = agent.http.post(TRANSCRIBE_URL).bearer_auth(&agent.key).multipart(form);
@@ -275,6 +274,6 @@ mod tests {
         let ext = |content_type: &str| audio_extension(content_type);
         assert_eq!(ext("audio/webm;codecs=opus"), Some(("audio/webm".to_string(), "webm")));
         assert_eq!(ext("Audio/MP4; codecs=mp4a.40.2"), Some(("audio/mp4".to_string(), "mp4")));
-        assert_eq!((ext("application/json"), ext("")), (None, None));
+        assert_eq!((ext("application/json"), ext(""), ext("audio/ogg")), (None, None, None));
     }
 }

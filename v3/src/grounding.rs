@@ -3,14 +3,15 @@
 //! 1. Extraction: digits with optional thousands commas and decimals, optional leading `$` or sign,
 //!    optional unit (`%`/`percent`/`pp`, `k`/`thousand`, `M`/`million`, `B`/`bn`/`billion`).
 //!    Ordinal endings (`87th`) are dropped. At most 15 digits before and 10 after the point.
-//! 2. Ignored: `YYYY-MM[-DD]` dates; plain years 1900-2100; whole numbers up to 12 without a unit
+//! 2. Ignored: URL tokens (anything with `://`); `YYYY-MM[-DD]` dates; plain years 1900-2100; whole numbers up to 12 without a unit
 //!    (except counts of runways/gates/terminals/airlines/carriers); numbers glued to letters (`T-100`).
 //! 3. Sign: negative with a minus sign or next to decline wording; next to a comparison word
 //!    (`5% below 2019`) either sign matches.
 //! 4. Evidence: every number in the tool results, including numbers inside their text; a percentage
 //!    in text is kept as a fraction. Numbers only the user wrote pass as user-supplied.
-//! 5. Units: a percentage (or ordinal percentile) matches only a fraction x 100 (0 and 1 included);
-//!    a plain number matches the evidence as is, or a fraction x 100.
+//! 5. Units: a percentage (or ordinal percentile) matches only a fraction x 100; 0 and 1 count as
+//!    fractions only when the evidence wrote them as one (JSON `1.0`, text `100%`), never a count `1`.
+//!    A plain number matches the evidence as is, or a non-whole fraction x 100.
 //! 6. Precision: half a unit of the last shown digit; trailing zeros of a whole number count as
 //!    rounding, capped at 2% of the value.
 use serde_json::Value;
@@ -75,6 +76,18 @@ fn decline_after(s: &str) -> bool {
 fn comparison_after(s: &str) -> bool {
     let s = s.trim_start();
     starts_word(s.strip_prefix(',').unwrap_or(s).trim_start(), &COMPARISONS)
+}
+
+/// Blank out whitespace-separated tokens containing `://`: digits in URLs are not figures.
+fn mask_urls(t: &mut [char]) {
+    let mut start = 0;
+    while start < t.len() {
+        let end = (start..t.len()).find(|&j| t[j].is_whitespace()).unwrap_or(t.len());
+        if t[start..end].windows(3).any(|w| w == [':', '/', '/']) {
+            t[start..end].fill('#');
+        }
+        start = end + 1;
+    }
 }
 
 /// Blank out `YYYY-MM` and `YYYY-MM-DD` so data periods are not read as numbers.
@@ -164,6 +177,7 @@ fn tolerance(digits: &str, scale: f64, value: f64) -> f64 {
 pub fn extract_numbers(text: &str) -> Vec<Mention> {
     let original: Vec<char> = text.chars().collect();
     let mut t = original.clone();
+    mask_urls(&mut t);
     mask_dates(&mut t);
     // Text around a number: markdown emphasis removed, lower case.
     let window = |from: usize, to: usize| -> String {
@@ -205,25 +219,41 @@ pub fn extract_numbers(text: &str) -> Vec<Mention> {
     out
 }
 
-/// All finite numbers in tool results (values and numbers inside strings), signed; percentages in
-/// text as fractions.
-pub fn evidence_numbers(evidence: &[Value]) -> Vec<f64> {
-    fn visit(node: &Value, found: &mut Vec<f64>) {
+/// Numbers in tool results, plus the whole fractions (0 or 1) written as such: a JSON float
+/// (`1.0`) or a text percentage (`100%`). An integer `1` is a count, not 100%.
+fn evidence(items: &[Value]) -> (Vec<f64>, Vec<f64>) {
+    fn visit(node: &Value, found: &mut Vec<f64>, whole: &mut Vec<f64>) {
         match node {
-            Value::Number(n) => found.extend(n.as_f64().filter(|f| f.is_finite())),
-            Value::String(s) => {
-                found.extend(extract_numbers(s).iter().map(|m| if m.percent { m.value / 100.0 } else { m.value }))
+            Value::Number(n) => {
+                let value = n.as_f64().filter(|f| f.is_finite());
+                found.extend(value);
+                whole.extend(value.filter(|f| n.is_f64() && f.fract() == 0.0 && f.abs() <= 1.0));
             }
-            Value::Array(items) => items.iter().for_each(|c| visit(c, found)),
-            Value::Object(map) => map.values().for_each(|c| visit(c, found)),
+            Value::String(s) => {
+                for m in extract_numbers(s) {
+                    let value = if m.percent { m.value / 100.0 } else { m.value };
+                    found.push(value);
+                    whole.extend(Some(value).filter(|v| m.percent && v.fract() == 0.0 && v.abs() <= 1.0));
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|c| visit(c, found, whole)),
+            Value::Object(map) => map.values().for_each(|c| visit(c, found, whole)),
             _ => {}
         }
     }
-    let mut found = Vec::new();
-    evidence.iter().for_each(|item| visit(item, &mut found));
-    found.sort_by(f64::total_cmp);
-    found.dedup();
-    found
+    let (mut found, mut whole) = (Vec::new(), Vec::new());
+    items.iter().for_each(|item| visit(item, &mut found, &mut whole));
+    for list in [&mut found, &mut whole] {
+        list.sort_by(f64::total_cmp);
+        list.dedup();
+    }
+    (found, whole)
+}
+
+/// All finite numbers in tool results (values and numbers inside strings), signed; percentages in
+/// text as fractions.
+pub fn evidence_numbers(items: &[Value]) -> Vec<f64> {
+    evidence(items).0
 }
 
 /// Evidence split by unit: numbers as written, and fractions shown as percentages.
@@ -233,13 +263,12 @@ struct Pool {
 }
 
 impl Pool {
-    fn new(numbers: &[f64]) -> Pool {
-        // A fraction may be shown x 100 with or without '%'; 0 and 1 only with '%' (0.0%, 100%).
+    /// `whole` are the 0/1 values known to be fractions; they match only with '%' (0.0%, 100%).
+    fn new(numbers: &[f64], whole: &[f64]) -> Pool {
         let fraction = |n: &&f64| n.abs() <= RATIO_MAX && n.fract() != 0.0;
-        let scaled =
-            |filter: &dyn Fn(&&f64) -> bool| numbers.iter().filter(filter).map(|n| n * 100.0).collect::<Vec<_>>();
-        let plain = numbers.iter().copied().chain(scaled(&fraction)).collect();
-        Pool { plain, percents: scaled(&|n| fraction(n) || n.abs() <= 1.0) }
+        let scaled: Vec<f64> = numbers.iter().filter(fraction).map(|n| n * 100.0).collect();
+        let plain = numbers.iter().chain(&scaled).copied().collect();
+        Pool { plain, percents: scaled.into_iter().chain(whole.iter().map(|n| n * 100.0)).collect() }
     }
     fn supports(&self, m: &Mention) -> bool {
         let candidates = if m.percent { &self.percents } else { &self.plain };
@@ -251,7 +280,10 @@ impl Pool {
 /// Flag numbers in `text` not among `tools` (see [`evidence_numbers`]). Numbers found only in
 /// `user` (the user's own messages) pass, listed as user-supplied rather than verified.
 pub fn check_grounding(text: &str, tools: &[f64], user: &[f64]) -> Grounding {
-    let (tools, given) = (Pool::new(tools), Pool::new(user));
+    check_pools(text, &Pool::new(tools, &[]), &Pool::new(user, &[]))
+}
+
+fn check_pools(text: &str, tools: &Pool, given: &Pool) -> Grounding {
     let mut result = Grounding::default();
     for m in extract_numbers(text).iter().filter(|m| !m.ignored) {
         result.checked += 1;
@@ -270,13 +302,16 @@ pub fn check_grounding(text: &str, tools: &[f64], user: &[f64]) -> Grounding {
 pub fn ungrounded(answer: &str, tool_outputs: &[String], question: &str) -> Grounding {
     let parse = |s: &String| serde_json::from_str(s).unwrap_or_else(|_| Value::String(s.clone()));
     let evidence: Vec<Value> = tool_outputs.iter().map(parse).collect();
-    let user = evidence_numbers(&[Value::String(question.to_string())]);
-    check_grounding(answer, &evidence_numbers(&evidence), &user)
+    let (tools, whole) = self::evidence(&evidence);
+    let (user, user_whole) = self::evidence(&[Value::String(question.to_string())]);
+    check_pools(answer, &Pool::new(&tools, &whole), &Pool::new(&user, &user_whole))
 }
 
 /// Whether `answer` states the tool number `value` at the precision it is shown (81.7% for 0.8172).
 pub fn states(answer: &str, value: f64) -> bool {
-    let pool = Pool::new(&[value]);
+    // `value` is a known tool number, so 0 or 1 here may be shown as 0% or 100%.
+    let whole: &[f64] = if value.fract() == 0.0 && value.abs() <= 1.0 { &[value] } else { &[] };
+    let pool = Pool::new(&[value], whole);
     extract_numbers(answer).iter().any(|m| !m.ignored && pool.supports(m))
 }
 
@@ -286,8 +321,9 @@ mod tests {
 
     use super::*;
 
-    fn check(text: &str, evidence: Value) -> Grounding {
-        check_grounding(text, &evidence_numbers(evidence.as_array().unwrap()), &[])
+    fn check(text: &str, items: Value) -> Grounding {
+        let (numbers, whole) = evidence(items.as_array().unwrap());
+        check_pools(text, &Pool::new(&numbers, &whole), &Pool::new(&[], &[]))
     }
     fn ok(text: &str, evidence: Value) -> bool {
         check(text, evidence).unsupported.is_empty()
@@ -366,6 +402,27 @@ mod tests {
         assert!(ok("a 100% target", json!([{"text": "vs target 100%"}])));
         assert!(!ok("37% of departures", json!([{"share": 0.0, "n": 1}])));
         assert!(!ok("about 100 departures", json!([{"rank": 1}])));
+    }
+
+    #[test]
+    fn a_count_of_one_or_zero_does_not_ground_100_or_0_percent() {
+        // Nearly every tool output holds an integer 1 or 0 (a rank, a count); that is not 100% or 0%.
+        assert!(!ok("a 100% load factor", json!([{"rank": 1, "runways": 0}])));
+        assert!(!ok("0% of departures", json!([{"rank": 1, "runways": 0}])));
+        assert!(!ok("100 departures", json!([{"rank": 1, "share": 1.0}])));
+        // Written as a fraction (JSON float) or a text percentage, it does.
+        assert!(ok("a 100% load factor", json!([{"load_factor": 1.0}])));
+        assert!(ok("0% of departures", json!([{"cancelled_share": 0.0}])));
+        let result = ungrounded("100% on time", &[r#"{"rank":1}"#.to_string()], "is it 100% on time?");
+        assert_eq!((result.unsupported, result.user_supplied), (vec![], vec!["100%".to_string()]));
+        let result = ungrounded("100% on time", &[r#"{"rank":1}"#.to_string()], "rank 1?");
+        assert_eq!(result.unsupported, ["100%"]);
+    }
+
+    #[test]
+    fn url_digits_are_not_numbers() {
+        assert_eq!(values("see https://example.com/v2/2019/table-123?id=4567 and http://x.io:8080"), Vec::<f64>::new());
+        assert_eq!(values("source https://bts.gov/a/77 gives 81.7%"), [81.7]);
     }
 
     #[test]

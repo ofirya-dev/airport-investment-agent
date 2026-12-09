@@ -69,7 +69,7 @@ Other questions:
 - **Follow-ups**: the session keeps the thread id and earlier tool outputs, so follow-ups need
   no restating and earlier numbers still pass grounding; a failed turn changes nothing.
 - **The system prompt** forbids computing new figures, inventing costs and investment advice.
-- **Evaluation** (`eval.rs`): 23 cases in 11 categories, truths from tool calls, never typed.
+- **Evaluation** (`eval.rs`): 27 cases in 11 categories (payback stops included), truths from tool calls, never typed.
   With no key, `cargo test` and `eval --offline` resolve every truth and replay each case through
   the agent loop with a scripted model (harness self-check, not model quality); `eval` runs live.
 

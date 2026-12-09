@@ -308,7 +308,8 @@ pub fn render(r: &Ranking) -> String {
         out.push(format!("  {:>2}. {code:<4} {status} (demand score {:.1}{gate}){why}", i + 1, s.score));
     }
     out.push(format!(
-        "Demand score = 100 x sum(weight x percentile among US airports with {}+ T12M passengers). Weights: {}",
+        "Demand score = 100 x sum(weight x percentile among US airports with {}+ T12M passengers). \
+         Weights: {}",
         commas(UNIVERSE_MIN_PASSENGERS),
         r.weights.iter().map(|(n, w)| format!("{n} {:.0}%", 100.0 * w)).collect::<Vec<_>>().join(", ")
     ));
@@ -374,7 +375,8 @@ pub fn render(r: &Ranking) -> String {
         )
     } else {
         format!(
-            "Robustness: top {} changes in {} of {} weight variants (each weight +/-10 points); first place: {}",
+            "Robustness: top {} changes in {} of {} weight variants (each weight +/-10 points); \
+             first place: {}",
             rb.top_n,
             rb.changes.len(),
             rb.variants,
@@ -383,7 +385,8 @@ pub fn render(r: &Ranking) -> String {
     });
     if !r.near_tie.is_empty() {
         out.push(format!(
-            "  Near tie: {} are within {NEAR_TIE_POINTS:.0} points of the leader; their order depends on the weights",
+            "  Near tie: {} are within {NEAR_TIE_POINTS:.0} points of the leader; \
+             their order depends on the weights",
             r.near_tie.join(", ")
         ));
     }
