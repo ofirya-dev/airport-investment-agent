@@ -240,8 +240,8 @@ pub fn render(p: &PaybackScreen) -> String {
         let rate = (p.discount_rate * 100.0).round();
         lines.push(format!("  Simple payback: {years:?} years (low {slow:?} / base {years:?} / high {fast:?})"));
         lines.push(format!(
-            "  Discounted payback at {rate}% real: {} years (low {} / base {} / high {})",
-            never(p.discounted_payback_years),
+            "  Discounted payback at {rate}% real: {} (low {} / base {} / high {})",
+            p.discounted_payback_years.map_or("never".to_string(), |y| format!("{y:?} years")),
             never(dslow),
             never(p.discounted_payback_years),
             never(dfast)

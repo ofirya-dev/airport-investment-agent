@@ -67,9 +67,12 @@ pub fn round_to(x: f64, digits: usize) -> f64 {
     format!("{x:.digits$}").parse().unwrap_or(x)
 }
 
-/// `dir`, else `$AIRPORT_DATA_DIR`, else `v3/data`.
+/// `dir`, else `$AIRPORT_DATA_DIR`, else `data/` beside the executable, else `v3/data`.
 pub fn data_dir(dir: Option<PathBuf>) -> PathBuf {
+    let beside_exe =
+        || std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("data"))).filter(|d| d.is_dir());
     dir.or_else(|| std::env::var_os("AIRPORT_DATA_DIR").map(PathBuf::from))
+        .or_else(beside_exe)
         .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/data")))
 }
 

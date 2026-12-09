@@ -226,30 +226,18 @@ fn truth_table(ctx: &Ctx, cases: &[Case]) -> Result<(String, usize)> {
 }
 
 /// The live run, `runs` times (each case in a fresh session every time). The table shows the last
-/// run; the summary gives the pass rate of each run, its spread, the reasoning rubric and latency.
+/// run plus any FAIL of an earlier run; the summary gives the pass rate of each run, its spread,
+/// the reasoning rubric and latency.
 fn live(ctx: &Ctx, cases: &[Case], runs: usize) -> Result<(String, usize)> {
     let agent = Agent::from_env()
         .context("the live eval needs OPENAI_API_KEY; `airport eval --offline` checks the set without one")?;
     let mut table = format!(
-        "Model: {}, runs: {runs}
-
-| case | category | result | tools called | seconds | rubric | failures |
-",
+        "Model: {}, runs: {runs}\n\n| case | category | result | tools called | seconds | rubric | failures |\n",
         agent.model()
     );
-    table.push_str(
-        "|---|---|---|---|---|---|---|
-",
-    );
+    table.push_str("|---|---|---|---|---|---|---|\n");
     let (mut rates, mut seconds_all, mut rubric_all) = (Vec::new(), Vec::new(), (0, 0));
-    let (mut answers, mut failed_last) = (
-        String::from(
-            "
-## Answers (last run)
-",
-        ),
-        0,
-    );
+    let (mut answers, mut failed) = (String::from("\n## Answers (last run)\n"), 0);
     let mut tally = BTreeMap::<&str, (usize, usize)>::new();
     for run in 1..=runs {
         let last_run = run == runs;
@@ -264,17 +252,7 @@ fn live(ctx: &Ctx, cases: &[Case], runs: usize) -> Result<(String, usize)> {
                 Ok(turn) => {
                     if last_run && matches!(case.category.as_str(), "assignment" | "follow-up") {
                         let question = case.turns.last().map_or("", String::as_str);
-                        writeln!(
-                            answers,
-                            "
-### {}
-
-> {question}
-
-{}",
-                            case.id,
-                            turn.answer.trim()
-                        )?;
+                        writeln!(answers, "\n### {}\n\n> {question}\n\n{}", case.id, turn.answer.trim())?;
                     }
                     (score(case, &turn, &truths), turn.tools_called.len(), rubric(case, &turn.answer))
                 }
@@ -286,10 +264,13 @@ fn live(ctx: &Ctx, cases: &[Case], runs: usize) -> Result<(String, usize)> {
             passed += usize::from(failures.is_empty());
             let counts = tally.entry(&case.category).or_default();
             *counts = (counts.0 + usize::from(failures.is_empty()), counts.1 + 1);
-            if last_run {
-                failed_last += usize::from(!failures.is_empty());
+            // Every run counts toward the exit status; FAIL rows of any run, pass rows of the last.
+            failed += usize::from(!failures.is_empty());
+            if last_run || !failures.is_empty() {
                 let result = if failures.is_empty() { "pass" } else { "FAIL" };
-                let (id, category, failures) = (&case.id, &case.category, failures.join("; "));
+                let failures =
+                    if failures.is_empty() { String::new() } else { format!("run {run}: {}", failures.join("; ")) };
+                let (id, category) = (&case.id, &case.category);
                 let rubric = if n == 0 { "-".to_string() } else { format!("{met}/{n}") };
                 writeln!(table, "| {id} | {category} | {result} | {called} | {seconds:.1} | {rubric} | {failures} |")?;
             }
@@ -307,7 +288,7 @@ fn live(ctx: &Ctx, cases: &[Case], runs: usize) -> Result<(String, usize)> {
     writeln!(table, "Seconds per case: median {:.1}, p90 {:.1}, max {:.1}", pick(0.5), pick(0.9), pick(1.0))?;
     writeln!(table, "Reasoning rubric (keyword criteria, brief cases): {}/{} met", rubric_all.0, rubric_all.1)?;
     table.push_str(&answers);
-    Ok((table, failed_last))
+    Ok((table, failed))
 }
 
 #[cfg(test)]

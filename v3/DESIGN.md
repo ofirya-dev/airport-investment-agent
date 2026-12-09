@@ -51,7 +51,7 @@ Other questions:
   Responses API, no framework: every model call and tool result is visible, and tests drive it
   with scripted replies. One typed struct per tool result is both the analytics output and the
   JSON the model reads, so schema and numbers cannot drift. A forward-deployed analyst gets one
-  self-contained executable, web page compiled in. Cost: Python is faster to prototype and has
+  executable, web page compiled in, `data/` read beside it (else the build tree). Cost: Python is faster to prototype and has
   ready data tooling. Measured: `brief` 0.4 s, an 8 MB executable, `cargo test` about 3 s.
 - **Committed snapshot, refresh on demand.** Reproducible: `airport refresh` rebuilds all eight
   tables from public sources, not author-supplied files; a failed fetch changes nothing.

@@ -17,7 +17,7 @@ Method and trade-offs: [DESIGN.md](DESIGN.md).
   load-factor target. Why: load factor 81.7% (p87), fare premium p87, taxi-out p97, delays p85.
 
 Payback needs the investor's capex and traffic (never invented); e.g. PWM, $200M, 300,000
-passengers a year: 79.4 years (55.1 to 124.1), undiscounted.
+passengers a year: 79.4 years (55.1 to 124.1), undiscounted; never at a 7% real discount rate.
 
 ## Sample chat (live run, 2026-12-09, from [evals/live-run.log](evals/live-run.log))
 
@@ -53,6 +53,7 @@ reproducible and needs no network.
 
 ## Deliberately left out (one-day scope)
 
-Forecasts, rejected-demand estimates, construction costs, a discount-rate model (one assumed 7%
-real rate) and any investment advice. Caps and gate counts (`data/reference/*.csv`) are hand-sourced,
-each with URL and date. Checks: `cargo test`, `cargo clippy --all-targets -- -D warnings`.
+Forecasts, rejected-demand estimates, construction costs and any investment
+advice. Caps and gate counts (`data/reference/*.csv`) are hand-sourced,
+each with URL and date. Checks: `cargo test --features refresh`,
+`cargo clippy --all-targets --features refresh -- -D warnings`.

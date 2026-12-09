@@ -188,10 +188,12 @@ pub fn call(ctx: &Ctx, name: &str, args: &Value) -> String {
     let result = catch_unwind(AssertUnwindSafe(|| run(ctx, name, args)))
         .unwrap_or_else(|_| Err(format!("{name} failed unexpectedly; say the figure is unavailable")));
     match result {
-        // Every answer can name its data vintage: the snapshot date rides on each successful reply.
+        // Every answer can name its data vintage: the snapshot date (no clock time, whose digits
+        // would enter grounding evidence) rides on each successful reply.
         Ok(mut reply) => {
             if let Some(object) = reply.as_object_mut() {
-                object.insert("snapshot_built".into(), json!(ctx.snap.built_at));
+                let date = ctx.snap.built_at.split('T').next().unwrap_or_default();
+                object.insert("snapshot_built".into(), json!(date));
             }
             reply.to_string()
         }
@@ -281,7 +283,12 @@ mod tests {
         assert!(compared["text"].as_str().unwrap().contains("LAX") && compared["error"].is_null());
         assert_eq!(reply("resolve_airport", json!({"query": "Portland"}))["result"]["ambiguous"], json!(true));
         // Every successful reply names the snapshot it was computed from.
-        assert_eq!(compared["snapshot_built"], json!(ctx.snap.built_at));
-        assert!(!ctx.snap.built_at.is_empty() && refused["snapshot_built"].is_null());
+        let date = ctx.snap.built_at.split('T').next().unwrap();
+        assert_eq!(compared["snapshot_built"], json!(date));
+        assert!(date.len() == 10 && refused["snapshot_built"].is_null());
+        // The clock time is not evidence: a made-up "57 gates" (from 18:15:57) is unsupported.
+        let raw = call(ctx, "compare_congestion", &json!({"airports": ["LAX"]}));
+        let check = crate::grounding::ungrounded("LAX has 57 gates.", &[raw], "How many gates?");
+        assert_eq!(check.unsupported, ["57"]);
     }
 }

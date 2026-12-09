@@ -88,6 +88,14 @@ fn grounding_cases() {
         ("85 passengers", json!([{"passengers": 85}]), true),
         ("the 87th percentile", json!([{"percentile": 0.8706}]), true),
         ("the 87th percentile", json!([{"rank": 87}]), false),
+        // Other ordinals are ranks: whole numbers, and a small one is not checked.
+        ("SFO ranks 1st.", json!([{"rank": 1}]), true),
+        ("SFO ranks 2nd overall.", json!([{"score": 61.2}]), true),
+        ("PWM ranks 120th of 400.", json!([{"rank": 120, "of": 400}]), true),
+        ("PWM ranks 120th of 400.", json!([{"rank": 12, "of": 400}]), false),
+        // A rank in tool text ("100th") is not a fraction, so it does not admit 100%.
+        ("a 100% load factor", json!([{"text": "ranked 100th"}]), false),
+        ("a 100% load factor", json!([{"text": "load factor 100 percent"}]), true),
         ("SFO has 5 runways.", json!([{"runways": 4}]), false),
         ("SFO has 4 runways.", json!([{"runways": 4}]), true),
     ];

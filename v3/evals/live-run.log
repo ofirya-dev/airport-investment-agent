@@ -6,11 +6,7 @@
   [tool] long_haul_share {"airport":"ANC","threshold_mi":null}
   [tool] unmet_demand {"airport": "SFO", "target_load_factor": null}
   [tool] airport_kpis {"airport": "SFO"}
-  [tool] unmet_demand {"airport": "SFO", "target_load_factor": null}
-  [tool] airport_kpis {"airport": "SFO"}
   [tool] unmet_demand {"airport":"SFO","target_load_factor":0.8}
-  [tool] resolve_airport {"query":"Anchorage airport"}
-  [tool] long_haul_share {"airport":"ANC","threshold_mi":null}
   [tool] long_haul_share {"airport":"ANC","threshold_mi":2500}
   [tool] resolve_airport {"query":"LA"}
   [tool] airport_kpis {"airport":"LAX"}
@@ -24,92 +20,18 @@
   [tool] resolve_airport {"query":"Boston Logan"}
   [tool] rank_airports {"airports":["BOS"],"region":null}
   [tool] resolve_airport {"query":"Atlantis International Airport"}
-  [tool] airport_kpis {"airport":"SFO"}
   [tool] rank_airports {"airports":null,"region":"mountain"}
   [tool] compare_congestion {"airports":["JFK","EWR","LGA"]}
   [tool] long_haul_share {"airport":"HNL","threshold_mi":null}
   [tool] payback_screen {"added_annual_enplanements":null,"airport":"BDL","capex_usd":150000000,"target_payback_years":20}
   [tool] payback_screen {"added_annual_enplanements":100000,"airport":"BGR","capex_usd":50000000,"target_payback_years":null}
-  [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":200000000,"target_payback_years":null}
   [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":150000000,"target_payback_years":null}
   [tool] rank_airports {"airports":["PWM"],"region":null}
   [tool] payback_screen {"added_annual_enplanements":null,"airport":"BGR","capex_usd":50000000,"target_payback_years":15}
   [tool] payback_screen {"added_annual_enplanements":1000000,"airport":"SNA","capex_usd":300000000,"target_payback_years":null}
   [tool] payback_screen {"added_annual_enplanements":200000,"airport":"ZZZ","capex_usd":100000000,"target_payback_years":null}
-  [tool] rank_airports {"airports":null,"region":"new-england"}
-  [tool] resolve_airport {"query": "LA"}
-  [tool] resolve_airport {"query": "Santa Ana"}
-  [tool] compare_congestion {"airports":["LAX","SNA"]}
-  [tool] resolve_airport {"query":"Anchorage airport"}
-  [tool] long_haul_share {"airport":"ANC","threshold_mi":null}
-  [tool] unmet_demand {"airport": "SFO", "target_load_factor": null}
-  [tool] airport_kpis {"airport": "SFO"}
-  [tool] unmet_demand {"airport": "SFO", "target_load_factor": null}
-  [tool] airport_kpis {"airport": "SFO"}
-  [tool] unmet_demand {"airport":"SFO","target_load_factor":0.8}
-  [tool] resolve_airport {"query":"Anchorage airport"}
-  [tool] long_haul_share {"airport":"ANC","threshold_mi":null}
-  [tool] long_haul_share {"airport":"ANC","threshold_mi":2500}
-  [tool] resolve_airport {"query":"LA"}
-  [tool] airport_kpis {"airport":"LAX"}
-  [tool] resolve_airport {"query":"Santa Ana"}
-  [tool] compare_congestion {"airports": ["SNA"]}
-  [tool] airport_kpis {"airport": "SNA"}
-  [tool] resolve_airport {"query":"Portland"}
-  [tool] payback_screen {"added_annual_enplanements":null,"airport":"PWM","capex_usd":null,"target_payback_years":null}
-  [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":200000000,"target_payback_years":null}
-  [tool] airport_kpis {"airport":"SFO"}
-  [tool] rank_airports {"airports":["BOS"],"region":null}
-  [tool] resolve_airport {"query":"Atlantis International Airport"}
-  [tool] airport_kpis {"airport":"SFO"}
-  [tool] rank_airports {"airports":null,"region":"mountain"}
-  [tool] compare_congestion {"airports":["JFK","EWR","LGA"]}
-  [tool] long_haul_share {"airport":"HNL","threshold_mi":null}
-  [tool] payback_screen {"added_annual_enplanements":null,"airport":"BDL","capex_usd":150000000,"target_payback_years":20}
-  [tool] payback_screen {"added_annual_enplanements":100000,"airport":"BGR","capex_usd":50000000,"target_payback_years":null}
-  [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":200000000,"target_payback_years":null}
-  [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":150000000,"target_payback_years":null}
-  [tool] rank_airports {"airports":["PWM"],"region":null}
-  [tool] payback_screen {"added_annual_enplanements":null,"airport":"BGR","capex_usd":50000000,"target_payback_years":15}
-  [tool] payback_screen {"added_annual_enplanements":1000000,"airport":"SNA","capex_usd":300000000,"target_payback_years":null}
-  [tool] payback_screen {"added_annual_enplanements":200000,"airport":"ZZZ","capex_usd":100000000,"target_payback_years":null}
-  [tool] rank_airports {"airports":null,"region":"new-england"}
-  [tool] resolve_airport {"query": "LA"}
-  [tool] resolve_airport {"query": "Santa Ana"}
-  [tool] compare_congestion {"airports":["LAX","SNA"]}
-  [tool] resolve_airport {"query":"Anchorage airport"}
-  [tool] long_haul_share {"airport":"ANC","threshold_mi":null}
   [tool] unmet_demand {"airport":"SFO","target_load_factor":null}
-  [tool] unmet_demand {"airport": "SFO", "target_load_factor": null}
-  [tool] airport_kpis {"airport": "SFO"}
-  [tool] unmet_demand {"airport":"SFO","target_load_factor":0.8}
-  [tool] resolve_airport {"query":"Anchorage airport"}
-  [tool] long_haul_share {"airport":"ANC","threshold_mi":null}
-  [tool] long_haul_share {"airport":"ANC","threshold_mi":2500}
-  [tool] resolve_airport {"query":"LA"}
-  [tool] airport_kpis {"airport":"LAX"}
-  [tool] resolve_airport {"query":"Santa Ana"}
-  [tool] compare_congestion {"airports": ["SNA"]}
-  [tool] airport_kpis {"airport": "SNA"}
-  [tool] resolve_airport {"query":"Portland"}
-  [tool] payback_screen {"added_annual_enplanements":null,"airport":"PWM","capex_usd":null,"target_payback_years":null}
-  [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":200000000,"target_payback_years":null}
-  [tool] airport_kpis {"airport":"SFO"}
-  [tool] resolve_airport {"query":"Boston Logan"}
-  [tool] rank_airports {"airports":["BOS"],"region":null}
-  [tool] resolve_airport {"query":"Atlantis International Airport"}
-  [tool] airport_kpis {"airport":"SFO"}
-  [tool] rank_airports {"airports":null,"region":"mountain"}
-  [tool] compare_congestion {"airports":["JFK","EWR","LGA"]}
-  [tool] long_haul_share {"airport":"HNL","threshold_mi":null}
-  [tool] payback_screen {"added_annual_enplanements":null,"airport":"BDL","capex_usd":150000000,"target_payback_years":20}
-  [tool] payback_screen {"added_annual_enplanements":100000,"airport":"BGR","capex_usd":50000000,"target_payback_years":null}
-  [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":200000000,"target_payback_years":null}
-  [tool] payback_screen {"added_annual_enplanements":300000,"airport":"PWM","capex_usd":150000000,"target_payback_years":null}
-  [tool] rank_airports {"airports":["PWM"],"region":null}
-  [tool] payback_screen {"added_annual_enplanements":null,"airport":"BGR","capex_usd":50000000,"target_payback_years":15}
-  [tool] payback_screen {"added_annual_enplanements":1000000,"airport":"SNA","capex_usd":300000000,"target_payback_years":null}
-  [tool] payback_screen {"added_annual_enplanements":200000,"airport":"ZZZ","capex_usd":100000000,"target_payback_years":null}
+(stderr tool calls above: 33 distinct, 79 repeats across the 3 runs trimmed)
 Model: gpt-6.2-sol, runs: 3
 
 | case | category | result | tools called | seconds | rubric | failures |

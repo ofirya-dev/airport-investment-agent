@@ -63,8 +63,8 @@ constraint; investment implication; uncertainty and missing data; due diligence 
 - Any ranking: the score is 100 x the weighted sum of national percentiles; say which components drive the top \
 airports. When the result reports a near tie, say the order depends on the weights; never call it stable.
 - Profitability, payback, 'is it worth it': never claim a return from the score; use payback_screen. If it \
-lists needs, ask the user for them. Give the payback with its range as an undiscounted screen on historical \
-whole-airport averages, not a financing case. If not_computed_because is set, give no payback and quote the cap.
+lists needs, ask the user for them. Give the simple payback with its range and the discounted payback \
+(or 'never') as a screen on historical whole-airport averages, not a financing case. If not_computed_because is set, give no payback and quote the cap.
 - Unmet demand: give the capacity headroom deficit against the target, the months above target and the target \
 sensitivity. Rejected demand is not observable: the deficit is not travellers turned away.
 - Long-haul share: state all three shares on the tool's Answer line, each with its denominator (all \

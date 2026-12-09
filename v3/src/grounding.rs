@@ -196,13 +196,15 @@ pub fn extract_numbers(text: &str) -> Vec<Mention> {
         let glued = (p > 0 && (t[p - 1].is_alphabetic() || (t[p - 1] == '-' && p > 1 && t[p - 2].is_alphabetic())))
             || at(&t, m.end).is_alphabetic();
         let year = whole && !m.digits.contains(',') && (1900.0..=2100.0).contains(&value);
-        let small = whole && magnitude <= SMALL_COUNT_MAX && !fact_count && !m.ordinal;
+        // An ordinal is a percentile only when it says so ("87th percentile"); else a rank ("1st").
+        let percentile = m.ordinal && after.trim_start().starts_with("percentile");
+        let small = whole && magnitude <= SMALL_COUNT_MAX && !fact_count && !percentile;
         out.push(Mention {
             raw: original[p..m.end].iter().collect::<String>().trim().to_string(),
             value,
             tolerance: tolerance(&m.digits, scale, magnitude),
             ignored: glued || year || small,
-            percent: m.ordinal || matches!(m.unit.as_str(), "%" | "percent" | "pp" | "percentage points"),
+            percent: percentile || matches!(m.unit.as_str(), "%" | "percent" | "pp" | "percentage points"),
             either_sign: !negative && m.sign.is_none() && comparison_after(&after),
         });
         p = m.end;
@@ -224,7 +226,9 @@ fn evidence(items: &[Value]) -> (Vec<f64>, Vec<f64>) {
                 for m in extract_numbers(s) {
                     let value = if m.percent { m.value / 100.0 } else { m.value };
                     found.push(value);
-                    whole.extend(Some(value).filter(|v| m.percent && v.fract() == 0.0 && v.abs() <= 1.0));
+                    // Only an explicit percentage (0%, 100%) admits a whole 0 or 1 as a fraction.
+                    let ordinal = ["st", "nd", "rd", "th"].iter().any(|x| m.raw.ends_with(x));
+                    whole.extend(Some(value).filter(|v| m.percent && !ordinal && v.fract() == 0.0 && v.abs() <= 1.0));
                 }
             }
             Value::Array(items) => items.iter().for_each(|c| visit(c, found, whole)),
