@@ -10,7 +10,7 @@
 |---|---|---|
 | brief-new-england | assignment | pass |
 | brief-la-santa-ana | assignment | pass |
-| brief-anchorage-long-haul | assignment | FAIL (answered ANC 41.1% all / 9.5% passenger; omitted the 4.9% domestic split the check requires) |
+| brief-anchorage-long-haul | assignment | FAIL (answered ANC 29.2% all / 2.7% passenger; omitted the 4.9% domestic split the check requires) |
 | brief-sfo-unmet-demand | assignment | pass |
 | followup-sfo-target | follow-up | pass |
 | followup-anchorage-threshold | follow-up | pass |
@@ -43,7 +43,7 @@ First run (25/27), both fixed before the second run:
    generic words ("airport", "international"), tested in `geography.rs`.
 2. `names-santa-ana`: "15" (the delay threshold) was flagged as unverified; the congestion note now states it.
 
-Second run (26/27), open: `brief-anchorage-long-haul` answered correctly (41.1% of departures, 9.5% of
+Second run (26/27), open: `brief-anchorage-long-haul` answered correctly (29.2% of departures, 2.7% of
 passenger departures) but left out the domestic split the check requires.
 
 Live runs are not deterministic; rerun before quoting the rate.
