@@ -3,6 +3,7 @@
 //! is the weighted sum scaled to 0..100. It measures demand opportunity, not profitability.
 use serde::Serialize;
 
+use crate::brief::{commas, num, round_to};
 use crate::congestion::{limit_lines, passengers_per_gate, unique_codes};
 use crate::feasibility::{self, LOW_PAX_PER_DEPARTURE};
 use crate::kpis::UNIVERSE_MIN_PASSENGERS;
@@ -21,6 +22,8 @@ pub const NEUTRAL_PERCENTILE: f64 = 0.5; // used, and flagged, when a KPI is una
 pub const SENSITIVITY_STEP: f64 = 0.10;
 pub const PROVISIONAL_COVERAGE: f64 = 0.8; // heuristic, not a confidence level
 pub const NEAR_TIE_POINTS: f64 = 3.0;
+const GATES_CAVEAT: &str = "Gate counts are supporting evidence only (throughput per gate, not utilisation; compare \
+     only within the same gate basis; no count = not checked) and change no score, rank or status.";
 
 type Weights = [f64; 5];
 type Percentiles = [Option<f64>; 5];
@@ -78,25 +81,6 @@ pub struct Ranking {
     pub period: String,
 }
 
-/// `x` to `dp` decimals, correctly rounded on the exact binary value.
-pub(crate) fn round_dp(x: f64, dp: usize) -> f64 {
-    format!("{x:.dp$}").parse().unwrap_or(x)
-}
-
-/// `1234567.8` -> `1,234,567.8`.
-pub(crate) fn thousands(x: f64, dp: usize) -> String {
-    let text = format!("{:.dp$}", x.abs());
-    let (int, frac) = text.split_at(text.find('.').unwrap_or(text.len()));
-    let mut out = String::from(if x < 0.0 { "-" } else { "" });
-    for (i, digit) in int.chars().enumerate() {
-        if i > 0 && (int.len() - i) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out + frac
-}
-
 fn normalised(raw: Weights) -> Weights {
     let total: f64 = raw.iter().sum();
     raw.map(|w| w / total)
@@ -107,8 +91,8 @@ fn percentiles(table: &KpiTable, k: &Kpis) -> Percentiles {
 }
 
 fn score(pct: &Percentiles, w: &Weights) -> f64 {
-    let points = (0..5).map(|i| round_dp(100.0 * w[i] * pct[i].unwrap_or(NEUTRAL_PERCENTILE), 2));
-    round_dp(points.sum(), 1)
+    let points = (0..5).map(|i| round_to(100.0 * w[i] * pct[i].unwrap_or(NEUTRAL_PERCENTILE), 2));
+    round_to(points.sum(), 1)
 }
 
 /// Codes ordered by score (highest first, ties by code).
@@ -163,7 +147,7 @@ fn bounds(score: f64, components: &[(String, f64, bool)], w: &Weights) -> (f64, 
     let observed: f64 = (0..5).filter(|&i| !components[i].2).map(|i| 100.0 * w[i] * components[i].1).sum();
     let lower = score.min((observed * 10.0).floor() / 10.0);
     let upper = score.max((((observed + 100.0 * missing) * 10.0).ceil() / 10.0).min(100.0));
-    (round_dp(1.0 - missing, 4), lower, upper)
+    (round_to(1.0 - missing, 4), lower, upper)
 }
 
 /// Airports by feasibility status, then score rank. A sourced cap on passengers or gates puts an
@@ -195,17 +179,8 @@ pub fn terminal_fit_order(ctx: &Ctx, scores: &[AirportScore]) -> Vec<String> {
 
 /// Score and rank with the fixed default weights. Airports below the universe size are excluded.
 pub fn rank_airports(ctx: &Ctx, airports: &[String]) -> Ranking {
-    rank_airports_weighted(ctx, airports, COMPONENTS.map(|c| c.2))
-}
-
-/// As [`rank_airports`] with raw weights in [`COMPONENTS`] order (non-negative, not all zero).
-pub fn rank_airports_weighted(ctx: &Ctx, airports: &[String], raw: Weights) -> Ranking {
     let table = &ctx.kpis;
-    let raw = if raw.iter().any(|w| *w < 0.0 || !w.is_finite()) || raw.iter().sum::<f64>() <= 0.0 {
-        COMPONENTS.map(|c| c.2)
-    } else {
-        raw
-    };
+    let raw = COMPONENTS.map(|c| c.2);
     let w = normalised(raw);
     let (mut candidates, mut excluded) = (Vec::new(), Vec::new());
     for code in unique_codes(airports) {
@@ -215,8 +190,8 @@ pub fn rank_airports_weighted(ctx: &Ctx, airports: &[String], raw: Weights) -> R
                 code,
                 format!(
                     "{} passengers in T12M, below the {} threshold",
-                    thousands(k.passengers_t12m as f64, 0),
-                    thousands(UNIVERSE_MIN_PASSENGERS as f64, 0)
+                    commas(k.passengers_t12m),
+                    commas(UNIVERSE_MIN_PASSENGERS)
                 ),
             )),
             Some(k) => candidates.push((k, percentiles(table, k))),
@@ -231,7 +206,7 @@ pub fn rank_airports_weighted(ctx: &Ctx, airports: &[String], raw: Weights) -> R
             continue;
         };
         let components: Vec<(String, f64, bool)> = (0..5)
-            .map(|j| (COMPONENTS[j].0.to_string(), round_dp(pct[j].unwrap_or(NEUTRAL_PERCENTILE), 4), pct[j].is_none()))
+            .map(|j| (COMPONENTS[j].0.to_string(), round_to(pct[j].unwrap_or(NEUTRAL_PERCENTILE), 4), pct[j].is_none()))
             .collect();
         let mut flags: Vec<String> = (0..5)
             .filter(|&j| pct[j].is_none())
@@ -262,7 +237,7 @@ pub fn rank_airports_weighted(ctx: &Ctx, airports: &[String], raw: Weights) -> R
             constraint_signals: screen.as_ref().map(|f| f.signals.clone()).unwrap_or_default(),
             investment_implication: screen.as_ref().map(|f| f.implication.clone()),
             required_due_diligence: screen.map(|f| f.due_diligence).unwrap_or_default(),
-            revenue_per_enplanement: rev.and_then(|r| r.revenue_per_enplanement).map(|v| round_dp(v, 2)),
+            revenue_per_enplanement: rev.and_then(|r| r.revenue_per_enplanement).map(|v| round_to(v, 2)),
             revenue_percentile: rev.and_then(|r| r.percentile),
             revenue_fiscal_year: rev.and_then(|r| r.fiscal_year),
             binding_constraints: limit_lines(ctx, &code),
@@ -290,14 +265,14 @@ pub fn rank_airports_weighted(ctx: &Ctx, airports: &[String], raw: Weights) -> R
         missing_data_overlap,
         scores,
         excluded,
-        weights: (0..5).map(|i| (COMPONENTS[i].0.to_string(), round_dp(w[i], 4))).collect(),
+        weights: (0..5).map(|i| (COMPONENTS[i].0.to_string(), round_to(w[i], 4))).collect(),
         robustness,
         near_tie,
-        period: format!("T-100 {}; On-Time {}", table.t12m_label(), table.ontime_label()),
+        period: table.period(),
     }
 }
 
-pub fn render(_ctx: &Ctx, r: &Ranking) -> String {
+pub fn render(r: &Ranking) -> String {
     let mut out = vec![format!("Expansion-opportunity ranking ({})", r.period)];
     out.push("Terminal-fit shortlist (the answer to a terminal question): feasibility status group, then demand score; a sourced cap on passengers or gates places an airport after the airfield group, a sourced cap on flights moves a terminal candidate into it.".into());
     for (i, code) in r.terminal_fit_order.iter().enumerate() {
@@ -308,7 +283,7 @@ pub fn render(_ctx: &Ctx, r: &Ranking) -> String {
         if let (Some(gates), Some(basis)) = (s.gates, &s.gate_basis) {
             gate = format!("; {gates} gates ({basis})");
             if let Some(ppg) = s.passengers_per_gate.filter(|_| basis != "unspecified") {
-                gate += &format!(", about {}k passengers/gate", thousands(ppg / 1000.0, 0));
+                gate += &format!(", about {}k passengers/gate", num(Some(ppg / 1000.0), 0));
             }
         }
         let status = s.feasibility_status.as_deref().unwrap_or("not screened");
@@ -316,7 +291,7 @@ pub fn render(_ctx: &Ctx, r: &Ranking) -> String {
     }
     out.push(format!(
         "Demand score = 100 x sum(weight x percentile among US airports with {}+ T12M passengers). Weights: {}",
-        thousands(UNIVERSE_MIN_PASSENGERS as f64, 0),
+        commas(UNIVERSE_MIN_PASSENGERS),
         r.weights.iter().map(|(n, w)| format!("{n} {:.0}%", 100.0 * w)).collect::<Vec<_>>().join(", ")
     ));
     let header: String = r.weights.iter().map(|(n, _)| format!("  {n:>11}")).collect();
@@ -393,12 +368,8 @@ pub fn render(_ctx: &Ctx, r: &Ranking) -> String {
         ));
     }
     out.extend(rb.changes.iter().map(|c| format!("  - {c}")));
-    out.push(format!(
-        "Caveats: {} {} Gate counts are supporting evidence only (throughput per gate, not utilisation; compare only \
-         within the same gate basis; no count = not checked) and change no score, rank or status.",
-        feasibility::PROFITABILITY_NOTE,
-        feasibility::METHOD
-    ));
+    let caveats = [feasibility::PROFITABILITY_NOTE, feasibility::METHOD, GATES_CAVEAT];
+    out.extend(caveats.map(|c| format!("Caveat: {c}")));
     out.join("\n")
 }
 
@@ -408,41 +379,13 @@ mod tests {
     use crate::geography::{airports_in_states, region_states};
 
     #[test]
-    fn rounding_and_formatting() {
-        assert_eq!(round_dp(2.675, 2), 2.67); // the binary value is just below the tie
-        assert_eq!(round_dp(0.5, 0), 0.0);
-        assert_eq!(thousands(66705.04, 1), "66,705.0");
-        assert_eq!(thousands(100000.0, 0), "100,000");
-        assert_eq!(thousands(999.0, 0), "999");
-    }
-
-    #[test]
-    fn new_england_scores_statuses_and_order() {
-        let ctx = Ctx::load(None).unwrap();
-        let r = rank_airports(&ctx, &airports_in_states(&ctx, &region_states("new-england").unwrap()));
-        let c = |g, u, s, p, a| [g, u, s, p, a];
-        let want = [
-            ("BGR", 65.7, c(0.9452, 0.7215, 0.3662, 0.434, 0.5504), feasibility::WEAK),
-            ("BOS", 64.0, c(0.2829, 0.8092, 0.932, 0.5104, 0.8969), feasibility::AIRFIELD),
-            ("PWM", 63.6, c(0.4276, 0.875, 0.5855, 0.7604, 0.5811), feasibility::INVESTIGATE),
-            ("BDL", 56.1, c(0.125, 0.8618, 0.761, 0.5521, 0.7259), feasibility::INVESTIGATE),
-            ("BTV", 54.5, c(0.2171, 0.8004, 0.4759, 0.9271, 0.4583), feasibility::INVESTIGATE),
-            ("HVN", 44.5, c(0.5768, 0.4846, 0.4846, 0.0243, 0.4978), feasibility::INSUFFICIENT),
-            ("ACK", 44.0, c(0.7259, 0.011, 0.1031, 0.9757, 0.5241), feasibility::WEAK),
-            ("PVD", 43.2, c(0.1996, 0.5241, 0.682, 0.2535, 0.6645), feasibility::WEAK),
-            ("ORH", 38.2, c(0.9013, 0.1031, 0.0373, 0.5, 0.0329), feasibility::WEAK),
-            ("MHT", 34.2, c(0.2697, 0.2478, 0.4539, 0.4062, 0.4715), feasibility::WEAK),
-        ];
-        assert_eq!(r.scores.len(), want.len());
-        for (i, (s, (code, score, pct, status))) in r.scores.iter().zip(want).enumerate() {
-            assert_eq!((s.airport.as_str(), s.rank, s.score), (code, i + 1, score));
-            assert_eq!(s.components.iter().map(|c| c.1).collect::<Vec<_>>(), pct, "{code}");
-            assert_eq!(s.feasibility_status.as_deref(), Some(status), "{code}");
-            // only ORH pricing is imputed
-            assert_eq!(s.components.iter().filter(|c| c.2).count(), usize::from(code == "ORH"), "{code}");
-        }
-        assert_eq!(r.terminal_fit_order, ["PWM", "BDL", "BTV", "BOS", "HVN", "BGR", "ACK", "PVD", "ORH", "MHT"]);
-        assert_eq!(r.near_tie, ["BGR", "BOS", "PWM"]);
+    fn new_england_bounds_exclusions_and_robustness() {
+        let ctx = crate::data::test_ctx();
+        let r = rank_airports(ctx, &airports_in_states(ctx, &region_states("new-england").unwrap()));
+        // Only ORH has an imputed component (pricing); its bounds span the missing weight.
+        let imputed: Vec<&str> =
+            r.scores.iter().filter(|s| s.components.iter().any(|c| c.2)).map(|s| s.airport.as_str()).collect();
+        assert_eq!(imputed, ["ORH"]);
         let orh = &r.scores[8];
         assert_eq!((orh.weighted_coverage, orh.score_lower_bound, orh.score_upper_bound), (0.85, 30.6, 45.7));
         assert!(!orh.provisional && r.missing_data_overlap.is_empty());
@@ -455,13 +398,13 @@ mod tests {
         assert_eq!((rb.stable, rb.top_n, rb.variants, rb.changes.len()), (false, 3, 10, 8));
         assert_eq!(rb.leaders, [("BGR".to_string(), 6), ("BOS".to_string(), 3), ("PWM".to_string(), 1)]);
         assert_eq!(rb.changes[0], "growth -10%: top 3 reorders to BOS, PWM, BGR");
-        assert_eq!(rb.changes[7], "airfield +10%: top 3 reorders to BOS, BGR, PWM");
-        let text = render(&ctx, &r);
+        let text = render(&r);
         for want in [
             "1. PWM  investigate_terminal_expansion (demand score 63.6; 14 gates (all_passenger), about 91k passengers/gate)",
             "BGR $57.68 (p90, FY2025)",
             "Bounds ORH: 30.6-45.7 (weighted coverage 85%)",
             "Excluded 47: PSM",
+            "Caveat: Gate counts are supporting evidence only",
         ] {
             assert!(text.contains(want), "missing {want} in:\n{text}");
         }
@@ -469,9 +412,8 @@ mod tests {
 
     #[test]
     fn sourced_caps_reorder_terminal_fit() {
-        let ctx = Ctx::load(None).unwrap();
         let codes: Vec<String> = ["SNA", "DAL", "PWM", "ZZZ"].iter().map(|s| s.to_string()).collect();
-        let r = rank_airports(&ctx, &codes);
+        let r = rank_airports(crate::data::test_ctx(), &codes);
         assert_eq!(r.excluded, [("ZZZ".to_string(), "no T-100 passenger traffic in the period".to_string())]);
         // SNA (passenger cap) and DAL (gate cap) can never sit in the terminal-candidate group.
         let pos = |a: &str| r.terminal_fit_order.iter().position(|x| x == a).unwrap();

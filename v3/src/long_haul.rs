@@ -285,7 +285,7 @@ fn km_label(miles: i64) -> String {
     if (exact - km).abs() < 5.0 { format!(" ({} km)", commas(km as i64)) } else { String::new() }
 }
 
-pub fn render(_ctx: &Ctx, l: &LongHaulShare) -> String {
+pub fn render(l: &LongHaulShare) -> String {
     let p1 = |v| pct(v, 1);
     // A passenger terminal serves passenger flights, so those shares lead; the all-departures
     // share, which all-cargo flights can dominate, follows with its label.

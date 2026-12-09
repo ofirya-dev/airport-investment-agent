@@ -43,21 +43,18 @@ Other questions:
 - **Deterministic analytics, LLM at the edge.** Answers are reproducible and testable; the
   cost is that the agent cannot answer outside its seven tools, and says so.
 - **A proxy instead of a guess.** Rejected demand and project costs are not in public data,
-  so the agent reports a deficit against a stated target and asks for capex. It is less
-  satisfying than one number, and it is honest.
+  so the agent reports a deficit against a stated target and asks for capex.
 - **Percentiles, not absolute thresholds.** Comparable across metrics and robust to units;
   the weights are a judgement, hence the sensitivity run and the near-tie rule.
-- **Plain Rust over Parquet rows, no SQL engine.** About 380k rows load in under a second.
-  KPI reference values were cross-computed in SQL (DuckDB); float sums may differ in the
-  last bits, so those tests allow a relative error of 1e-12. Rounded outputs are identical.
+- **Rust, not Python.** One binary with the web page compiled in: no interpreter, virtualenv
+  or SQL engine (about 380k Parquet rows read into plain structs). Tool results are typed
+  serde structs, so the analytics and the JSON the model reads cannot drift apart. No agent
+  framework: the tool loop is plain HTTP against the Responses API (`agent.rs`). The cost:
+  slower to iterate than a notebook, and no agent SDK to lean on.
 - **Committed snapshot, refresh on demand.** Results do not drift between runs. `airport
-  refresh` rebuilds all eight tables from their public sources and rewrites the manifest;
-  a failed fetch leaves the snapshot untouched. `refresh --check` reports staleness.
-- **Simple name matching** (`geography.rs`): code, then a short alias list, then a substring
-  of city or airport name, busiest first. Ambiguity ("Portland") is returned, not hidden;
-  "City, State" is not parsed.
-- **Caveat and assumption text is kept** although it costs lines: saying what the data
-  cannot show is part of the method.
+  refresh` rebuilds all eight tables from their sources; a failed fetch changes nothing.
+- **Simple name matching** (`geography.rs`): code, aliases, then city or airport name,
+  busiest first. Ambiguity ("Portland") is returned, not hidden.
 
 ## Where AI is used, and where it is not
 
@@ -66,14 +63,17 @@ Other questions:
   to typed tools (`tools.rs`, strict JSON schemas) and writes the prose.
 - **Grounding** (`grounding.rs`): every number in a draft answer must match a number in the
   session's tool outputs within rounding. k/M/B scaling, percent vs fraction and thousands
-  separators are handled; years, ordinals and numbers the user typed are exempt. On a
-  failure the model is asked once to revise; if it still fails, the answer is printed with
-  a warning listing the unverified numbers.
+  separators are handled; years and ordinals are exempt. On a failure the model is asked
+  once to revise; what still fails, or only repeats the user's own numbers, is a warning.
+- **Follow-ups**: the session keeps the thread id and earlier tool outputs, so follow-ups need
+  no restating and earlier numbers still pass grounding; a failed turn changes nothing.
 - **The system prompt** forbids computing new figures, inventing costs and investment advice.
 
 ## Known gaps
 
-- `serve` (local web chat, mic, read-aloud) and `chat` are tested offline, never against
-  the live model.
+- **Evaluation**: `airport eval` runs 16 cases (`evals/cases.json`: the four questions,
+  follow-ups, loose names, ambiguity, missing inputs, scope, injection). Truths come from
+  tool calls, never typed numbers; `cargo test` checks them offline. The live run needs a
+  key and has not been run yet.
 - The payback screen takes no revenue or margin override; several caps on one airport are
   joined into one reason.

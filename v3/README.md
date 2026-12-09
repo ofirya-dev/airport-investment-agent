@@ -20,38 +20,40 @@ Payback needs the investor's own capex and added passengers, e.g. PWM, $200M, 30
 
 ## Run
 
-Needs Rust 1.85+. Run from `v3/`; data is read from `../data` (or `AIRPORT_DATA_DIR`).
+Needs Rust 1.88 or newer. Run from `v3/`; data is read from `../data` (or `AIRPORT_DATA_DIR`).
+Set `OPENAI_API_KEY` for `serve`, `chat` and `eval`; `brief` and the tests need no key.
 
 ```sh
-cargo run --release -- brief              # the four answers in full, offline
-OPENAI_API_KEY=<key> cargo run --release -- serve    # web chat + voice at http://127.0.0.1:8080
-OPENAI_API_KEY=<key> cargo run --release -- chat     # the same agent in the terminal
-cargo run --release -- refresh [--out DIR] [--only T] # rebuild the snapshot from the sources
+cargo run --release -- brief               # the four answers in full, offline
+cargo run --release -- serve               # web chat + voice at http://127.0.0.1:8080
+cargo run --release -- chat                # the same agent in the terminal
+cargo run --release -- eval [--out FILE]   # the eval set against the live model
+cargo run --release -- refresh [--check]   # rebuild the snapshot from the public sources
 ```
 
-`chat` accepts everyday names ("LA", "Santa Ana"): the agent resolves them to codes and
-says which airport it picked. `OPENAI_MODEL` selects the model.
+`serve` answers on 127.0.0.1 only; it has question buttons, a mic and read-aloud.
 
-`serve` is local only (127.0.0.1; foreign Host or Origin is refused). It has the four
-questions as buttons, a mic (OpenAI transcription) and read-aloud (the browser's voice).
-`refresh` rebuilds all eight tables from their public sources (Socrata APIs, TranStats,
-FAA, OurAirports; Form 127 from the CATS exports in `../data/raw/cats`), then rewrites
-`manifest.json`; `refresh --check` says whether the API tables are older than the source.
+## Assignment -> where
 
-## Check
+| Asked for | Where |
+|---|---|
+| Public APIs | `refresh.rs`: Socrata, TranStats, FAA, OurAirports into a sha256-checked snapshot |
+| Scoring | `scoring.rs` (demand score), `feasibility.rs` (screen beside it) |
+| Most profitable | `payback.rs`: investor's capex and passengers, Form 127 revenue and margin |
+| Reasoning, assumptions, uncertainty | the tool results (`assumptions`, `caveats`, near ties) |
+| Follow-ups; chat and voice | `Session` in `agent.rs`; `serve` with `web/index.html` |
+| Design | [DESIGN.md](DESIGN.md) |
 
-```sh
-cargo test; cargo clippy --all-targets -- -D warnings
-```
+To grade, read `agent.rs`, `tools.rs`, `grounding.rs` and the analytics modules they call;
+`refresh.rs` and `refresh/files.rs` only rebuild the snapshot and can be skipped.
 
-- Unit tests recompute each method by hand from the snapshot rows: payback = capex / annual
-  operating cash, the deficit from monthly T-100 rows, long-haul shares from segment rows.
-- `tests/golden.rs` compares results with `../tests/fixtures/frozen_outputs.json`, the committed
-  expected results for the brief's questions. Regenerate it only for an intended method change.
+## Check and limits
 
-## Limitations
-
-- The chat loop, tools, server and grounding check are tested offline; no test calls the
-  live model.
-- A deficit or a score is screening evidence, not a forecast or investment advice.
-- Caps and gate counts (`../data/reference/*.csv`) are hand-sourced, each with URL and date.
+- `cargo test` (no key) and `cargo clippy --all-targets -- -D warnings`. Unit tests recompute
+  each method by hand from the snapshot rows; `tests/golden.rs` compares results with
+  `../tests/fixtures/frozen_outputs.json` (regenerate only for an intended method change).
+- Evaluation: `cargo test` checks the 16 cases in `evals/cases.json` offline (every truth
+  resolves; the scorer passes and fails what it should). `cargo run --release -- eval` runs
+  them against the live model; that has not been run yet.
+- A deficit or a score is screening evidence, not a forecast or investment advice. Caps and
+  gate counts (`../data/reference/*.csv`) are hand-sourced, each with URL and date.

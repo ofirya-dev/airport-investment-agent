@@ -161,31 +161,17 @@ impl KpiTable {
         percentile_of(&peers, value)
     }
 
-    /// Numeric KPI by field name (e.g. "load_factor"), None when missing.
+    /// Numeric KPI by field name (the ones the analytics rank on), None when missing or unknown.
     pub fn metric(k: &Kpis, metric: &str) -> Option<f64> {
-        let int = |v: Option<i64>| v.map(|v| v as f64);
         match metric {
             "passengers_t12m" => Some(k.passengers_t12m as f64),
-            "passengers_prior_t12m" => int(k.passengers_prior_t12m),
-            "passengers_2019" => int(k.passengers_2019),
             "growth_yoy" => k.growth_yoy,
-            "vs_2019" => k.vs_2019,
-            "seats_t12m" => Some(k.seats_t12m as f64),
             "load_factor" => k.load_factor,
-            "departures_t12m" => Some(k.departures_t12m as f64),
-            "seats_per_departure" => k.seats_per_departure,
-            "passengers_per_departure" => k.passengers_per_departure,
-            "intl_departure_share" => k.intl_departure_share,
-            "avg_distance_mi" => k.avg_distance_mi,
-            "runways" => int(k.runways),
             "departures_per_runway" => k.departures_per_runway,
-            "ontime_flights_t12m" => int(k.ontime_flights_t12m),
             "taxi_out_min" => k.taxi_out_min,
             "dep_delay_min" => k.dep_delay_min,
             "delayed_15_share" => k.delayed_15_share,
-            "cancelled_share" => k.cancelled_share,
             "fare_premium" => k.fare_premium,
-            "fare_markets" => int(k.fare_markets),
             _ => None,
         }
     }
@@ -196,6 +182,11 @@ impl KpiTable {
 
     pub fn ontime_label(&self) -> String {
         format!("{} to {}", month_label(self.ontime_month - 11), month_label(self.ontime_month))
+    }
+
+    /// The two trailing windows every analytic reports on.
+    pub fn period(&self) -> String {
+        format!("T-100 {}; On-Time {}", self.t12m_label(), self.ontime_label())
     }
 }
 

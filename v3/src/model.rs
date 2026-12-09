@@ -16,6 +16,35 @@ pub fn month_label(index: i32) -> String {
     format!("{:04}-{:02}", index.div_euclid(12), index.rem_euclid(12) + 1)
 }
 
+/// Days since 1970-01-01 for a civil date, and back (proleptic Gregorian).
+pub fn days_from_civil(y: i32, m: i32, d: i32) -> i32 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let (era, yoe) = (y.div_euclid(400), y.rem_euclid(400));
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
+}
+pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let (era, doe) = (z.div_euclid(146_097), z.rem_euclid(146_097));
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(m <= 2), m, doy - (153 * mp + 2) / 5 + 1)
+}
+
+/// `dir`, else `$AIRPORT_DATA_DIR`, else `<repo>/data`.
+pub fn data_dir(dir: Option<PathBuf>) -> PathBuf {
+    dir.or_else(|| std::env::var_os("AIRPORT_DATA_DIR").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../data")))
+}
+
+/// Lower-case hex SHA-256 of `bytes` (snapshot files are checked against manifest.json).
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(bytes))
+}
+
 #[derive(Debug, Clone)]
 pub struct T100Month {
     pub airport: String,
@@ -93,12 +122,7 @@ pub struct CatsFiling {
     pub airport: String, // FAA LOC ID as filed
     pub name: String,
     pub fiscal_year: i32,
-    pub fiscal_year_end: Option<i32>,
     pub operating_revenue_usd: Option<i64>,
-    pub aeronautical_revenue_usd: Option<i64>,
-    pub non_aeronautical_revenue_usd: Option<i64>,
-    pub passenger_airline_revenue_usd: Option<i64>,
-    pub operating_expenses_usd: Option<i64>,
     pub operating_expenses_before_depreciation_usd: Option<i64>,
     pub enplanements: Option<i64>,
     pub revenue_per_enplanement: Option<f64>,
@@ -201,9 +225,8 @@ pub struct KpiTable {
 }
 
 /// Everything an analytic or tool needs, loaded once.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Ctx {
-    pub data_dir: PathBuf,
     pub snap: Snapshot,
     pub refs: Reference,
     pub kpis: KpiTable,
@@ -212,12 +235,10 @@ pub struct Ctx {
 impl Ctx {
     /// Load from `dir`, else `$AIRPORT_DATA_DIR`, else `<repo>/data`.
     pub fn load(dir: Option<PathBuf>) -> anyhow::Result<Ctx> {
-        let data_dir = dir
-            .or_else(|| std::env::var_os("AIRPORT_DATA_DIR").map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../data")));
-        let snap = Snapshot::load(&data_dir.join("snapshot"))?;
-        let refs = Reference::load(&data_dir.join("reference"))?;
+        let dir = data_dir(dir);
+        let snap = Snapshot::load(&dir.join("snapshot"))?;
+        let refs = Reference::load(&dir.join("reference"))?;
         let kpis = KpiTable::build(&snap);
-        Ok(Ctx { data_dir, snap, refs, kpis })
+        Ok(Ctx { snap, refs, kpis })
     }
 }

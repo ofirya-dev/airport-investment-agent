@@ -89,8 +89,9 @@ fn columns<R: Read>(reader: &mut csv::Reader<R>, names: &[&str]) -> Result<Vec<u
     let at = |n: &&str| header.iter().position(|h| h.trim().eq_ignore_ascii_case(n));
     names.iter().map(|n| at(n).with_context(|| format!("CSV has no column {n}"))).collect()
 }
-/// Every record's `at` fields.
-fn records<R: Read>(mut reader: csv::Reader<R>, at: &[usize]) -> Result<Vec<Vec<String>>> {
+/// Every record's `names` fields, in that order.
+fn records<R: Read>(mut reader: csv::Reader<R>, names: &[&str]) -> Result<Vec<Vec<String>>> {
+    let at = columns(&mut reader, names)?;
     let pick = |r: csv::StringRecord| at.iter().map(|&i| r.get(i).unwrap_or("").to_owned()).collect();
     reader.records().map(|r| Ok(pick(r?))).collect()
 }
@@ -129,6 +130,17 @@ fn add_flight(routes: &mut BTreeMap<(String, String), Route>, f: &[&str]) {
     add(&mut r.delayed_15, real(f[6]));
 }
 
+/// One month's On-Time file, streamed and summed per route.
+fn route_sums(mut reader: csv::Reader<&mut dyn Read>) -> Result<BTreeMap<(String, String), Route>> {
+    let at = columns(&mut reader, &ONTIME_FIELDS)?;
+    let mut routes = BTreeMap::new();
+    for record in reader.records() {
+        let record = record?;
+        add_flight(&mut routes, &at.iter().map(|&i| record.get(i).unwrap_or("")).collect::<Vec<_>>());
+    }
+    Ok(routes)
+}
+
 /// BTS On-Time: the newest published months, one row per route and month (domestic, reporting carriers).
 fn ontime(cx: &Ctx) -> Result<Built> {
     let url = |(y, m): Month| {
@@ -147,15 +159,7 @@ fn ontime(cx: &Ctx) -> Result<Built> {
     let months = window(last, cx.months);
     let mut rows = Vec::new();
     for &month in &months {
-        let routes = zipped_csv(&download(cx.client, &url(month))?, |mut reader| {
-            let at = columns(&mut reader, &ONTIME_FIELDS)?;
-            let mut routes = BTreeMap::new();
-            for record in reader.records() {
-                let record = record?;
-                add_flight(&mut routes, &at.iter().map(|&i| record.get(i).unwrap_or("")).collect::<Vec<_>>());
-            }
-            Ok(routes)
-        })?;
+        let routes = zipped_csv(&download(cx.client, &url(month))?, route_sums)?;
         rows.extend(routes.into_iter().map(|((origin, dest), r)| (origin, dest, day(month), r)));
     }
     let whole = |v: Option<f64>| v.map(|x| x.round() as i64);
@@ -263,10 +267,7 @@ fn t100_segment(cx: &Ctx) -> Result<Built> {
         if !bytes.starts_with(b"PK") {
             bail!("TranStats returned no zip for {y}-{m:02}");
         }
-        let rows = zipped_csv(&bytes, |mut reader| {
-            let at = columns(&mut reader, &T100_FIELDS)?;
-            records(reader, &at)
-        })?;
+        let rows = zipped_csv(&bytes, |reader| records(reader, &T100_FIELDS))?;
         add_records(&mut seen, rows)?;
     }
     let table = segment_table(seen.into_values())?;
@@ -379,11 +380,9 @@ const CATS_TAIL: [&str; 2] = ["Enplanements", "Passenger Airline CPE (line 1.6 /
 fn cats_rows(text: &str) -> Result<Vec<Vec<String>>> {
     let start =
         if text.starts_with("\"Year\",") { 0 } else { text.find("\n\"Year\",").context("CATS: no header")? + 1 };
-    let mut reader = csv::Reader::from_reader(&text.as_bytes()[start..]);
     let names: Vec<&str> =
         CATS_TEXT.iter().chain(CATS_MONEY.iter().map(|(_, h)| h)).chain(&CATS_TAIL).copied().collect();
-    let at = columns(&mut reader, &names)?;
-    records(reader, &at)
+    records(csv::Reader::from_reader(&text.as_bytes()[start..]), &names)
 }
 
 /// CATS Form 127 operating and financial summaries, keyed by FAA location id and fiscal year.
@@ -465,9 +464,7 @@ const AIRPORT_FIELDS: [&str; 10] = [
 /// Rows of a CSV (named fields only) plus the file's Last-Modified day.
 fn csv_rows(cx: &Ctx, url: &str, fields: &[&str]) -> Result<(Vec<Vec<String>>, Option<String>)> {
     let bytes = download(cx.client, url)?;
-    let mut reader = csv::Reader::from_reader(&bytes[..]);
-    let at = columns(&mut reader, fields)?;
-    Ok((records(reader, &at)?, last_modified(cx.client, url)))
+    Ok((records(csv::Reader::from_reader(&bytes[..]), fields)?, last_modified(cx.client, url)))
 }
 
 /// OurAirports airports in AIRPORT_FIELDS order: US, with an IATA code, not closed; sorted by IATA code.
@@ -534,11 +531,8 @@ fn runways_table(airports: &[Vec<String>], rows: Vec<Vec<String>>) -> Table {
 mod tests {
     use std::io::Write;
 
+    use super::super::tests::rows as strings;
     use super::*;
-
-    fn strings(lines: &[&str]) -> Vec<Vec<String>> {
-        lines.iter().map(|l| l.split(',').map(str::to_owned).collect()).collect()
-    }
 
     #[test]
     fn months_dates_and_form_fields() {
@@ -561,15 +555,7 @@ mod tests {
                    2026,9,ATL,MCO,0.00,404.00,20.00,30.00,1.00\n";
         zip.write_all(csv.as_bytes()).unwrap();
         let bytes = zip.finish().unwrap().into_inner();
-        let routes = zipped_csv(&bytes, |mut reader| {
-            let at = columns(&mut reader, &ONTIME_FIELDS)?;
-            let mut routes = BTreeMap::new();
-            for r in records(reader, &at)? {
-                add_flight(&mut routes, &r.iter().map(String::as_str).collect::<Vec<_>>());
-            }
-            Ok(routes)
-        })
-        .unwrap();
+        let routes = zipped_csv(&bytes, route_sums).unwrap();
         let bos = &routes[&("BOS".to_owned(), "LAX".to_owned())];
         assert_eq!(
             (bos.flights, bos.cancelled, bos.distance, bos.taxi_out),

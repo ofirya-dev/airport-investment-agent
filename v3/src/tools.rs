@@ -7,8 +7,6 @@ use serde_json::{Value, json};
 use crate::model::Ctx;
 use crate::{congestion, geography, long_haul, payback, scoring, unmet};
 
-pub const DEFAULT_THRESHOLD_MI: f64 = 3000.0;
-pub const DEFAULT_TARGET_LOAD_FACTOR: f64 = 0.85;
 const MAX_AIRPORTS: usize = 60;
 const REGIONS: &str = "US Census division: new-england, middle-atlantic, east-north-central, \
     west-north-central, south-atlantic, east-south-central, west-south-central, mountain, pacific";
@@ -142,21 +140,25 @@ fn run(ctx: &Ctx, name: &str, args: &Value) -> Res<Value> {
             if codes.is_empty() {
                 return Err("give airports or a region with airports in the data".into());
             }
-            reply(Ok(scoring::rank_airports(ctx, &codes)), |r| scoring::render(ctx, r))
+            reply(Ok(scoring::rank_airports(ctx, &codes)), scoring::render)
         }
         "compare_congestion" => {
             let codes = airports(ctx, &args["airports"])?;
-            reply(Ok(congestion::compare_congestion(ctx, &codes)), |c| congestion::render(ctx, c))
+            reply(Ok(congestion::compare_congestion(ctx, &codes)), congestion::render)
         }
         "long_haul_share" => {
             let (code, miles) = (one()?, number(args, "threshold_mi", 1.0, 20_000.0)?);
-            let share = long_haul::long_haul_share(ctx, &code, miles.unwrap_or(DEFAULT_THRESHOLD_MI).round() as i64);
-            reply(share.ok_or_else(|| no_data(&code)), |l| long_haul::render(ctx, l))
+            let share = long_haul::long_haul_share(
+                ctx,
+                &code,
+                miles.map_or(long_haul::DEFAULT_THRESHOLD_MI, |m| m.round() as i64),
+            );
+            reply(share.ok_or_else(|| no_data(&code)), long_haul::render)
         }
         "unmet_demand" => {
             let (code, target) = (one()?, number(args, "target_load_factor", 0.5, 1.0)?);
-            let unmet = unmet::unmet_demand(ctx, &code, target.unwrap_or(DEFAULT_TARGET_LOAD_FACTOR));
-            reply(unmet.ok_or_else(|| no_data(&code)), |u| unmet::render(ctx, u))
+            let unmet = unmet::unmet_demand(ctx, &code, target.unwrap_or(unmet::DEFAULT_TARGET_LOAD_FACTOR));
+            reply(unmet.ok_or_else(|| no_data(&code)), unmet::render)
         }
         "payback_screen" => {
             let code = one()?;
@@ -164,7 +166,7 @@ fn run(ctx: &Ctx, name: &str, args: &Value) -> Res<Value> {
             let (capex, added, years) =
                 (positive("capex_usd")?, positive("added_annual_enplanements")?, positive("target_payback_years")?);
             let screen = payback::payback_screen(ctx, &code, capex, added, years);
-            reply(screen.ok_or_else(|| no_data(&code)), |p| payback::render(ctx, p))
+            reply(screen.ok_or_else(|| no_data(&code)), payback::render)
         }
         "airport_kpis" => {
             let code = one()?;
@@ -190,18 +192,9 @@ pub fn call(ctx: &Ctx, name: &str, args: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{KpiTable, Reference, Snapshot};
 
-    fn empty_ctx() -> Ctx {
-        Ctx {
-            data_dir: Default::default(),
-            snap: Snapshot::default(),
-            refs: Reference::default(),
-            kpis: KpiTable::default(),
-        }
-    }
     fn error(name: &str, args: Value) -> String {
-        let reply: Value = serde_json::from_str(&call(&empty_ctx(), name, &args)).expect("tool replies are JSON");
+        let reply: Value = serde_json::from_str(&call(&Ctx::default(), name, &args)).expect("tool replies are JSON");
         reply["error"].as_str().unwrap_or_else(|| panic!("{name} {args}: expected an error, got {reply}")).to_string()
     }
 

@@ -2,6 +2,7 @@
 name = "airport-v3"
 version = "0.3.0"
 edition = "2024"
+rust-version = "1.88"
 description = "Lean local airport terminal-investment agent (v3)"
 publish = false
 

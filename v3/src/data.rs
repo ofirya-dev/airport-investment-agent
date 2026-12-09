@@ -5,46 +5,24 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use parquet::file::reader::{FileReader, SerializedFileReader};
 use parquet::record::{Field, Row, RowAccessor};
-use serde::Deserialize;
-use sha2::{Digest, Sha256};
 
 use crate::model::*;
+use crate::refresh::Manifest;
 
-#[derive(Deserialize)]
-struct Manifest {
-    tables: Vec<Entry>,
-}
-
-#[derive(Deserialize)]
-struct Entry {
-    table: String,
-    title: String,
-    url: String,
-    coverage: String,
-    file: String,
-    sha256: String,
-    #[serde(default)]
-    supplementary: bool,
-}
-
-/// Days since 1970-01-01 -> month index (civil-from-days, proleptic Gregorian).
+/// Days since 1970-01-01 -> month index.
 fn month_of(days: i32) -> i32 {
-    let z = days + 719_468;
-    let (era, doe) = (z.div_euclid(146_097), z.rem_euclid(146_097));
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let mp = (5 * (doe - (365 * yoe + yoe / 4 - yoe / 100)) + 2) / 153;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    month_index(yoe + era * 400 + i32::from(month <= 2), month as u32)
+    let (y, m, _) = civil_from_days(i64::from(days));
+    month_index(y as i32, m as u32)
 }
 
-/// Read every row of a Parquet file; `make` gets the row and the positions of `cols`.
-fn read<T>(path: &Path, cols: &[&str], make: impl Fn(&Row, &[usize]) -> Result<T>) -> Result<Vec<T>> {
+/// Read every row of a Parquet file; `make` gets the row and the positions of `cols` (space-separated).
+fn read<T>(path: &Path, cols: &str, make: impl Fn(&Row, &[usize]) -> Result<T>) -> Result<Vec<T>> {
     let reader = SerializedFileReader::new(File::open(path)?)?;
     let schema = reader.metadata().file_metadata().schema_descr();
     let at = cols
-        .iter()
+        .split_whitespace()
         .map(|c| {
-            let found = schema.columns().iter().position(|d| d.name() == *c);
+            let found = schema.columns().iter().position(|d| d.name() == c);
             found.with_context(|| format!("{}: no column {c}", path.display()))
         })
         .collect::<Result<Vec<_>>>()?;
@@ -80,27 +58,19 @@ impl Snapshot {
         let mut s = Snapshot::default();
         for e in manifest.tables {
             let path = dir.join(&e.file);
-            if e.supplementary && !path.exists() {
+            if e.supplementary == Some(true) && !path.exists() {
                 continue; // optional data: analytics that use it fall back
             }
             let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-            if format!("{:x}", Sha256::digest(&bytes)) != e.sha256 {
+            if sha256_hex(&bytes) != e.sha256 {
                 bail!("{}: sha256 does not match manifest.json", e.file);
             }
             let p = path.as_path();
             match e.table.as_str() {
                 "t100_airport_month" => {
-                    let cols = [
-                        "airport",
-                        "month",
-                        "departures",
-                        "passengers",
-                        "seats",
-                        "avg_distance_mi",
-                        "intl_departures",
-                        "intl_avg_distance_mi",
-                    ];
-                    s.t100 = read(p, &cols, |r, c| {
+                    let cols = "airport month departures passengers seats avg_distance_mi intl_departures \
+                                intl_avg_distance_mi";
+                    s.t100 = read(p, cols, |r, c| {
                         Ok(T100Month {
                             airport: need(r, c[0])?,
                             month: month_of(date(r, c[1])?),
@@ -114,8 +84,8 @@ impl Snapshot {
                     })?;
                 }
                 "t100_segment_month" => {
-                    let cols = ["origin", "dest", "month", "distance_mi", "domestic", "service_class", "departures"];
-                    s.segments = read(p, &cols, |r, c| {
+                    let cols = "origin dest month distance_mi domestic service_class departures";
+                    s.segments = read(p, cols, |r, c| {
                         Ok(T100Segment {
                             origin: need(r, c[0])?,
                             dest: need(r, c[1])?,
@@ -128,20 +98,9 @@ impl Snapshot {
                     })?;
                 }
                 "ontime_route_month" => {
-                    let cols = [
-                        "origin",
-                        "dest",
-                        "month",
-                        "flights",
-                        "cancelled",
-                        "distance_mi",
-                        "taxi_out_min_sum",
-                        "taxi_out_n",
-                        "dep_delay_min_sum",
-                        "dep_delay_n",
-                        "dep_delayed_15",
-                    ];
-                    s.ontime = read(p, &cols, |r, c| {
+                    let cols = "origin dest month flights cancelled distance_mi taxi_out_min_sum taxi_out_n \
+                                dep_delay_min_sum dep_delay_n dep_delayed_15";
+                    s.ontime = read(p, cols, |r, c| {
                         Ok(OntimeRoute {
                             origin: need(r, c[0])?,
                             dest: need(r, c[1])?,
@@ -158,16 +117,8 @@ impl Snapshot {
                     })?;
                 }
                 "airfare_market" => {
-                    let cols = [
-                        "year",
-                        "quarter",
-                        "airport_1",
-                        "airport_2",
-                        "distance_mi",
-                        "passengers_per_day",
-                        "avg_fare_usd",
-                    ];
-                    s.airfare = read(p, &cols, |r, c| {
+                    let cols = "year quarter airport_1 airport_2 distance_mi passengers_per_day avg_fare_usd";
+                    s.airfare = read(p, cols, |r, c| {
                         Ok(AirfareMarket {
                             year: r.get_int(c[0])?,
                             quarter: r.get_int(c[1])?,
@@ -180,7 +131,7 @@ impl Snapshot {
                     })?;
                 }
                 "airports" => {
-                    s.airports = read(p, &["airport", "icao", "name", "city", "state"], |r, c| {
+                    s.airports = read(p, "airport icao name city state", |r, c| {
                         Ok(Airport {
                             airport: need(r, c[0])?,
                             icao: text(r, c[1]),
@@ -191,44 +142,27 @@ impl Snapshot {
                     })?;
                 }
                 "faa_boardings" => {
-                    s.boardings = read(p, &["airport", "hub_class", "enplanements"], |r, c| {
+                    s.boardings = read(p, "airport hub_class enplanements", |r, c| {
                         Ok(Boarding { airport: need(r, c[0])?, hub_class: text(r, c[1]), enplanements: long(r, c[2]) })
                     })?;
                 }
                 "runways" => {
-                    s.runways = read(p, &["airport", "hard_surface"], |r, c| {
+                    s.runways = read(p, "airport hard_surface", |r, c| {
                         Ok(Runway { airport: need(r, c[0])?, hard_surface: r.get_bool(c[1]).unwrap_or(false) })
                     })?;
                 }
                 "cats_financials" => {
-                    let cols = [
-                        "airport",
-                        "name",
-                        "fiscal_year",
-                        "fiscal_year_end",
-                        "operating_revenue_usd",
-                        "aeronautical_revenue_usd",
-                        "non_aeronautical_revenue_usd",
-                        "passenger_airline_revenue_usd",
-                        "operating_expenses_usd",
-                        "operating_expenses_before_depreciation_usd",
-                        "enplanements",
-                        "revenue_per_enplanement",
-                    ];
-                    s.cats = read(p, &cols, |r, c| {
+                    let cols = "airport name fiscal_year operating_revenue_usd operating_expenses_before_depreciation_usd \
+                                enplanements revenue_per_enplanement";
+                    s.cats = read(p, cols, |r, c| {
                         Ok(CatsFiling {
                             airport: need(r, c[0])?,
                             name: text(r, c[1]).unwrap_or_default(),
                             fiscal_year: r.get_int(c[2])?,
-                            fiscal_year_end: date(r, c[3]).ok(),
-                            operating_revenue_usd: long(r, c[4]),
-                            aeronautical_revenue_usd: long(r, c[5]),
-                            non_aeronautical_revenue_usd: long(r, c[6]),
-                            passenger_airline_revenue_usd: long(r, c[7]),
-                            operating_expenses_usd: long(r, c[8]),
-                            operating_expenses_before_depreciation_usd: long(r, c[9]),
-                            enplanements: long(r, c[10]),
-                            revenue_per_enplanement: real(r, c[11]),
+                            operating_revenue_usd: long(r, c[3]),
+                            operating_expenses_before_depreciation_usd: long(r, c[4]),
+                            enplanements: long(r, c[5]),
+                            revenue_per_enplanement: real(r, c[6]),
                         })
                     })?;
                 }
@@ -244,13 +178,7 @@ impl Snapshot {
 #[cfg(test)]
 pub fn test_ctx() -> &'static Ctx {
     static CTX: std::sync::OnceLock<Ctx> = std::sync::OnceLock::new();
-    CTX.get_or_init(|| {
-        let data_dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../data")).to_path_buf();
-        let snap = Snapshot::load(&data_dir.join("snapshot")).unwrap();
-        let refs = Reference::load(&data_dir.join("reference")).unwrap();
-        let kpis = KpiTable::build(&snap);
-        Ctx { data_dir, snap, refs, kpis }
-    })
+    CTX.get_or_init(|| Ctx::load(None).expect("snapshot loads"))
 }
 
 #[cfg(test)]
@@ -273,8 +201,6 @@ mod tests {
         assert_eq!(s.sources.len(), 8);
         assert_eq!(s.t100.iter().map(|r| r.month).max(), Some(month_index(2026, 8)));
         assert_eq!(s.t100.iter().map(|r| r.month).min(), Some(month_index(2019, 1)));
-        let bos = s.cats.iter().find(|f| f.airport == "BOS").unwrap();
-        assert_eq!(bos.fiscal_year_end, Some(20_269)); // 2025-06-30
         assert_eq!(s.cats.iter().filter(|f| f.revenue_per_enplanement.is_none()).count(), 114);
     }
 

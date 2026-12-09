@@ -185,7 +185,7 @@ pub fn payback_screen(
     })
 }
 
-pub fn render(_ctx: &Ctx, p: &PaybackScreen) -> String {
+pub fn render(p: &PaybackScreen) -> String {
     let mut lines = vec![format!("Payback screen for {} {}", p.airport, p.name)];
     if let (Some(years), Some(range)) = (p.payback_years, p.payback_years_range) {
         lines.push(format!("  Payback {years:?} years (range {range:?})"));

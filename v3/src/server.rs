@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 use serde_json::{Value, json};
 use tiny_http::{Header, Response, Server};
 
-use crate::agent::{Agent, MAX_MESSAGE_CHARS, Session};
+use crate::agent::{Agent, Session, check_message};
 use crate::model::Ctx;
 
 const PAGE: &str = include_str!("../web/index.html");
@@ -112,13 +112,10 @@ impl<'a> State<'a> {
         let Ok(request) = serde_json::from_slice::<Value>(body) else {
             return error(400, "the request body is not valid JSON");
         };
-        let message = request["message"].as_str().unwrap_or_default().trim();
-        if message.is_empty() {
-            return error(400, "`message` must be a non-empty string");
-        }
-        if message.chars().count() > MAX_MESSAGE_CHARS {
-            return error(400, format!("that message is too long (limit {MAX_MESSAGE_CHARS} characters)"));
-        }
+        let message = match check_message(request["message"].as_str().unwrap_or_default()) {
+            Ok(message) => message,
+            Err(e) => return error(400, e.to_string()),
+        };
         let Some(agent) = &self.agent else { return error(503, NO_KEY) };
         let given = request["session_id"].as_str().filter(|id| !id.is_empty() && id.len() <= 64);
         let id = given.map(str::to_string).unwrap_or_else(|| format!("s{:x}", nanos()));
@@ -227,6 +224,7 @@ pub fn serve(ctx: &Ctx, args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::MAX_MESSAGE_CHARS;
 
     fn state() -> State<'static> {
         State::new(crate::data::test_ctx(), None, 8080)
@@ -273,7 +271,7 @@ mod tests {
         let post = |content_type: &str, body: &str| state.handle("POST", "/api/chat", content_type, body.as_bytes());
         assert_eq!(post("text/plain", "{\"message\": \"hi\"}").status, 415);
         assert_eq!(post("application/json", "not json").status, 400);
-        assert!(error_of(&post("application/json", "{\"message\": \"  \"}")).contains("non-empty"));
+        assert!(error_of(&post("application/json", "{\"message\": \"  \"}")).contains("empty"));
         let long = json!({"message": "x".repeat(MAX_MESSAGE_CHARS + 1)}).to_string();
         assert!(error_of(&post("application/json", &long)).contains("too long"));
         assert_eq!(post("application/json", &"x".repeat(MAX_CHAT_BYTES + 1)).status, 413);

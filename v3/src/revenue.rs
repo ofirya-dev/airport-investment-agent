@@ -3,6 +3,7 @@
 //! placed as a percentile among universe airports with a value. Not terminal-specific, not a forecast.
 use serde::Serialize;
 
+use crate::brief::round_to;
 use crate::model::{CatsFiling, Ctx};
 
 #[derive(Debug, Clone, Serialize)]
@@ -45,11 +46,6 @@ pub fn filing<'a>(ctx: &'a Ctx, airport: &str) -> Option<&'a CatsFiling> {
     ctx.snap.cats.iter().find(|f| f.fiscal_year == year && f.airport == loc)
 }
 
-/// Four decimals, correctly rounded on the exact binary value.
-fn round4(x: f64) -> f64 {
-    format!("{x:.4}").parse().unwrap_or(x)
-}
-
 /// Revenue per enplanement for each airport, with its percentile in the scoring universe.
 pub fn compare_revenue(ctx: &Ctx, airports: &[String]) -> Vec<AirportRevenue> {
     let universe = &ctx.kpis.universe;
@@ -77,7 +73,7 @@ pub fn compare_revenue(ctx: &Ctx, airports: &[String]) -> Vec<AirportRevenue> {
                 operating_revenue_usd: filed.and_then(|f| f.operating_revenue_usd),
                 enplanements: filed.and_then(|f| f.enplanements),
                 revenue_per_enplanement: value,
-                percentile: value.and_then(|v| crate::kpis::percentile_of(&peers, v)).map(round4),
+                percentile: value.and_then(|v| crate::kpis::percentile_of(&peers, v)).map(|p| round_to(p, 4)),
                 note,
             }
         })

@@ -8,10 +8,11 @@ fn main() -> Result<()> {
         Some("refresh") => airport_v3::refresh::run(&args[1..])?,
         Some("brief") => print!("{}", airport_v3::brief::brief(&Ctx::load(None)?)?),
         Some("serve") => airport_v3::server::serve(&Ctx::load(None)?, &args[1..])?,
+        Some("eval") => airport_v3::eval::run(&args[1..])?,
         Some("chat") | None => airport_v3::agent::chat(&Ctx::load(None)?)?,
         Some(other) => {
             anyhow::bail!(
-                "unknown command `{other}`; use `brief`, `chat`, `serve [--port 8080]` or `refresh [--check] [--out DIR]`"
+                "unknown command `{other}`; use `brief`, `chat`, `serve [--port 8080]`, `eval [--out FILE]` or `refresh [--check] [--out DIR]`"
             )
         }
     }

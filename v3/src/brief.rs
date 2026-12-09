@@ -49,14 +49,32 @@ pub fn brief(ctx: &Ctx) -> Result<String> {
     let sections = [
         (
             "Which airports in New England are strong candidates for terminal expansion?",
-            scoring::render(ctx, &scoring::rank_airports(ctx, &new_england)),
+            scoring::render(&scoring::rank_airports(ctx, &new_england)),
         ),
         (
             "Compare LA and Santa Ana airport congestion levels.",
-            congestion::render(ctx, &congestion::compare_congestion(ctx, &pair)),
+            congestion::render(&congestion::compare_congestion(ctx, &pair)),
         ),
-        ("What is the percentage of long haul flights out of Anchorage airport?", long_haul::render(ctx, &anc)),
-        ("What is the unmet flight demand in SFO airport and why?", unmet::render(ctx, &sfo)),
+        ("What is the percentage of long haul flights out of Anchorage airport?", long_haul::render(&anc)),
+        ("What is the unmet flight demand in SFO airport and why?", unmet::render(&sfo)),
     ];
     Ok(sections.iter().map(|(q, a)| format!("\n=== {q}\n{}\n", a.trim_end())).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rounding_and_formatting() {
+        assert_eq!(round_to(2.675, 2), 2.67); // the binary value is just below the tie
+        assert_eq!(round_to(0.5, 0), 0.0);
+        assert_eq!(num(Some(66705.04), 1), "66,705.0");
+        assert_eq!(
+            (num(Some(-1234.5), 0), num(Some(999.0), 0), num(None, 1)),
+            ("-1,234".into(), "999".into(), "n/a".into())
+        );
+        assert_eq!((commas(100_000), commas(-1_234_567)), ("100,000".to_string(), "-1,234,567".to_string()));
+        assert_eq!(pct(Some(0.817), 1), "81.7%");
+    }
 }

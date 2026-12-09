@@ -7,6 +7,7 @@
 use serde::Serialize;
 
 use crate::brief::{commas, num, pct};
+use crate::congestion::{gate_line, limit_lines};
 use crate::model::{Ctx, KpiTable, month_label};
 
 pub const DEFAULT_TARGET_LOAD_FACTOR: f64 = 0.85;
@@ -109,23 +110,6 @@ pub struct UnmetDemand {
     pub caveats: Vec<String>,
 }
 
-/// One evidence line for the sourced gate count, None when not checked.
-pub fn gate_line(ctx: &Ctx, airport: &str, passengers_t12m: i64) -> Option<String> {
-    let g = ctx.refs.gates_for(airport)?;
-    let per_gate = (passengers_t12m as f64 / g.gates as f64).round_ties_even();
-    Some(format!(
-        "{} gates ({} basis: {}) {}; {} T12M passengers per gate. Limitations: {} (source: {}, checked {})",
-        g.gates,
-        g.basis,
-        g.definition,
-        g.effective,
-        commas(per_gate as i64),
-        g.limitations,
-        g.source_url,
-        g.checked
-    ))
-}
-
 fn deficit(passengers: i64, seats: i64, target: f64) -> i64 {
     ((passengers as f64 / target - seats as f64).round_ties_even() as i64).max(0)
 }
@@ -222,10 +206,10 @@ pub fn unmet_demand(ctx: &Ctx, airport: &str, target_load_factor: f64) -> Option
         sensitivity,
         months,
         evidence,
-        binding_constraints: crate::congestion::limit_lines(ctx, &k.airport),
+        binding_constraints: limit_lines(ctx, &k.airport),
         gate_evidence: gate_line(ctx, &k.airport, k.passengers_t12m),
         gates_note: GATES_NOTE.into(),
-        period: format!("T-100 {}; On-Time {}", ctx.kpis.t12m_label(), ctx.kpis.ontime_label()),
+        period: ctx.kpis.period(),
         assumptions: vec![
             format!(
                 "A load factor of {} is an assumed target, not a measured ceiling: flights above \
@@ -238,7 +222,7 @@ pub fn unmet_demand(ctx: &Ctx, airport: &str, target_load_factor: f64) -> Option
     })
 }
 
-pub fn render(_ctx: &Ctx, u: &UnmetDemand) -> String {
+pub fn render(u: &UnmetDemand) -> String {
     let n = u.months.len();
     let mut lines = vec![
         format!("Capacity pressure (unmet-demand proxy) at {} {} ({})", u.airport, u.name, u.period),

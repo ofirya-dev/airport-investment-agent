@@ -17,7 +17,8 @@ use parquet::file::writer::SerializedFileWriter;
 use parquet::schema::parser::parse_message_type;
 use reqwest::blocking::{Client, RequestBuilder, Response};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+
+use crate::model::{civil_from_days, data_dir, days_from_civil, sha256_hex};
 
 const USER_AGENT: &str = "airport-investment-agent/0.3 (research prototype; public data ingestion)";
 /// Optional Socrata app token (raises rate limits; never required, never printed).
@@ -60,45 +61,32 @@ pub enum Col {
 }
 pub type Table = Vec<(&'static str, Col)>;
 
-#[derive(Serialize, Deserialize)]
-struct Manifest {
-    built_at: String,
-    tables: Vec<Entry>,
+/// snapshot/manifest.json, read by the loader and re-stamped by `refresh`.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+pub(crate) struct Manifest {
+    pub built_at: String,
+    pub tables: Vec<Entry>,
 }
 
 /// Field order is the order written to manifest.json.
-#[derive(Serialize, Deserialize)]
-struct Entry {
-    table: String,
-    title: String,
-    url: String,
-    kind: String,
-    coverage: String,
-    publisher: String,
-    updated: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    supplementary: Option<bool>,
-    file: String,
-    rows: usize,
-    sha256: String,
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+pub(crate) struct Entry {
+    pub table: String,
+    pub title: String,
+    pub url: String,
+    pub kind: String,
+    pub coverage: String,
+    pub publisher: String,
+    pub updated: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supplementary: Option<bool>,
+    pub file: String,
+    pub rows: usize,
+    pub sha256: String,
 }
 
-/// Days since 1970-01-01 for a civil date, and back (proleptic Gregorian).
-fn days_from_civil(y: i32, m: i32, d: i32) -> i32 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let (era, yoe) = (y.div_euclid(400), y.rem_euclid(400));
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
-    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
-}
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let (era, doe) = (z.div_euclid(146_097), z.rem_euclid(146_097));
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (yoe + era * 400 + i64::from(m <= 2), m, doy - (153 * mp + 2) / 5 + 1)
-}
 fn iso_date(unix: i64) -> String {
     let (y, m, d) = civil_from_days(unix.div_euclid(86_400));
     format!("{y:04}-{m:02}-{d:02}")
@@ -283,10 +271,6 @@ fn dataset_info(client: &Client, site: &str, id: &str) -> Result<(String, String
     Ok((text("name"), text("attribution"), meta["rowsUpdatedAt"].as_i64().map(iso_date)))
 }
 
-fn sha256(path: &Path) -> Result<String> {
-    Ok(format!("{:x}", Sha256::digest(fs::read(path)?)))
-}
-
 /// `YYYY-MM` that ends a coverage line such as `2019-01 to 2026-08 (monthly)`.
 fn last_month(coverage: &str) -> Option<(i32, i32)> {
     let ym = coverage.split(" to ").nth(1)?.get(..7)?;
@@ -297,8 +281,7 @@ fn last_month(coverage: &str) -> Option<(i32, i32)> {
 /// does for every other command. `--only` keeps every other table as committed; `--months` shortens the
 /// On-Time and T-100 Segment windows (12 months) for testing.
 pub fn run(args: &[String]) -> Result<()> {
-    let data_dir = std::env::var_os("AIRPORT_DATA_DIR")
-        .map_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../data")), PathBuf::from);
+    let data_dir = data_dir(None);
     let source = data_dir.join("snapshot");
     let (mut check, mut out, mut only, mut months) = (false, source.clone(), None::<Vec<String>>, 12);
     let mut it = args.iter();
@@ -391,7 +374,7 @@ pub fn run(args: &[String]) -> Result<()> {
         };
         let staging = out.join(format!("{}.staging", e.file));
         e.rows = write_parquet(&staging, &table)?;
-        e.sha256 = sha256(&staging)?;
+        e.sha256 = sha256_hex(&fs::read(&staging)?);
         e.coverage = coverage;
         let updated = e.updated.as_deref().unwrap_or("unknown");
         println!("{}: rebuilt from {from} ({} rows, {}, source updated {updated})", e.table, e.rows, e.coverage);
@@ -416,7 +399,7 @@ mod tests {
     use super::*;
     use crate::model::{Snapshot, month_index};
 
-    fn rows(lines: &[&str]) -> Vec<Vec<String>> {
+    pub(super) fn rows(lines: &[&str]) -> Vec<Vec<String>> {
         lines.iter().map(|l| l.split(',').map(str::to_owned).collect()).collect()
     }
 
@@ -472,24 +455,10 @@ mod tests {
         for (name, table) in [("t100_airport_month", t100), ("airfare_market", fares)] {
             let path = dir.join(format!("{name}.parquet"));
             let rows = write_parquet(&path, &table).unwrap();
-            let (file, sha256, blank) = (format!("{name}.parquet"), sha256(&path).unwrap(), String::new);
-            let (title, url, coverage, publisher) = (blank(), blank(), blank(), blank());
-            let (table, kind, updated, supplementary) = (name.into(), "api".into(), None, None);
-            tables.push(Entry {
-                table,
-                title,
-                url,
-                kind,
-                coverage,
-                publisher,
-                updated,
-                supplementary,
-                file,
-                rows,
-                sha256,
-            });
+            let (file, sha256) = (format!("{name}.parquet"), sha256_hex(&fs::read(&path).unwrap()));
+            tables.push(Entry { table: name.into(), kind: "api".into(), file, rows, sha256, ..Default::default() });
         }
-        let manifest = Manifest { built_at: String::new(), tables };
+        let manifest = Manifest { tables, ..Default::default() };
         fs::write(dir.join("manifest.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
         let s = Snapshot::load(&dir).unwrap();
         fs::remove_dir_all(&dir).unwrap();

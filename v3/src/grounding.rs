@@ -262,12 +262,19 @@ pub fn check_grounding(text: &str, tools: &[f64], user: &[f64]) -> Grounding {
     result
 }
 
-/// Numbers in `answer` that do not appear in any tool output (empty = grounded).
-pub fn ungrounded(answer: &str, tool_outputs: &[String], question: &str) -> Vec<String> {
+/// Grounding of `answer` against the tool outputs (JSON text) and the user's own messages:
+/// `unsupported` are in neither, `user_supplied` only in the user's messages.
+pub fn ungrounded(answer: &str, tool_outputs: &[String], question: &str) -> Grounding {
     let parse = |s: &String| serde_json::from_str(s).unwrap_or_else(|_| Value::String(s.clone()));
     let evidence: Vec<Value> = tool_outputs.iter().map(parse).collect();
     let user = evidence_numbers(&[Value::String(question.to_string())]);
-    check_grounding(answer, &evidence_numbers(&evidence), &user).unsupported
+    check_grounding(answer, &evidence_numbers(&evidence), &user)
+}
+
+/// Whether `answer` states the tool number `value` at the precision it is shown (81.7% for 0.8172).
+pub fn states(answer: &str, value: f64) -> bool {
+    let pool = Pool::new(&[value]);
+    extract_numbers(answer).iter().any(|m| !m.ignored && pool.supports(m))
 }
 
 #[cfg(test)]
@@ -453,6 +460,13 @@ mod tests {
     fn ungrounded_reads_tool_outputs_as_json_and_exempts_the_question() {
         let outputs = [r#"{"result":{"load_factor":0.8172},"text":"threshold 3,000 miles"}"#.to_string()];
         let answer = "Load factor 81.7% at 3,000 miles and 2,500 miles; 99,999 made up.";
-        assert_eq!(ungrounded(answer, &outputs, "And at 2,500 miles?"), ["99,999"]);
+        let result = ungrounded(answer, &outputs, "And at 2,500 miles?");
+        assert_eq!((result.unsupported, result.user_supplied), (vec!["99,999".to_string()], vec!["2,500".to_string()]));
+    }
+
+    #[test]
+    fn states_finds_a_tool_number_at_its_shown_precision() {
+        assert!(states("Load factor 81.7% over 67,382 seats", 0.8172) && states("67,382 seats", 67_382.0));
+        assert!(!states("Load factor 75%", 0.8172) && !states("No figure.", 67_382.0));
     }
 }
