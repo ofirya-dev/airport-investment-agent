@@ -1,0 +1,24 @@
+# Public front for `airport serve`, which listens on 127.0.0.1:8080 only and accepts only its own
+# loopback Host. Caddy asks for the access code, refuses cross-site POSTs, then forwards.
+{
+	admin off
+	auto_https off
+}
+
+:8000 {
+	handle /healthz {
+		respond "ok" 200
+	}
+	handle {
+		basic_auth {
+			airport {env.ACCESS_HASH}
+			reviewer {env.REVIEWER_HASH}
+		}
+		@cross_site expression `{method} == "POST" && {header.Origin} != "" && {header.Origin} != "https://" + {http.request.hostport}`
+		respond @cross_site "cross-site requests are refused" 403
+		reverse_proxy 127.0.0.1:8080 {
+			header_up Host 127.0.0.1:8080
+			header_up -Origin
+		}
+	}
+}

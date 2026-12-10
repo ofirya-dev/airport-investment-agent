@@ -1,0 +1,8 @@
+# Only what the v3 image needs; never secrets or build output.
+*
+!v3/
+!deploy/v3/Caddyfile
+!deploy/v3/start.sh
+v3/target
+v3/.env
+v3/.env.*

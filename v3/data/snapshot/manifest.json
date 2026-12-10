@@ -1,0 +1,102 @@
+{
+  "built_at": "2026-12-08T18:15:57+00:00",
+  "tables": [
+    {
+      "table": "t100_segment_month",
+      "title": "T-100 Segment (All Carriers)",
+      "url": "https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FMG",
+      "kind": "file",
+      "coverage": "2025-09 to 2026-08 (12 of 12 months; departures performed from US airports, all carriers, by route, service class and domestic/international)",
+      "publisher": "U.S. DOT/Bureau of Transportation Statistics",
+      "updated": "2026-12-08",
+      "supplementary": true,
+      "file": "t100_segment_month.parquet",
+      "rows": 212229,
+      "sha256": "55c52be9a904a808c36735ac0496f37cab4758bb815a2366731bfa28f10953b3"
+    },
+    {
+      "table": "t100_airport_month",
+      "title": "AFF - T100 Segment Summary By Origin Airport",
+      "url": "https://data.bts.gov/d/r495-tyji",
+      "kind": "api",
+      "coverage": "2019-01 to 2026-08 (monthly)",
+      "publisher": "U.S. DOT/Bureau of Transportation Statistics",
+      "updated": "2026-11-18",
+      "file": "t100_airport_month.parquet",
+      "rows": 83338,
+      "sha256": "d2637f5bf34f4f51390cbae8259fd8946a275d412df10dc4ff03bf3474f88b79"
+    },
+    {
+      "table": "ontime_route_month",
+      "title": "Reporting Carrier On-Time Performance (1987-present)",
+      "url": "https://www.transtats.bts.gov/Fields.asp?gnoyr_VQ=FGJ",
+      "kind": "file",
+      "coverage": "2025-10 to 2026-09 (monthly, domestic, reporting carriers; summed per route and month)",
+      "publisher": "U.S. DOT/Bureau of Transportation Statistics",
+      "updated": "2026-11-19",
+      "file": "ontime_route_month.parquet",
+      "rows": 70927,
+      "sha256": "9a627cc5bed051ae835caa5e66357317673355f78ee71d06ab930cb9a1c88969"
+    },
+    {
+      "table": "airfare_market",
+      "title": "Consumer Airfare Report: Table 1a - All U.S. Airport Pair Markets",
+      "url": "https://data.transportation.gov/d/tfrh-tu9e",
+      "kind": "api",
+      "coverage": "2025-Q2 to 2026-Q1 (quarterly, domestic)",
+      "publisher": "Department of Transportation Office of the Assistant Secretary for Aviation and International Affairs",
+      "updated": "2026-09-03",
+      "file": "airfare_market.parquet",
+      "rows": 8281,
+      "sha256": "1d43aa8a25294004a90e78a152f627f0617c9968b97359acee8c039ed49c2af0"
+    },
+    {
+      "table": "faa_boardings",
+      "title": "Passenger Boarding (Enplanement) and All-Cargo Data for U.S. Airports",
+      "url": "https://www.faa.gov/airports/planning_capacity/passenger_allcargo_stats/passenger",
+      "kind": "file",
+      "coverage": "CY2025 (annual, commercial service airports)",
+      "publisher": "Federal Aviation Administration",
+      "updated": "2026-09-28",
+      "file": "faa_boardings.parquet",
+      "rows": 516,
+      "sha256": "6109a59948c85042c6289e61c4c7bf617b6a1d77a6a800505d542af263186e99"
+    },
+    {
+      "table": "airports",
+      "title": "OurAirports open data: airports.csv",
+      "url": "https://ourairports.com/data/",
+      "kind": "file",
+      "coverage": "current (US airports with an IATA code)",
+      "publisher": "OurAirports (community-maintained, public domain)",
+      "updated": "2026-12-06",
+      "file": "airports.parquet",
+      "rows": 2036,
+      "sha256": "234592c2930da0e22dd26a9f008287d6c886d493f621e5779df616b8ae5b0d47"
+    },
+    {
+      "table": "runways",
+      "title": "OurAirports open data: runways.csv",
+      "url": "https://ourairports.com/data/",
+      "kind": "file",
+      "coverage": "current (open runways only)",
+      "publisher": "OurAirports (community-maintained, public domain)",
+      "updated": "2026-12-06",
+      "file": "runways.parquet",
+      "rows": 3441,
+      "sha256": "9ff957bcfbfd767c04479adb9a10da0143cacf1f8879436140c591a3ddf080e4"
+    },
+    {
+      "table": "cats_financials",
+      "title": "CATS Form 127: Operating and Financial Summary (Individual Airports)",
+      "url": "https://cats.airports.faa.gov/reports",
+      "kind": "file",
+      "coverage": "FY2025 (annual, sponsor fiscal years; 434 airport filings)",
+      "publisher": "Federal Aviation Administration",
+      "updated": "2026-11-24",
+      "file": "cats_financials.parquet",
+      "rows": 434,
+      "sha256": "ea8e30f7c8a2f832d8572288e098b25a2675b6da7d5d1d8aa183fb593bb5c2e9"
+    }
+  ]
+}
